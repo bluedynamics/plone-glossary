@@ -14,5 +14,6 @@ results
 yarn.lock
 /public
 
-# Local agent settings stay out of the repository
+# Local agent settings and working notes stay out of the repository
 .claude/
+.superpowers/

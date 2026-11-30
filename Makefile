@@ -22,7 +22,6 @@ YELLOW=`tput setaf 3`
 GIT_FOLDER=$(CURRENT_DIR)/.git
 
 PLONE_VERSION=6.2.3
-DOCKER_IMAGE=plone/server-dev:${PLONE_VERSION}
 DOCKER_IMAGE_ACCEPTANCE=plone/server-acceptance:${PLONE_VERSION}
 API_PATH ?= http://127.0.0.1:55001/plone
 
@@ -144,11 +143,6 @@ docs-linkcheckbroken: ## Check the links of the documentation, fails when a link
 .PHONY: docs-clean
 docs-clean: ## Remove the build output of the documentation
 	$(MAKE) -C docs --no-print-directory clean
-
-.PHONY: backend-docker-start
-backend-docker-start:	## Starts a Docker-based backend for development
-	@echo "$(GREEN)==> Start Docker-based Plone Backend$(RESET)"
-	docker run -it --rm --name=backend -p 8080:8080 -e SITE=Plone $(DOCKER_IMAGE)
 
 ## Storybook
 .PHONY: storybook-start
