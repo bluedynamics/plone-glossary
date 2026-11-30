@@ -130,11 +130,21 @@ describe('Glossary view', () => {
     cy.findByRole('heading', { level: 1, name: 'Glossary' }).should('exist');
   });
 
-  it('keeps the focus on "Try again" and moves it to the list after a retry', () => {
+  // One load requests the list and the filtered definitions (R106); either
+  // failing gives the error state, and "Try again" requests both.
+  ['@glossary_terms', '@tooltip_terms'].forEach((endpoint) => {
+    it(`keeps the focus on "Try again" and moves it to the list after a retry (${endpoint} failed)`, () => {
+      tryAgainAfter(endpoint);
+    });
+  });
+
+  function tryAgainAfter(endpoint) {
     cy.intercept(
-      { method: 'GET', url: '**/en/glossary/@glossary_terms', times: 1 },
+      { method: 'GET', url: `**/en/glossary/${endpoint}`, times: 1 },
       { statusCode: 502, body: {} },
     ).as('failed');
+    cy.intercept('GET', '**/en/glossary/@glossary_terms').as('list');
+    cy.intercept('GET', '**/en/glossary/@tooltip_terms').as('definitions');
     // After a client-side navigation the view loads the terms itself. A
     // click before hydration would load the glossary on the server and make
     // no request to fail: wait for the terms request the loader makes once
@@ -159,11 +169,14 @@ describe('Glossary view', () => {
       'The glossary terms have been loaded.',
     );
     cy.get('main .term').should('have.length', 3);
-  });
+    // The first load and the retry, each with both requests.
+    cy.get('@list.all').should('have.length', 2);
+    cy.get('@definitions.all').should('have.length', 2);
+  }
 
-  // R49, revised by R66: @glossary_terms returns the raw definition; the
-  // popover and the term view get the transformed one.
-  it('shows raw internal links and images in the list, resolved ones elsewhere', () => {
+  // R106: the list, the term view and the popover all show the definition
+  // that the backend's output filter passed, which resolves these addresses.
+  it('shows internal links and images resolved in the list, the term view and the popover', () => {
     // An image and a link stored the way Plone's TinyMCE writes them.
     apiRequest('POST', '/en', {
       '@type': 'Image',
@@ -214,12 +227,8 @@ describe('Glossary view', () => {
 
             cy.visit('/en/glossary');
             cy.get('main .term').should('have.length', 4);
-            href().should('eq', `resolveuid/${uid}`);
-            image().should(
-              'eq',
-              `resolveuid/${imageUid}/@@images/image/preview`,
-            );
-            // Following the raw link works, through a redirect of the server.
+            href().should('eq', '/en/page');
+            image().should('match', RESOLVED_IMAGE);
             cy.findByRole('link', { name: 'the page' }).click();
             cy.location('pathname').should('eq', '/en/page');
             cy.findByRole('heading', { level: 1, name: 'Page' }).should(

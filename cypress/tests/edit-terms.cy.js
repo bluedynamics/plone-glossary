@@ -50,12 +50,16 @@ function createOutlook() {
 
 /**
  * Counts the requests for the terms of /en as `@terms`, for the terms of
- * its glossary as `@glossaryTerms`, and for the terms of the site root,
+ * its glossary as `@glossaryTerms`, for the filtered definitions of its
+ * glossary as `@glossaryDefinitions`, and for the terms of the site root,
  * which hold the terms of all languages, as `@siteRootTerms`.
  */
 function countRequests() {
   cy.intercept('GET', '**/en/@tooltip_terms').as('terms');
   cy.intercept('GET', '**/en/glossary/@glossary_terms').as('glossaryTerms');
+  cy.intercept('GET', '**/en/glossary/@tooltip_terms').as(
+    'glossaryDefinitions',
+  );
   cy.intercept({
     method: 'GET',
     url: /\/plone\/(\+\+api\+\+\/)?@tooltip_terms$/,
@@ -135,9 +139,11 @@ describe('Terms written by an editor', () => {
     cy.get('main').findByRole('button', { name: 'Klima' }).should('not.exist');
     cy.windowIsMarked();
     // One request after the page load and one after the write; the glossary
-    // view loaded its terms when it was first shown and after the write.
+    // view loaded its terms and their definitions when it was first shown
+    // and after the write.
     requestsWere('terms', 2);
     requestsWere('glossaryTerms', 2);
+    requestsWere('glossaryDefinitions', 2);
     // Until the new term's page has loaded, Volto keeps the answer of the
     // add form as the content, whose navigation root is not expanded: the
     // package waits instead of taking the site root (R105).
