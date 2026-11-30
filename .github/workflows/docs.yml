@@ -20,10 +20,11 @@ permissions:
 
 # Runs for main share one group, so they publish in the order of their pushes.
 # A newer run waits until the running one has finished.
-# Every other branch and every pull request has a group of its own.
+# Every other branch and every pull request has a group of its own,
+# in which a newer run cancels the one it supersedes.
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('docs-{0}', github.ref) }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # uv fails instead of updating a lock file that does not match pyproject.toml.

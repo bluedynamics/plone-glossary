@@ -211,7 +211,8 @@ Rules that need layout, such as color contrast and the WCAG 2.2 rule for target 
 The acceptance tests also check keyboard operation in a real browser.
 They cover the tab order, opening and closing with keys, the return of the focus, and {kbd}`Tab` inside a pinned popover.
 They check that the popover fits a viewport of 320 CSS pixels, as at 400 percent zoom, and that it has no animation.
-The continuous integration runs them in Electron, a Chromium-based browser.
+The continuous integration runs them in Electron and in Firefox.
+Electron is a Chromium-based browser.
 The project's rules ask for a run in Firefox as well when a change touches focus or pointer handling.
 
 Some checks need a person with a device.

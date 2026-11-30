@@ -32,7 +32,7 @@ Volto 19.5.1 ships each of them.
 | `react-router` | `^5.2.0` |
 | `react-router-dom` | `^5.2.0` |
 
-The continuous integration runs the unit tests against Volto 19.5.1, the lowest supported version.
+The continuous integration runs the unit tests and the type check against Volto 19.5.1, the lowest supported version.
 It runs the unit tests and the acceptance tests against Volto 19.8.2, the version of the development setup.
 
 (compatibility-node)=
@@ -73,9 +73,9 @@ That package makes the declaration work.
 
 ## Browsers
 
-The continuous integration runs the acceptance tests in Electron, the Chromium-based browser that comes with Cypress.
-The acceptance tests can also run in Chrome and Firefox.
-Firefox is not part of the continuous integration.
+The continuous integration runs the acceptance tests in Electron and in Firefox.
+Electron is the Chromium-based browser that comes with Cypress.
+The acceptance tests can also run in Chrome.
 The project's rules ask for a run in Firefox when a change touches focus or pointer handling.
 The unit tests run in jsdom.
 
