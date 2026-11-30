@@ -10,7 +10,8 @@ export interface TooltipTermsState {
   items: GlossaryTerm[];
   loading: boolean;
   loaded: boolean;
-  error: unknown;
+  /** `true` after a failed request; nothing of the request or answer (I1). */
+  error: true | null;
   /** Set when content was written since the request for these terms. */
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
@@ -44,7 +45,8 @@ export interface GlossaryTermsState {
   items: Record<string, GlossaryEntry[]>;
   loading: boolean;
   loaded: boolean;
-  error: unknown;
+  /** `true` after a failed request; nothing of the request or answer (I1). */
+  error: true | null;
   /** Set when content was written since the request for these terms. */
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
@@ -60,6 +62,7 @@ interface Action {
   mark?: object;
   session?: string;
   result?: unknown;
+  /** The request's error, which Volto's middleware passes on; not kept (I1). */
   error?: unknown;
 }
 
@@ -211,7 +214,7 @@ export function glossaryTooltipTerms(
         ...state,
         loading: false,
         loaded: true,
-        error: action.error ?? true,
+        error: true,
       };
     default:
       return markStale(state, action.type);
@@ -260,7 +263,7 @@ export function glossaryTerms(
         items: {},
         loading: false,
         loaded: true,
-        error: action.error ?? true,
+        error: true,
       };
     default:
       return markStale(state, action.type);

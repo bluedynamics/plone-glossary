@@ -100,7 +100,7 @@ describe('glossaryTooltipTerms', () => {
       loaded: true,
       loading: false,
     });
-    expect(s.error).toBeInstanceOf(Error);
+    expect(s.error).toBe(true);
   });
 
   it('marks a failure without error object as failed', () => {
@@ -289,7 +289,7 @@ describe('glossaryTerms', () => {
       loaded: true,
       loading: false,
     });
-    expect(s.error).toBeInstanceOf(Error);
+    expect(s.error).toBe(true);
   });
 
   it('marks a failure without error object as failed', () => {
@@ -363,7 +363,7 @@ describe('glossaryTooltipTerms after a write (R101)', () => {
     });
     const failed = glossaryTooltipTerms(reloading, fail('/de'));
     expect(failed).toMatchObject({ items, loading: false, loaded: true });
-    expect(failed.error).toBeInstanceOf(Error);
+    expect(failed.error).toBe(true);
   });
 
   it('keeps the flag until the next request starts', () => {
@@ -638,5 +638,54 @@ describe('glossaryTerms joins the filtered definitions (R106)', () => {
         },
       ],
     });
+  });
+});
+
+// I1: Volto's middleware passes the error of the request on to `_FAIL`. On
+// the server it holds the request's address and headers and the backend's
+// answer; the state is serialized into the page. A slice keeps only that
+// the request failed.
+describe('failed requests keep nothing of the request or the answer (I1)', () => {
+  const ADDRESS = 'http://backend.internal:8080/Plone/en/glossary';
+  /** An error as the API client of Volto's server rejects with it. */
+  const requestError = () =>
+    Object.assign(new Error('Internal Server Error'), {
+      status: 500,
+      url: `${ADDRESS}/@glossary_terms`,
+      response: {
+        status: 500,
+        headers: { 'content-type': 'application/json', server: 'waitress' },
+        text: 'Traceback (most recent call last): File "/app/lib/python3.13/x.py"',
+        req: {
+          url: `${ADDRESS}/@glossary_terms`,
+          headers: { authorization: 'Bearer token-of-the-reader' },
+        },
+      },
+    });
+  const leaks = (state: object) => {
+    const serialized = JSON.stringify(state);
+    return ['backend.internal', 'authorization', 'Bearer', 'Traceback'].filter(
+      (part) => serialized.includes(part),
+    );
+  };
+
+  it('glossaryTooltipTerms stores true', () => {
+    const request = requestOf(getTooltipTerms('/en'));
+    const s = glossaryTooltipTerms(
+      glossaryTooltipTerms(undefined, request.pending),
+      { ...request.fail(), error: requestError() },
+    );
+    expect(s).toMatchObject({ error: true, loading: false, loaded: true });
+    expect(leaks(s)).toEqual([]);
+  });
+
+  it('glossaryTerms stores true', () => {
+    const request = requestOf(getGlossaryTerms('/en/glossary'));
+    const s = glossaryTerms(glossaryTerms(undefined, request.pending), {
+      ...request.fail(),
+      error: requestError(),
+    });
+    expect(s).toMatchObject({ error: true, loading: false, loaded: true });
+    expect(leaks(s)).toEqual([]);
   });
 });

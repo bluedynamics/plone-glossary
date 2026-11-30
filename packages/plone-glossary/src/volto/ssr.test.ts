@@ -123,6 +123,51 @@ describe('glossaryAsyncPropsExtender', () => {
     expect(store.getState().glossaryTerms.error).toBeTruthy();
   });
 
+  it('leaves nothing of a failed request in the state that goes into the page (I1)', async () => {
+    const store = makeVoltoStore(voltoReducer({ glossaryTerms }));
+    const getState = store.getState;
+    const [content] = glossaryAsyncPropsExtender.extend([
+      { key: 'content', promise: async () => 'content-result' },
+    ]);
+    const loading = Promise.resolve(
+      content.promise({
+        store: {
+          ...store,
+          getState: () => ({
+            ...getState(),
+            content: { data: { '@type': 'Glossary' } },
+          }),
+        },
+        location: { pathname: '/en/glossary' },
+      }),
+    );
+    await vi.waitFor(() => expect(store.paths()).toHaveLength(2));
+    // As the API client of Volto's server rejects for an answer 500.
+    store.answer(0, {
+      error: Object.assign(new Error('Internal Server Error'), {
+        response: {
+          req: {
+            url: 'http://backend.internal:8080/Plone/en/glossary/@glossary_terms',
+            headers: { authorization: 'Bearer token-of-the-reader' },
+          },
+          headers: { server: 'waitress' },
+          text: 'Traceback (most recent call last):',
+        },
+      }),
+    });
+    expect(await loading).toBe('content-result');
+    expect(store.getState().glossaryTerms.error).toBe(true);
+    const serialized = JSON.stringify(store.getState());
+    for (const part of [
+      'backend.internal',
+      'Bearer',
+      'waitress',
+      'Traceback',
+    ]) {
+      expect(serialized).not.toContain(part);
+    }
+  });
+
   it('requests the terms for the session of the page request (R103)', async () => {
     const dispatch = vi.fn();
     const store = {
