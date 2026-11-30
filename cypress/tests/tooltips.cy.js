@@ -63,6 +63,24 @@ describe('Tooltips', () => {
   });
 });
 
+// collective.glossary's @tooltip_terms lists each variant of a term as a
+// term of its own, with the definition of the term.
+describe('Variants', () => {
+  it('shows the definition of a term for its variant', () => {
+    createPublished(
+      '/en',
+      documentWithBlocks('variants', 'Variants', [
+        ['text', slate('Climates differ between the regions.')],
+      ]),
+    );
+    cy.visit('/en/variants');
+    cy.findByRole('button', { name: 'Climates' }).click();
+    cy.findByRole('dialog', { name: 'Climates' })
+      .should('be.visible')
+      .and('contain.text', 'The average weather over a long time.');
+  });
+});
+
 // The trigger is text with the role of a button (R42): a multi-word term
 // wraps and is selected like the text around it.
 describe('Trigger as text', () => {
