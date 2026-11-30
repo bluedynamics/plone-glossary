@@ -72,6 +72,19 @@ describe('demo card', () => {
     expect(container.textContent).toBe('Das Klima');
   });
 
+  it('renders no link and no heading for a title of spaces', async () => {
+    const { container } = show({
+      title: '   ',
+      description: 'Das Klima',
+      href: '/de/ziel',
+    });
+    await screen.findByRole('button', { name: 'Klima' });
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('.demo-card__link')).toBeNull();
+    expect(container.textContent).toBe('Das Klima');
+  });
+
   it('renders the title as a heading without a link when the card has no target', async () => {
     const { container } = show({ title: 'Karte', description: 'Das Klima' });
     expect(

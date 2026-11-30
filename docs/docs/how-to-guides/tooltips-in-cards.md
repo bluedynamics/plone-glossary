@@ -47,7 +47,7 @@ interface DemoCardProps {
  * description sits outside the link, above that click area.
  */
 export default function DemoCard({ data }: DemoCardProps): JSX.Element | null {
-  const title = textOf(data.title);
+  const title = textOf(data.title).trim();
   const href = textOf(data.href);
   const text = textOf(data.description);
   const description = text ? (
@@ -57,6 +57,7 @@ export default function DemoCard({ data }: DemoCardProps): JSX.Element | null {
   ) : null;
 
   // A link without a title has no accessible name, so render no link at all.
+  // A title of only spaces counts as none.
   if (!title) {
     return (
       description && <article className="demo-card">{description}</article>
@@ -89,6 +90,7 @@ The example uses `h2`.
 The link's text is the title.
 The title is therefore the accessible name of the link.
 A card without a title renders no link.
+A title of only spaces counts as no title.
 A card without a link target shows its title as a heading without a link.
 
 The card takes the type of its `data` from Volto's `BlockViewProps` in `@plone/types`.
