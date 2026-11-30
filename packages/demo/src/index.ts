@@ -8,7 +8,7 @@ declare global {
   }
 }
 
-function applyConfig(config: ConfigType) {
+export default function applyConfig(config: ConfigType) {
   // Without an edit component, Volto's editor shows the view of a block and
   // the fields of its blockSchema in the sidebar.
   config.blocks.blocksConfig.quote = {
@@ -66,5 +66,3 @@ function applyConfig(config: ConfigType) {
   }
   return config;
 }
-
-export default applyConfig;
