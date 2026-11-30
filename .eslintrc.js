@@ -20,12 +20,30 @@ const srcDir = 'packages/plone-glossary/src';
 const testFiles = ['**/*.test.ts', '**/*.test.tsx', '**/test-utils.ts'];
 
 // Layer rule: core -> nothing, react -> core, volto -> everything.
-// The anchored first pattern matches every bare module specifier (and, via its
-// parent directory, every subpath), the negations let the allowed packages
-// through, the relative patterns catch imports that leave the layer.
-const layerRule = (message, group) => [
+// The patterns are gitignore patterns, tested against the import's specifier
+// as written. They assume that the files of a layer lie directly in its
+// folder, as they do; src/layers.test.ts checks the resolved imports of the
+// source on its own.
+// - The first group matches every bare specifier (and, via its parent
+//   directory, every subpath) and every absolute one ('/'); the negations
+//   let relative specifiers and the allowed packages through.
+// - The other groups catch relative specifiers that leave the layer: a '..'
+//   segment, except '../core' for react, and a doubled slash.
+// - `paths` catches the two specifiers that name the parent folder itself
+//   and that no gitignore pattern can tell from that folder's subpaths.
+const bareSpecifiers = (allowed) => [
+  '/*',
+  '!/.',
+  '!/..',
+  ...allowed.map((name) => `!/${name}`),
+  '/',
+];
+const layerRule = (message, groups, paths = []) => [
   'error',
-  { patterns: [{ group, message }] },
+  {
+    paths: paths.map((name) => ({ name, message })),
+    patterns: groups.map((group) => ({ group, message })),
+  },
 ];
 
 module.exports = {
@@ -40,15 +58,7 @@ module.exports = {
       rules: {
         'no-restricted-imports': layerRule(
           'The core layer imports only relatively inside core.',
-          [
-            '/[a-z0-9@_$]*',
-            '../react/**',
-            '../volto/**',
-            '../index',
-            '../../react/**',
-            '../../volto/**',
-            '../../index',
-          ],
+          [bareSpecifiers([]), ['..', '**//']],
         ),
       },
     },
@@ -59,15 +69,11 @@ module.exports = {
         'no-restricted-imports': layerRule(
           'The react layer imports only core, react, react-dom and react-aria-components.',
           [
-            '/[a-z0-9@_$]*',
-            '!/react',
-            '!/react-dom',
-            '!/react-aria-components',
-            '../volto/**',
-            '../index',
-            '../../volto/**',
-            '../../index',
+            bareSpecifiers(['react', 'react-dom', 'react-aria-components']),
+            ['/../*', '!/../core'],
+            ['**/*/..', '**//'],
           ],
+          ['..', '../'],
         ),
       },
     },
