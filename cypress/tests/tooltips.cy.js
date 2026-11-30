@@ -81,6 +81,60 @@ describe('Variants', () => {
   });
 });
 
+// Volto's table block renders the Slate text of its cells with the same
+// serializer as a text block, so the package's text leaf reaches each cell.
+describe('Tables', () => {
+  const cell = (key, text, type = 'data') => ({
+    key,
+    type,
+    value: [{ type: 'p', children: [{ text }] }],
+  });
+
+  it('shows a tooltip in a table cell that opens with the keyboard', () => {
+    createPublished(
+      '/en',
+      documentWithBlocks('table', 'Table', [
+        [
+          'table',
+          {
+            '@type': 'slateTable',
+            table: {
+              hideHeaders: false,
+              rows: [
+                {
+                  key: 'head',
+                  cells: [
+                    cell('topic', 'Topic', 'header'),
+                    cell('note', 'Note', 'header'),
+                  ],
+                },
+                {
+                  key: 'row',
+                  cells: [
+                    cell('weather', 'Weather'),
+                    cell('change', 'Climate Change affects every region.'),
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      ]),
+    );
+    cy.visit('/en/table');
+    cy.get('table')
+      .findByRole('button', { name: 'Climate Change' })
+      .closest('td')
+      .should('contain.text', 'Climate Change affects every region.');
+    cy.tabUntil((element) => element.matches('td .glossary-term__trigger'));
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.findByRole('dialog', { name: 'Climate Change' })
+      .should('be.visible')
+      .and('contain.text', 'A lasting change of the climate.');
+    cy.focused().closest('[role="dialog"]').should('exist');
+  });
+});
+
 // The trigger is text with the role of a button (R42): a multi-word term
 // wraps and is selected like the text around it.
 describe('Trigger as text', () => {
