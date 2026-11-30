@@ -26,11 +26,13 @@ When goals conflict, the earlier one wins.
 | Path | Content |
 | --- | --- |
 | `packages/plone-glossary/` | The package: `src/`, `locales/`, `news/`. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
-| `packages/demo/` | Private demo add-on, used by the acceptance tests |
+| `packages/demo/` | Private demo add-on with the quote block and the card that the guides `add-tooltips-to-a-block.md` and `tooltips-in-cards.md` show byte for byte. `scripts/check-guides.mjs` checks that in `make lint`, so change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it |
 | `cypress/` | Acceptance tests and their fixture |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
-| `scripts/set-volto-version.mjs` | Sets the Volto version that `make install` fetches. The floor job of the CI uses it for Volto 19.5.1 |
+| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files |
+| `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job against Volto 19.5.1 with unit tests and type check, i18n, acceptance tests in Electron and Firefox. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request |
+| `volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
 
 ## Architecture rules
 
@@ -60,12 +62,16 @@ Do not change them without the maintainer:
 - The Slate text leaf never changes stored content.
 - No CSS rules on classes the package does not own.
 - All options live under `config.settings.glossary`.
+- Terms are requested once per navigation root, again after a successful content write through Volto's actions in the same tab, and again when the session changes. No polling, no retry loop, and only the answer of the latest request counts.
+- Terms requested in a logged-in session are never shown to another session.
+- The public API is exactly what `src/index.ts` exports. Actions, reducers, and store keys are internal, and the package has no `exports` map.
 
 ## Environment and commands
 
 Use Node 24 or 26 and the pnpm version pinned in `package.json`, through corepack.
 Do not install global tools and do not change the Node installation of the machine.
-If `pnpm` is not on the path, call `corepack pnpm`.
+The make targets call `pnpm`.
+If it is not on the path, let corepack put its shims into a folder of your own and put that folder first in the path, for example `corepack enable --install-directory ~/.local/corepack-bin pnpm` and `export PATH=~/.local/corepack-bin:$PATH`.
 
 ```shell
 make install     # fetch Volto into core/, install, build Volto's dependencies
@@ -73,6 +79,7 @@ make lint        # ESLint without warnings, Prettier, Stylelint, TypeScript in s
 make format      # fix what can be fixed automatically
 make ci-test     # unit tests with coverage thresholds
 make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs them
+                 # it compares the whole working tree, so it also fails on any uncommitted change: commit first
 ```
 
 The documentation in `docs/` needs `uv`, which keeps the Python environment in `docs/.venv`:
@@ -96,6 +103,12 @@ make ci-acceptance-backend-start      # container plone-glossary-acceptance-back
 make acceptance-frontend-prod-start   # builds and serves the frontend on port 3000
 make ci-acceptance-test               # Cypress, ACCEPTANCE_BROWSER=electron|chrome|chromium|firefox
 make acceptance-backend-stop
+```
+
+Run one spec with an absolute path in `ACCEPTANCE_SPECS`, because Cypress runs from `core/packages/volto`:
+
+```shell
+make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(pwd)/cypress/tests/keyboard.cy.js
 ```
 
 The root `package.json` pins Cypress to 15.21.2 with a pnpm override.
@@ -122,11 +135,31 @@ Do not add unreachable guard branches to satisfy them.
 - Write Conventional Commits (`fix(react): ...`, `test(core): ...`, `docs: ...`), small and focused.
 - A commit or a text on the forge (issue, pull request, comment, release note) that an AI model helped with ends with the trailer `Assisted-by: <model name>`. No `Co-Authored-By`, no "Generated with" footer, no email address.
 - Maintainers work directly on `main`. Do not create branches or pull requests unless the maintainer asks for one. Contributions from outside come as pull requests.
-- After the first release, every change that a user of the package can notice gets a news fragment in `packages/plone-glossary/news/`, named `<issue or +slug>.<type>` with the type `breaking`, `feature`, `bugfix`, `internal`, `documentation`, or `tests`. The fragments `+rebuild.breaking` and `+first-release.feature` are the first release's. Until that release, change them instead of adding more.
+- After the first release, every change that a user of the package can notice gets a news fragment in `packages/plone-glossary/news/`, named `<issue or +slug>.<type>` with the type `breaking`, `feature`, `bugfix`, `internal`, `documentation`, or `tests`. The fragments in the folder before the first release are that release's; until then, change them instead of adding more. The Changelog workflow requires a fragment in every pull request unless it carries the label `skip changelog`.
 - Pushing needs the maintainer's go-ahead. Tagging, creating a release, and publishing to npm need explicit approval each time.
-- Releases run release-it in the package folder. `pnpm release-alpha` releases the next alpha, `make release` asks for the increment. Both build the changelog from the news fragments, publish to npm, commit, tag, push, and create a GitHub release.
-- `make release-dry-run` shows what a release would do. It still writes the proposed version into `packages/plone-glossary/package.json`, because release-it runs `npm version` in a dry run too. Restore the file afterward.
-- Do not commit working notes such as plans, specifications, and review ledgers (`.superpowers/` is ignored), and do not commit coverage or build output.
+- Do not commit working notes such as plans, specifications, and review ledgers; keep them in a folder that git ignores. Do not commit coverage or build output.
+
+### Releasing
+
+The maintainer releases, never an agent; the steps are written down here once.
+The release tool does everything but the publish.
+The maintainer publishes from a terminal, where npm asks for the second factor in the way the account needs.
+Before: `main` is pushed and CI is green, `git status --short` and `git tag -l <version>` print nothing, `npm whoami` names an account that may publish under `@bluedynamics`.
+
+```shell
+make release-dry-run VERSION=1.0.0-alpha.0 RELEASE_OPTS="--npm.allowSameVersion --no-plonePrePublish.publish"
+GITHUB_TOKEN=$(gh auth token) make release VERSION=1.0.0-alpha.0 RELEASE_OPTS="--npm.allowSameVersion --no-plonePrePublish.publish"
+cd packages/plone-glossary && pnpm publish --tag alpha
+npm view @bluedynamics/plone-glossary dist-tags
+```
+
+- Both targets refuse to run without `VERSION`. `--no-plonePrePublish.publish` keeps the tool from publishing. `--npm.allowSameVersion` is needed only when `package.json` already has the version, as for the first alpha.
+- A dry run still writes a changed version into `packages/plone-glossary/package.json`; restore the file afterward. `pnpm pack --dry-run` leaves copies of `README.md` and `LICENSE` in the package folder, ignored by git and overwritten by the next pack.
+- `make release` writes the version, builds `CHANGELOG.md` from the news fragments and deletes them, commits "Release <version>", creates the tag `<version>`, pushes `main` and the tag, and creates the GitHub release, as a prerelease for a prerelease version. It asks before each of the last four steps.
+- `pnpm publish` runs in the package folder at the release commit. It checks that the tree is clean, the branch is `main`, and nothing differs from the remote. `prepack` copies `README.md` and `LICENSE` into the tarball. A prerelease needs `--tag alpha`, npm refuses it without a tag; a final version publishes under `latest`. The first version of a new package also gets `latest`.
+- With one-time codes, the tool can publish instead: leave out `--no-plonePrePublish.publish`, add `--ci` to `RELEASE_OPTS`, and set `npm_config_otp=<code>`, so the publish starts before the code expires. An npm token that may bypass two-factor authentication also works.
+- If the publish fails or was forgotten, the tag and the GitHub release exist without the package. Check with `npm view @bluedynamics/plone-glossary@<version> version`, then publish from the tag: `git switch --detach <version>`, `pnpm publish --tag alpha --no-git-checks` in the package folder, `git switch main`. A version number on npm can never be used again.
+- If the push fails, nothing is published yet, and the commit, the tag, and `packages/plone-glossary/.changelog.draft` stay local. If `origin/main` moved, rebase onto it and create the tag again on the release commit. Push with `git push --follow-tags origin main`, create the GitHub release with the draft as notes, remove the draft, and publish.
 
 ## Writing
 
