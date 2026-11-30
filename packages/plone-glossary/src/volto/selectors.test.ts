@@ -1,3 +1,4 @@
+import config from '@plone/volto/registry';
 import { getNavroot, mayShow, sessionOf } from './selectors';
 import { jwt } from './test-utils';
 
@@ -64,5 +65,60 @@ describe('mayShow', () => {
   it('never shows terms of a logged-in user to another session', () => {
     expect(mayShow('admin', undefined)).toBe(false);
     expect(mayShow('admin', 'editor')).toBe(false);
+  });
+});
+
+// R105: content whose navigation root is not expanded yet, such as the
+// answer of a create request that Volto keeps as the content until the
+// new page has loaded.
+describe('getNavroot for content whose navigation root is not expanded', () => {
+  const unexpandedAt = (path: string) => ({
+    '@id': `http://localhost:8080/Plone${path}`,
+    '@components': {
+      navroot: { '@id': `http://localhost:8080/Plone${path}/@navroot` },
+    },
+  });
+  const original = config.settings.apiExpanders;
+  afterEach(() => {
+    config.settings.apiExpanders = original;
+  });
+
+  it('waits when the project asks Volto to expand the navigation root', () => {
+    config.settings.apiExpanders = [
+      { match: '', GET_CONTENT: ['breadcrumbs', 'navroot'] },
+    ];
+    expect(getNavroot(unexpandedAt('/en/new'))).toBeNull();
+  });
+
+  it('uses the site root when the project does not ask for it', () => {
+    config.settings.apiExpanders = [
+      { match: '', GET_CONTENT: ['breadcrumbs'] },
+      { match: '/en', GET_SOMETHING_ELSE: ['navroot'] },
+    ];
+    expect(getNavroot(unexpandedAt('/en/new'))).toBe('');
+    config.settings.apiExpanders = [];
+    expect(getNavroot(unexpandedAt('/en/new'))).toBe('');
+    // Volto's API middleware reads a missing setting as no expanders.
+    config.settings.apiExpanders = undefined as never;
+    expect(getNavroot(unexpandedAt('/en/new'))).toBe('');
+  });
+
+  it('matches the expanders by path, as Volto does', () => {
+    config.settings.apiExpanders = [{ match: '/de', GET_CONTENT: ['navroot'] }];
+    expect(getNavroot(unexpandedAt('/en/new'))).toBe('');
+    expect(getNavroot(unexpandedAt('/de/neu'))).toBeNull();
+  });
+
+  it('uses the site root when the content has no navigation root component', () => {
+    config.settings.apiExpanders = [{ match: '', GET_CONTENT: ['navroot'] }];
+    expect(getNavroot({ '@components': {} })).toBe('');
+    expect(getNavroot({})).toBe('');
+    const { '@id': id, ...withoutId } = unexpandedAt('/en/new');
+    expect(id).toBeTruthy();
+    expect(getNavroot(withoutId)).toBe('');
+    // Expanded, but without an address: nothing to wait for.
+    expect(
+      getNavroot({ '@id': id, '@components': { navroot: { navroot: {} } } }),
+    ).toBe('');
   });
 });

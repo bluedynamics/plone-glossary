@@ -476,6 +476,43 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     rerender();
     expect(termRequests(store)).toHaveLength(2);
   });
+
+  describe('new content whose navigation root is not expanded yet (R105)', () => {
+    // The answer of a create request, which Volto keeps as the content
+    // until its GET with the expanders has loaded the new page.
+    const created = {
+      '@id': 'http://localhost:8080/Plone/de/neu',
+      '@components': {
+        navroot: { '@id': 'http://localhost:8080/Plone/de/neu/@navroot' },
+      },
+    };
+    const original = config.settings.apiExpanders;
+    afterEach(() => {
+      config.settings.apiExpanders = original;
+    });
+
+    it('waits for the expanded content, then requests once', () => {
+      config.settings.apiExpanders = [
+        { match: '', GET_CONTENT: ['breadcrumbs', 'navroot'] },
+      ];
+      const { store, rerender } = loadedPage();
+      rerender({ pathname: '/de/add' });
+      write(store);
+      rerender({ pathname: '/de/neu', content: created });
+      expect(termRequests(store)).toHaveLength(1);
+      rerender({ pathname: '/de/neu' });
+      expect(termRequests(store).map((r) => r.navroot)).toEqual(['/de', '/de']);
+    });
+
+    it('uses the site root when the project does not request the navigation root', () => {
+      config.settings.apiExpanders = [
+        { match: '', GET_CONTENT: ['breadcrumbs'] },
+      ];
+      const { store, rerender } = loadedPage();
+      rerender({ pathname: '/de/neu', content: created });
+      expect(termRequests(store).map((r) => r.navroot)).toEqual(['/de', '']);
+    });
+  });
 });
 
 // R103: terms belong to the session they were requested in.

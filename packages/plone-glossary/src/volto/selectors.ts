@@ -1,13 +1,52 @@
+import { matchPath } from 'react-router';
+import config from '@plone/volto/registry';
 import { flattenToAppURL } from '@plone/volto/helpers/Url/Url';
 
-/** The navigation root path of the content, or '' for the site root. */
-export function getNavroot(content: unknown): string {
-  const id = (
-    content as {
-      '@components'?: { navroot?: { navroot?: { '@id'?: string } } };
-    } | null
-  )?.['@components']?.navroot?.navroot?.['@id'];
-  return typeof id === 'string' ? flattenToAppURL(id) : '';
+interface ContentWithNavroot {
+  '@id'?: unknown;
+  '@components'?: { navroot?: { navroot?: { '@id'?: unknown } } };
+}
+
+interface ApiExpander {
+  match?: unknown;
+  GET_CONTENT?: unknown;
+}
+
+/**
+ * Whether the project asks Volto to expand the navigation root when it
+ * loads the content at `path`, matched as Volto matches `apiExpanders`.
+ */
+function expandsNavroot(path: string): boolean {
+  const expanders = (config.settings.apiExpanders ?? []) as ApiExpander[];
+  return expanders.some(
+    (expander) =>
+      !!matchPath(path, expander.match as string) &&
+      ([] as unknown[]).concat(expander.GET_CONTENT ?? []).includes('navroot'),
+  );
+}
+
+/**
+ * The navigation root path of the content, '' for the site root, or `null`
+ * while it is not known yet (R105): the content names a navigation root
+ * that is not expanded, and the project asks Volto to expand it. Volto
+ * keeps the answer of a create request as the content until its own GET of
+ * the new page, with the expanded navigation root, has loaded.
+ */
+export function getNavroot(content: unknown): string | null {
+  const { '@id': path, '@components': components } =
+    (content as ContentWithNavroot | null) ?? {};
+  const navroot = components?.navroot;
+  const id = navroot?.navroot?.['@id'];
+  if (typeof id === 'string') return flattenToAppURL(id);
+  if (
+    navroot &&
+    navroot.navroot === undefined &&
+    typeof path === 'string' &&
+    expandsNavroot(flattenToAppURL(path))
+  ) {
+    return null;
+  }
+  return '';
 }
 
 /**
