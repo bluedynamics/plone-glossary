@@ -1,5 +1,6 @@
 import { GET_GLOSSARY_TERMS, GET_GLOSSARY_TOOLTIP_TERMS } from './constants';
 import { glossaryTerms, glossaryTooltipTerms } from './reducers';
+import { contentWrites } from './test-utils';
 
 const pending = (navroot: string) => ({
   type: `${GET_GLOSSARY_TOOLTIP_TERMS}_PENDING`,
@@ -117,6 +118,24 @@ describe('glossaryTooltipTerms', () => {
         type: `${GET_GLOSSARY_TOOLTIP_TERMS}_PENDING`,
       }).navroot,
     ).toBeNull();
+  });
+
+  it('starts afresh for a pending action without navroot after the terms of a navroot', () => {
+    const s = glossaryTooltipTerms(
+      glossaryTooltipTerms(undefined, pending('/de')),
+      success('/de', { items }),
+    );
+    expect(
+      glossaryTooltipTerms(s, {
+        type: `${GET_GLOSSARY_TOOLTIP_TERMS}_PENDING`,
+      }),
+    ).toEqual({
+      navroot: null,
+      items: [],
+      loading: true,
+      loaded: false,
+      error: null,
+    });
   });
 
   it('finishes when neither the pending nor the answer names a navroot (C20)', () => {
@@ -278,5 +297,92 @@ describe('glossaryTerms', () => {
     expect(
       glossaryTerms(s, { type: `${GET_GLOSSARY_TERMS}_FAIL` }),
     ).toMatchObject({ loading: false, loaded: true });
+  });
+});
+
+// R101: after a successful write in this browser the stored terms are out of
+// date until the next request for them starts.
+const writeTypes = contentWrites.map(([, write]) => write().type);
+
+describe('glossaryTooltipTerms after a write (R101)', () => {
+  const loaded = glossaryTooltipTerms(
+    glossaryTooltipTerms(undefined, pending('/de')),
+    success('/de', { items }),
+  );
+
+  it.each(writeTypes)(
+    'marks the terms stale after %s succeeded, not after it failed',
+    (type) => {
+      expect(glossaryTooltipTerms(loaded, { type: `${type}_FAIL` })).toBe(
+        loaded,
+      );
+      expect(glossaryTooltipTerms(loaded, { type: `${type}_SUCCESS` })).toEqual(
+        { ...loaded, stale: true },
+      );
+    },
+  );
+
+  it('keeps the items while the same navroot loads again and when that fails', () => {
+    const stale = glossaryTooltipTerms(loaded, {
+      type: 'CREATE_CONTENT_SUCCESS',
+    });
+    const reloading = glossaryTooltipTerms(stale, pending('/de'));
+    expect(reloading).toEqual({
+      navroot: '/de',
+      items,
+      loading: true,
+      loaded: true,
+      error: null,
+    });
+    const failed = glossaryTooltipTerms(reloading, fail('/de'));
+    expect(failed).toMatchObject({ items, loading: false, loaded: true });
+    expect(failed.error).toBeInstanceOf(Error);
+  });
+
+  it('keeps the flag until the next request starts', () => {
+    const stale = glossaryTooltipTerms(
+      glossaryTooltipTerms(glossaryTooltipTerms(undefined, pending('/de')), {
+        type: 'UPDATE_CONTENT_SUCCESS',
+      }),
+      success('/de', { items }),
+    );
+    expect(stale).toMatchObject({ items, loaded: true, stale: true });
+    expect(glossaryTooltipTerms(stale, pending('/de')).stale).toBeUndefined();
+    expect(glossaryTooltipTerms(stale, pending('/en')).stale).toBeUndefined();
+  });
+});
+
+describe('glossaryTerms after a write (R101)', () => {
+  const loaded = glossaryTerms(
+    glossaryTerms(undefined, gPending('/de/glossar')),
+    gSuccess('/de/glossar', { items: byLetter }),
+  );
+
+  it.each(writeTypes)(
+    'marks the terms stale after %s succeeded, not after it failed',
+    (type) => {
+      expect(glossaryTerms(loaded, { type: `${type}_FAIL` })).toBe(loaded);
+      expect(glossaryTerms(loaded, { type: `${type}_SUCCESS` })).toEqual({
+        ...loaded,
+        stale: true,
+      });
+    },
+  );
+
+  it('keeps the flag until the next request starts, which loads as usual', () => {
+    const stale = glossaryTerms(
+      glossaryTerms(glossaryTerms(undefined, gPending('/de/glossar')), {
+        type: 'DELETE_CONTENT_SUCCESS',
+      }),
+      gSuccess('/de/glossar', { items: byLetter }),
+    );
+    expect(stale).toMatchObject({ items: byLetter, stale: true });
+    expect(glossaryTerms(stale, gPending('/de/glossar'))).toEqual({
+      path: '/de/glossar',
+      items: {},
+      loading: true,
+      loaded: false,
+      error: null,
+    });
   });
 });

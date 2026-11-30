@@ -10,6 +10,7 @@ import {
 
 import { getGlossaryTerms } from '../actions';
 import messages from '../messages';
+import { needsReload } from '../selectors';
 import { getGlossarySettings } from '../settings';
 import type { GlossaryEntry, GlossaryTermsState } from '../reducers';
 
@@ -67,7 +68,7 @@ function usableGroups(items: Record<string, unknown>) {
 /**
  * The glossary page. The terms come from the store, where the server load
  * puts them. In the browser the view loads them when the store has none for
- * this path.
+ * this path, and again after content was written in this browser.
  */
 export default function GlossaryView({ content, location }: GlossaryViewProps) {
   const intl = useIntl();
@@ -81,15 +82,18 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
     (s: { glossaryTerms?: GlossaryTermsState }) => s.glossaryTerms,
   );
   const present = state?.path === path;
+  const reload = needsReload(state);
   const store = useStore<{ glossaryTerms?: GlossaryTermsState }>();
 
   // The store, not the value of the last render: a request started since
-  // (StrictMode runs this effect twice) has already set the path it loads.
+  // (StrictMode runs this effect twice) has already set the path it loads
+  // and cleared the stale flag.
   useEffect(() => {
-    if (store.getState().glossaryTerms?.path !== path) {
+    const terms = store.getState().glossaryTerms;
+    if (terms?.path !== path || needsReload(terms)) {
       dispatch(getGlossaryTerms(path));
     }
-  }, [present, path, dispatch, store]);
+  }, [present, reload, path, dispatch, store]);
 
   // The letter links stay native in-page links (hash, Back, new tab). The
   // focus follows the hash after the browser's own fragment navigation:

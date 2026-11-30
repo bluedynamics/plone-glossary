@@ -1,14 +1,19 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
 import config from '@plone/volto/registry';
-import { ActivationContext, createActivationRegistry } from '../react';
+import {
+  ActivationContext,
+  createActivationRegistry,
+  GlossaryTrigger,
+} from '../react';
 import { getTooltipTerms } from './actions';
+import { GET_GLOSSARY_TOOLTIP_TERMS } from './constants';
 import GlossaryTermsLoader from './GlossaryTermsLoader';
 import GlossaryText from './GlossaryText';
 import { glossaryTooltipTerms, type TooltipTermsState } from './reducers';
-import { makeState, makeStore } from './test-utils';
+import { contentWrites, makeState, makeStore } from './test-utils';
 
 const mockStore = configureStore();
 
@@ -211,5 +216,209 @@ describe('GlossaryTermsLoader with a real store', () => {
       </Provider>,
     );
     expect(store.requests).toHaveLength(1);
+  });
+});
+
+describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
+  interface State {
+    router: { location: { pathname: string } };
+    content: { data: unknown };
+    intl: { locale: string };
+    glossaryTooltipTerms: TooltipTermsState;
+  }
+  // The parts of Volto's state that GlossaryText reads, for /de/page.
+  const reducer = (state: State | undefined, action: { type: string }) => ({
+    router: { location: { pathname: '/de/page' } },
+    content: { data: content('/de') },
+    intl: { locale: 'de' },
+    glossaryTooltipTerms: glossaryTooltipTerms(
+      state?.glossaryTooltipTerms,
+      action,
+    ),
+  });
+  const klima = { term: 'Klima', definition: ['<p>Wetter über Jahre</p>'] };
+  const wetter = { term: 'Wetter', definition: ['<p>Zustand der Luft</p>'] };
+
+  type Store = ReturnType<typeof makeStore<State>>;
+  const termRequests = (store: Store) =>
+    store.requests.filter((r) => r.type === GET_GLOSSARY_TOOLTIP_TERMS);
+  const indexOf = (store: Store, request: object) =>
+    store.requests.indexOf(request as never);
+
+  function page(
+    store: Store,
+    props: { content?: unknown; pathname?: string } = {},
+  ) {
+    return (
+      <Provider store={store as never}>
+        <GlossaryTermsLoader
+          pathname="/de/page"
+          content={content('/de')}
+          {...props}
+        />
+        <main>
+          <p>
+            <GlossaryText text="Das Klima und das Wetter" />
+          </p>
+        </main>
+      </Provider>
+    );
+  }
+
+  /** A page whose terms have loaded with `items`. */
+  function loadedPage(items: object[] = [klima]) {
+    const store = makeStore(reducer);
+    const view = render(page(store));
+    act(() => {
+      store.answer(0, { result: { items } });
+    });
+    return {
+      store,
+      rerender: (props: { content?: unknown; pathname?: string } = {}) =>
+        view.rerender(page(store, props)),
+    };
+  }
+
+  /** Dispatches a write as Volto does and answers it with `outcome`. */
+  function write(
+    store: Store,
+    outcome: { result: unknown } | { error: unknown } = { result: {} },
+    action = contentWrites[0][1](),
+  ) {
+    act(() => {
+      store.dispatch(action);
+    });
+    act(() => {
+      store.answer(indexOf(store, action), outcome);
+    });
+  }
+
+  /** Answers the latest request for the terms. */
+  function answerTerms(
+    store: Store,
+    outcome: { result: unknown } | { error: unknown },
+  ) {
+    act(() => {
+      store.answer(indexOf(store, termRequests(store).at(-1)!), outcome);
+    });
+  }
+
+  beforeEach(() => {
+    config.registerComponent({
+      name: 'GlossaryTrigger',
+      component: GlossaryTrigger,
+    });
+  });
+
+  it.each(contentWrites)(
+    'requests the terms again once after a %s succeeded',
+    async (_name, action) => {
+      const { store, rerender } = loadedPage();
+      const writeAction = action();
+      act(() => {
+        store.dispatch(writeAction);
+      });
+      // Nothing while the write is pending.
+      expect(termRequests(store)).toHaveLength(1);
+      act(() => {
+        store.answer(indexOf(store, writeAction), { result: {} });
+      });
+      expect(termRequests(store)).toEqual([
+        getTooltipTerms('/de'),
+        getTooltipTerms('/de'),
+      ]);
+      for (let i = 0; i < 3; i += 1) {
+        rerender();
+        await act(() => Promise.resolve());
+      }
+      expect(termRequests(store)).toHaveLength(2);
+    },
+  );
+
+  it('requests nothing after a write that failed', () => {
+    const { store } = loadedPage();
+    write(store, { error: new Error('409') });
+    expect(termRequests(store)).toHaveLength(1);
+    write(store);
+    expect(termRequests(store)).toHaveLength(2);
+  });
+
+  it('gives a new term its trigger and takes it from a deleted one', async () => {
+    const { store } = loadedPage();
+    expect(await screen.findByRole('button', { name: 'Klima' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Wetter' })).toBeNull();
+    write(store);
+    expect(termRequests(store)).toHaveLength(2);
+    answerTerms(store, { result: { items: [klima, wetter] } });
+    expect(await screen.findByRole('button', { name: 'Wetter' })).toBeTruthy();
+    write(store, { result: {} }, contentWrites[2][1]());
+    expect(termRequests(store)).toHaveLength(3);
+    answerTerms(store, { result: { items: [wetter] } });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Klima' })).toBeNull(),
+    );
+    expect(screen.getByRole('button', { name: 'Wetter' })).toBeTruthy();
+  });
+
+  it('keeps the tooltips while the terms load again and when that fails', async () => {
+    const { store } = loadedPage();
+    const trigger = await screen.findByRole('button', { name: 'Klima' });
+    write(store);
+    expect(termRequests(store)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Klima' })).toBe(trigger);
+    answerTerms(store, { error: new Error('502') });
+    await act(() => Promise.resolve());
+    expect(screen.getByRole('button', { name: 'Klima' })).toBe(trigger);
+  });
+
+  it('does not retry a failed reload until the next write', async () => {
+    const { store, rerender } = loadedPage();
+    write(store);
+    answerTerms(store, { error: new Error('502') });
+    for (let i = 0; i < 3; i += 1) {
+      rerender();
+      await act(() => Promise.resolve());
+    }
+    expect(termRequests(store)).toHaveLength(2);
+    write(store);
+    expect(termRequests(store)).toHaveLength(3);
+  });
+
+  it('starts one more request after the answer when a write succeeds during a reload', () => {
+    const { store } = loadedPage();
+    write(store);
+    write(store, { result: {} }, contentWrites[1][1]());
+    // No second request while the first one is open.
+    expect(termRequests(store)).toHaveLength(2);
+    answerTerms(store, { result: { items: [klima] } });
+    expect(termRequests(store)).toHaveLength(3);
+  });
+
+  it('requests once after a write in StrictMode', () => {
+    const store = makeStore(reducer);
+    render(<StrictMode>{page(store)}</StrictMode>);
+    act(() => {
+      store.answer(0, { result: { items: [klima] } });
+    });
+    write(store);
+    expect(termRequests(store)).toHaveLength(2);
+  });
+
+  it('waits for content before it requests again (R34)', () => {
+    const { store, rerender } = loadedPage();
+    rerender({ content: null });
+    write(store);
+    expect(termRequests(store)).toHaveLength(1);
+    rerender();
+    expect(termRequests(store)).toHaveLength(2);
+  });
+
+  it('requests again on the next tooltip route, not on the edit form', () => {
+    const { store, rerender } = loadedPage();
+    rerender({ pathname: '/de/page/edit' });
+    write(store);
+    expect(termRequests(store)).toHaveLength(1);
+    rerender();
+    expect(termRequests(store)).toHaveLength(2);
   });
 });

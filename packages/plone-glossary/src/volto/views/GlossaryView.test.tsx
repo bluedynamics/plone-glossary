@@ -18,7 +18,7 @@ import { StrictMode } from 'react';
 import { expectNoA11yViolations } from '../../react/test-utils';
 import { getGlossaryTerms } from '../actions';
 import { glossaryTerms } from '../reducers';
-import { makeStore } from '../test-utils';
+import { contentWrites, makeStore } from '../test-utils';
 import GlossaryView from './GlossaryView';
 
 const mockStore = configureStore();
@@ -601,5 +601,108 @@ describe('GlossaryView', () => {
         document.getElementById('glossary-letter-K'),
       ),
     );
+  });
+});
+
+describe('GlossaryView after a write in this browser (R101)', () => {
+  const reducer = (
+    state: { glossaryTerms: ReturnType<typeof glossaryTerms> } | undefined,
+    action: { type: string },
+  ) => ({ glossaryTerms: glossaryTerms(state?.glossaryTerms, action) });
+  type Store = ReturnType<typeof makeStore<ReturnType<typeof reducer>>>;
+  const wetter = {
+    ...klima,
+    '@id': 'http://localhost:3000/en/glossary/wetter',
+    id: 'wetter',
+    title: 'Wetter',
+    terms: [],
+  };
+  const termRequests = (store: Store) =>
+    store.requests.filter((r) => r.type === getGlossaryTerms('').type);
+  const indexOf = (store: Store, request: object) =>
+    store.requests.indexOf(request as never);
+
+  /** A store whose terms of /en/glossary have loaded with `items`. */
+  function loadedStore(items: object = { K: [klima] }) {
+    const store = makeStore(reducer);
+    store.dispatch(getGlossaryTerms('/en/glossary'));
+    store.answer(0, { result: { items } });
+    return store;
+  }
+
+  /** Dispatches a write as Volto does and answers it with `outcome`. */
+  function write(
+    store: Store,
+    outcome: { result: unknown } | { error: unknown } = { result: {} },
+  ) {
+    const action = contentWrites[0][1]();
+    act(() => {
+      store.dispatch(action);
+    });
+    act(() => {
+      store.answer(indexOf(store, action), outcome);
+    });
+  }
+
+  async function answerTerms(
+    store: Store,
+    outcome: { result: unknown } | { error: unknown },
+  ) {
+    await act(async () => {
+      store.answer(indexOf(store, termRequests(store).at(-1)!), outcome);
+    });
+  }
+
+  it('lists a term that was added while the reader was elsewhere', async () => {
+    const store = loadedStore();
+    // The editor leaves the glossary, adds a term, and comes back.
+    write(store);
+    render(ui({}, store as never));
+    expect(termRequests(store)).toEqual([
+      getGlossaryTerms('/en/glossary'),
+      getGlossaryTerms('/en/glossary'),
+    ]);
+    await answerTerms(store, {
+      result: { items: { K: [klima], W: [wetter] } },
+    });
+    expect(screen.getByRole('link', { name: 'Wetter' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
+  });
+
+  it('loads again when a write succeeds while it is shown, not when it fails', async () => {
+    const store = loadedStore();
+    render(ui({}, store as never));
+    expect(termRequests(store)).toHaveLength(1);
+    write(store, { error: new Error('409') });
+    expect(termRequests(store)).toHaveLength(1);
+    write(store);
+    expect(termRequests(store)).toHaveLength(2);
+    await answerTerms(store, { result: { items: { W: [wetter] } } });
+    expect(screen.getByRole('link', { name: 'Wetter' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Klima' })).toBeNull();
+    expect(termRequests(store)).toHaveLength(2);
+  });
+
+  it('offers "Try again" when the reload fails', async () => {
+    const store = loadedStore();
+    write(store);
+    render(ui({}, store as never));
+    await answerTerms(store, { error: new Error('502') });
+    expect(document.querySelector('[role="status"]')).toHaveTextContent(
+      'The glossary terms could not be loaded.',
+    );
+    // A failed reload is not repeated by itself.
+    expect(termRequests(store)).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(termRequests(store)).toHaveLength(3);
+    await answerTerms(store, { result: { items: { W: [wetter] } } });
+    expect(screen.getByRole('link', { name: 'Wetter' })).toBeTruthy();
+  });
+
+  it('requests once after a write in StrictMode', () => {
+    const store = loadedStore();
+    write(store);
+    render(<StrictMode>{ui({}, store as never)}</StrictMode>);
+    expect(termRequests(store)).toHaveLength(2);
   });
 });

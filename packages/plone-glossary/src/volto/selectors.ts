@@ -9,3 +9,13 @@ export function getNavroot(content: unknown): string {
   )?.['@components']?.navroot?.navroot?.['@id'];
   return typeof id === 'string' ? flattenToAppURL(id) : '';
 }
+
+/**
+ * Whether stored terms are out of date after a write and no request for them
+ * is open, so they should be requested again.
+ */
+export function needsReload(
+  terms: { stale?: true; loading: boolean } | undefined,
+): boolean {
+  return !!terms?.stale && !terms.loading;
+}

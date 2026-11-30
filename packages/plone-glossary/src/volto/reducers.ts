@@ -1,5 +1,9 @@
 import type { GlossaryTerm } from '../core';
-import { GET_GLOSSARY_TERMS, GET_GLOSSARY_TOOLTIP_TERMS } from './constants';
+import {
+  CONTENT_WRITES,
+  GET_GLOSSARY_TERMS,
+  GET_GLOSSARY_TOOLTIP_TERMS,
+} from './constants';
 
 export interface TooltipTermsState {
   navroot: string | null;
@@ -7,6 +11,8 @@ export interface TooltipTermsState {
   loading: boolean;
   loaded: boolean;
   error: unknown;
+  /** Set when content was written since the request for these terms. */
+  stale?: true;
 }
 
 export interface GlossaryEntry {
@@ -24,6 +30,8 @@ export interface GlossaryTermsState {
   loading: boolean;
   loaded: boolean;
   error: unknown;
+  /** Set when content was written since the request for these terms. */
+  stale?: true;
 }
 
 interface Action {
@@ -58,6 +66,19 @@ function isFor(key: string | undefined, expected: string | null): boolean {
   return (key ?? null) === expected;
 }
 
+const WRITE_SUCCESSES = new Set(
+  CONTENT_WRITES.map((type) => `${type}_SUCCESS`),
+);
+
+/**
+ * After a successful write in this browser the stored terms may be out of
+ * date. The flag stays until the next request for them starts, also through
+ * the answer of a request that was open during the write.
+ */
+function markStale<S extends { stale?: true }>(state: S, type: string): S {
+  return WRITE_SUCCESSES.has(type) ? { ...state, stale: true } : state;
+}
+
 function itemsOf(result: unknown): unknown {
   return result && typeof result === 'object'
     ? (result as { items?: unknown }).items
@@ -69,7 +90,13 @@ export function glossaryTooltipTerms(
   action: Action,
 ): TooltipTermsState {
   switch (action.type) {
-    case `${GET_GLOSSARY_TOOLTIP_TERMS}_PENDING`:
+    case `${GET_GLOSSARY_TOOLTIP_TERMS}_PENDING`: {
+      // Loading the same navroot again keeps its tooltips until newer terms
+      // arrive.
+      if (isFor(action.navroot, state.navroot)) {
+        const { stale, ...rest } = state;
+        return { ...rest, loading: true };
+      }
       return {
         navroot: action.navroot ?? null,
         items: [],
@@ -77,6 +104,7 @@ export function glossaryTooltipTerms(
         loaded: false,
         error: null,
       };
+    }
     case `${GET_GLOSSARY_TOOLTIP_TERMS}_SUCCESS`: {
       if (!isFor(action.navroot, state.navroot)) return state;
       const items = itemsOf(action.result);
@@ -90,15 +118,16 @@ export function glossaryTooltipTerms(
     }
     case `${GET_GLOSSARY_TOOLTIP_TERMS}_FAIL`:
       if (!isFor(action.navroot, state.navroot)) return state;
+      // A failed reload keeps the tooltips that were there; after a request
+      // for another navroot the items are empty already.
       return {
         ...state,
-        items: [],
         loading: false,
         loaded: true,
         error: action.error ?? true,
       };
     default:
-      return state;
+      return markStale(state, action.type);
   }
 }
 
@@ -138,6 +167,6 @@ export function glossaryTerms(
         error: action.error ?? true,
       };
     default:
-      return state;
+      return markStale(state, action.type);
   }
 }

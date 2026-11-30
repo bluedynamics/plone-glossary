@@ -1,5 +1,66 @@
 import type { ComponentType } from 'react';
 import { vi } from 'vitest';
+import {
+  createContent,
+  deleteContent,
+  updateContent,
+} from '@plone/volto/actions/content/content';
+import {
+  copyContent,
+  moveContent,
+} from '@plone/volto/actions/clipboard/clipboard';
+import { revertHistory } from '@plone/volto/actions/history/history';
+import { revertTransactions } from '@plone/volto/actions/transactions/transactions';
+import { transitionWorkflow } from '@plone/volto/actions/workflow/workflow';
+import {
+  applyWorkingCopy,
+  createWorkingCopy,
+  removeWorkingCopy,
+} from '@plone/volto/actions/workingcopy/workingcopy';
+
+/**
+ * Volto's own action creators for the writes after which the glossary data
+ * is requested again, called as the editing views call them. Volto types
+ * them with JSDoc: each returns `Object`, and every parameter is required.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const asAction = (creator: (...args: any[]) => object) =>
+  creator as (...args: unknown[]) => RequestAction;
+export const contentWrites: [string, () => RequestAction][] = [
+  [
+    'create',
+    () =>
+      asAction(createContent)('/de/glossar', {
+        '@type': 'Term',
+        title: 'Wetter',
+      }),
+  ],
+  [
+    'update',
+    () => asAction(updateContent)('/de/glossar/klima', { title: 'Klima' }),
+  ],
+  ['delete', () => asAction(deleteContent)('/de/glossar/klima')],
+  ['copy', () => asAction(copyContent)(['/de/glossar/klima'], '/de/glossar2')],
+  ['move', () => asAction(moveContent)(['/de/glossar/klima'], '/de/glossar2')],
+  [
+    'transition',
+    () => asAction(transitionWorkflow)('/de/glossar/klima/@workflow/publish'),
+  ],
+  ['revert history', () => asAction(revertHistory)('/de/glossar/klima', 1)],
+  ['undo', () => asAction(revertTransactions)(['transaction-id'])],
+  [
+    'create working copy',
+    () => asAction(createWorkingCopy)('/de/glossar/klima'),
+  ],
+  [
+    'apply working copy',
+    () => asAction(applyWorkingCopy)('/de/glossar/copy_of_klima'),
+  ],
+  [
+    'remove working copy',
+    () => asAction(removeWorkingCopy)('/de/glossar/copy_of_klima'),
+  ],
+];
 
 /**
  * A Volto-like config object for tests that run `applyConfig` or install

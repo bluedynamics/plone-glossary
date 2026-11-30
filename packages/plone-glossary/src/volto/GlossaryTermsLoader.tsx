@@ -3,7 +3,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { ActivationContext } from '../react';
 import { getTooltipTerms } from './actions';
 import { isTooltipRoute } from './routes';
-import { getNavroot } from './selectors';
+import { getNavroot, needsReload } from './selectors';
 import { getGlossarySettings } from './settings';
 import type { TooltipTermsState } from './reducers';
 
@@ -12,19 +12,24 @@ export interface GlossaryTermsLoaderProps {
   pathname: string;
 }
 
+type State = { glossaryTooltipTerms?: TooltipTermsState };
+
 /**
  * App extra: loads the tooltip terms of the navigation root of the current
- * content and configures the activation of the occurrences. Renders nothing.
+ * content, and loads them again after content was written in this browser.
+ * It also configures the activation of the occurrences. Renders nothing.
  */
 export default function GlossaryTermsLoader({
   content,
   pathname,
 }: GlossaryTermsLoaderProps): null {
   const dispatch = useDispatch();
-  const store = useStore<{ glossaryTooltipTerms?: TooltipTermsState }>();
+  const store = useStore<State>();
   const loadedNavroot = useSelector(
-    (state: { glossaryTooltipTerms?: TooltipTermsState }) =>
-      state.glossaryTooltipTerms?.navroot ?? null,
+    (state: State) => state.glossaryTooltipTerms?.navroot ?? null,
+  );
+  const reload = useSelector((state: State) =>
+    needsReload(state.glossaryTooltipTerms),
   );
   const registry = useContext(ActivationContext);
   const { tooltipRoutes, matchOnlyFirstOccurrence, tooltipRootSelector } =
@@ -43,12 +48,16 @@ export default function GlossaryTermsLoader({
   useEffect(() => {
     // The store, not the value of the last render: a request started since
     // (by a second loader, or by StrictMode running this effect twice) has
-    // already set the navigation root it loads.
-    const current = store.getState().glossaryTooltipTerms?.navroot ?? null;
-    if (wanted && navroot !== null && navroot !== current) {
+    // already set the navigation root it loads and cleared the stale flag.
+    const terms = store.getState().glossaryTooltipTerms;
+    if (
+      wanted &&
+      navroot !== null &&
+      (navroot !== (terms?.navroot ?? null) || needsReload(terms))
+    ) {
       dispatch(getTooltipTerms(navroot));
     }
-  }, [wanted, navroot, loadedNavroot, dispatch, store]);
+  }, [wanted, navroot, loadedNavroot, reload, dispatch, store]);
 
   return null;
 }
