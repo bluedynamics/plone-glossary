@@ -1,5 +1,6 @@
 import {
   API_PATH,
+  apiUrl,
   createPublished,
   documentWithBlocks,
   richText,
@@ -100,7 +101,7 @@ describe('Definitions with markup that the backend filters', () => {
       ]),
     );
     // The loader requests the terms of /en once the page has started.
-    cy.intercept('GET', '**/en/@tooltip_terms').as('started');
+    cy.intercept('GET', apiUrl('en/@tooltip_terms')).as('started');
   });
 
   it('runs nothing of them on server-rendered pages, and the app starts', () => {

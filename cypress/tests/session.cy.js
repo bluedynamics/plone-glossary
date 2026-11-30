@@ -1,6 +1,7 @@
 import { ploneAuth } from '@plone/volto/cypress/support/constants';
 import {
   apiRequest,
+  apiUrl,
   createPublished,
   documentWithBlocks,
   richText,
@@ -30,7 +31,7 @@ describe('Logging out and in', () => {
       ]),
     );
     cy.loginAsAdmin();
-    cy.intercept('GET', '**/en/@tooltip_terms').as('terms');
+    cy.intercept('GET', apiUrl('en/@tooltip_terms')).as('terms');
   });
 
   it('hides an unpublished term after the logout and shows it after the login', () => {

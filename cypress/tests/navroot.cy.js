@@ -1,12 +1,10 @@
-import { GERMAN_PAGE_TEXT } from '../support/fixture';
+import { apiUrl, GERMAN_PAGE_TEXT } from '../support/fixture';
 
-// The browser requests the backend directly, through Volto's ++api++ route.
-const TERMS_OF = (path) =>
-  new RegExp(`/plone/(\\+\\+api\\+\\+/)?${path}@tooltip_terms$`);
+const TERMS_OF = (path) => apiUrl(`${path}@tooltip_terms`);
 
 describe('Navigation root', () => {
   it('switches the terms with the navigation root', () => {
-    cy.intercept('GET', '**/@tooltip_terms').as('terms');
+    cy.intercept('GET', apiUrl('(.+/)?@tooltip_terms')).as('terms');
     cy.visit('/en/page');
     cy.markWindow();
     cy.findAllByRole('button', { name: 'climate' }).should(
@@ -37,7 +35,7 @@ describe('Navigation root', () => {
   });
 
   it('requests the terms once per page load, for the navigation root only', () => {
-    cy.intercept('GET', '**/@tooltip_terms').as('terms');
+    cy.intercept('GET', apiUrl('(.+/)?@tooltip_terms')).as('terms');
     cy.visit('/en/page');
     cy.findAllByRole('button', { name: 'Climate Change' }).should(
       'have.length',
@@ -54,7 +52,7 @@ describe('Navigation root', () => {
   });
 
   it('keeps the terms on navigation inside the navigation root', () => {
-    cy.intercept('GET', '**/@tooltip_terms').as('terms');
+    cy.intercept('GET', apiUrl('(.+/)?@tooltip_terms')).as('terms');
     cy.visit('/en/page');
     cy.findAllByRole('button', { name: 'Climate Change' }).should(
       'have.length',
@@ -77,7 +75,7 @@ describe('Navigation root, slow answers', () => {
   it('ignores a late answer for the navigation root the reader has left', () => {
     let requested = false;
     let delayed = true;
-    cy.intercept('GET', '**/en/@tooltip_terms', (request) => {
+    cy.intercept('GET', apiUrl('en/@tooltip_terms'), (request) => {
       requested = true;
       if (delayed) {
         delayed = false;

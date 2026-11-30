@@ -29,15 +29,26 @@ API_PATH ?= http://127.0.0.1:55001/plone
 # installed when the container starts, and a multilingual site with the
 # language roots /en, /de and /it from plone.volto:multilingual.
 # Each test creates its content over the REST API, see cypress/support/fixture.js.
-# collective.glossary 3.0.2 declares its namespace with pkg_resources, which
+# collective.glossary 3.1.0 declares its namespace with pkg_resources, which
 # Plone 6.2 no longer ships; horse-with-no-namespace (pinned by the image's
 # constraints) makes that declaration work.
+# A second backend caches the glossary terms as a production site with
+# plone.app.caching does: installed before collective.glossary, whose install
+# maps its ruleset to terse caching (10 seconds in the browser, 5 minutes in
+# a proxy). With ACCEPTANCE_CACHING set, cypress/support/e2e.js enables
+# caching and maps only that ruleset, so Volto's own requests stay uncached.
+# Only the specs that request terms after a write and after a session change
+# run there: the browser keeps the answers without a login across the tests
+# of a spec, so specs that create new terms in every test would get the
+# terms of the test before.
 # pip has explicit network bounds, so an unreachable package index stops the
 # container within minutes, with the reason in the log.
 ACCEPTANCE_CONTAINER=plone-glossary-acceptance-backend
-ACCEPTANCE_ADDONS=collective.glossary==3.0.2 horse-with-no-namespace
+ACCEPTANCE_ADDONS=collective.glossary==3.1.0 horse-with-no-namespace
 ACCEPTANCE_CONFIGURE_PACKAGES=plone.app.contenttypes,plone.restapi,plone.volto,plone.volto.cors,collective.glossary
 ACCEPTANCE_APPLY_PROFILES=plone.app.contenttypes:plone-content,plone.restapi:default,plone.volto:multilingual,collective.glossary:default
+ACCEPTANCE_CACHING_APPLY_PROFILES=plone.app.contenttypes:plone-content,plone.restapi:default,plone.volto:multilingual,plone.app.caching:default,collective.glossary:default
+ACCEPTANCE_CACHING_SPECS=$(CURRENT_DIR)/cypress/tests/{edit-terms,session}.cy.js
 ACCEPTANCE_PIP_OPTIONS=--timeout 20 --retries 2 --progress-bar off --disable-pip-version-check --root-user-action=ignore
 ACCEPTANCE_BACKEND_COMMAND=/app/bin/pip install $(ACCEPTANCE_PIP_OPTIONS) --constraint /app/constraints.txt $(ACCEPTANCE_ADDONS) && exec /app/bin/robot-server plone.app.robotframework.testing.VOLTO_ROBOT_TESTING
 ACCEPTANCE_BACKEND_RUN=docker run --rm --init --name $(ACCEPTANCE_CONTAINER) -p 55001:55001 -e CONFIGURE_PACKAGES=$(ACCEPTANCE_CONFIGURE_PACKAGES) -e APPLY_PROFILES=$(ACCEPTANCE_APPLY_PROFILES) --entrypoint /bin/sh
@@ -45,6 +56,8 @@ ACCEPTANCE_BACKEND_RUN=docker run --rm --init --name $(ACCEPTANCE_CONTAINER) -p 
 # make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(pwd)/cypress/tests/keyboard.cy.js
 ACCEPTANCE_BROWSER ?= electron
 ACCEPTANCE_SPECS ?= $(CURRENT_DIR)/cypress/tests/**/*.cy.{js,jsx,ts,tsx}
+# Set by ci-acceptance-test-caching: the backend caches the glossary terms.
+ACCEPTANCE_CACHING ?=
 
 ADDON_NAME='@bluedynamics/plone-glossary'
 
@@ -194,14 +207,22 @@ acceptance-backend-start: ## Start backend acceptance server
 ci-acceptance-backend-start: ## Start backend acceptance server in headless mode for CI
 	$(ACCEPTANCE_BACKEND_RUN) -i $(DOCKER_IMAGE_ACCEPTANCE) -c '$(ACCEPTANCE_BACKEND_COMMAND)'
 
+.PHONY: ci-acceptance-backend-caching-start
+ci-acceptance-backend-caching-start: ## Start backend acceptance server with plone.app.caching in headless mode
+	$(MAKE) ci-acceptance-backend-start ACCEPTANCE_APPLY_PROFILES=$(ACCEPTANCE_CACHING_APPLY_PROFILES)
+
+.PHONY: ci-acceptance-test-caching
+ci-acceptance-test-caching: ## Run the cypress specs for cached terms against the caching backend
+	$(MAKE) ci-acceptance-test ACCEPTANCE_SPECS='$(ACCEPTANCE_CACHING_SPECS)' ACCEPTANCE_CACHING=1
+
 .PHONY: acceptance-backend-stop
 acceptance-backend-stop: ## Stop and remove the backend acceptance container
 	docker rm -f $(ACCEPTANCE_CONTAINER) >/dev/null 2>&1 || true
 
 .PHONY: acceptance-test
 acceptance-test: ## Start Cypress in interactive mode
-	pnpm --filter @plone/volto exec cypress open --config-file $(CURRENT_DIR)/cypress.config.js --config specPattern='$(ACCEPTANCE_SPECS)',retries=0 --expose API_PATH="$(API_PATH)"
+	pnpm --filter @plone/volto exec cypress open --config-file $(CURRENT_DIR)/cypress.config.js --config specPattern='$(ACCEPTANCE_SPECS)',retries=0 --expose API_PATH="$(API_PATH)",GLOSSARY_CACHING="$(ACCEPTANCE_CACHING)"
 
 .PHONY: ci-acceptance-test
 ci-acceptance-test: ## Run cypress tests in headless mode for CI
-	pnpm --filter @plone/volto exec cypress run --browser $(ACCEPTANCE_BROWSER) --config-file $(CURRENT_DIR)/cypress.config.js --config specPattern='$(ACCEPTANCE_SPECS)',retries=0 --expose API_PATH="$(API_PATH)"
+	pnpm --filter @plone/volto exec cypress run --browser $(ACCEPTANCE_BROWSER) --config-file $(CURRENT_DIR)/cypress.config.js --config specPattern='$(ACCEPTANCE_SPECS)',retries=0 --expose API_PATH="$(API_PATH)",GLOSSARY_CACHING="$(ACCEPTANCE_CACHING)"

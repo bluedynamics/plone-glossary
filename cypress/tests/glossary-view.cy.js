@@ -1,5 +1,6 @@
 import {
   apiRequest,
+  apiUrl,
   createPublished,
   documentWithBlocks,
   richText,
@@ -27,7 +28,7 @@ function visitHydrated(url) {
   cy.intercept({ method: 'GET', url: /\+\+api\+\+\/en\/glossary\?/ }).as(
     'content',
   );
-  cy.intercept('GET', '**/en/@tooltip_terms').as('tooltipTerms');
+  cy.intercept('GET', apiUrl('en/@tooltip_terms')).as('tooltipTerms');
   cy.visit(url);
   cy.wait(['@content', '@tooltipTerms']);
   cy.get('main .term').should('have.length', 3);
@@ -140,16 +141,16 @@ describe('Glossary view', () => {
 
   function tryAgainAfter(endpoint) {
     cy.intercept(
-      { method: 'GET', url: `**/en/glossary/${endpoint}`, times: 1 },
+      { method: 'GET', url: apiUrl(`en/glossary/${endpoint}`), times: 1 },
       { statusCode: 502, body: {} },
     ).as('failed');
-    cy.intercept('GET', '**/en/glossary/@glossary_terms').as('list');
-    cy.intercept('GET', '**/en/glossary/@tooltip_terms').as('definitions');
+    cy.intercept('GET', apiUrl('en/glossary/@glossary_terms')).as('list');
+    cy.intercept('GET', apiUrl('en/glossary/@tooltip_terms')).as('definitions');
     // After a client-side navigation the view loads the terms itself. A
     // click before hydration would load the glossary on the server and make
     // no request to fail: wait for the terms request the loader makes once
     // the term page is hydrated.
-    cy.intercept('GET', '**/en/@tooltip_terms').as('hydrated');
+    cy.intercept('GET', apiUrl('en/@tooltip_terms')).as('hydrated');
     cy.visit('/en/glossary/climate');
     cy.wait('@hydrated');
     cy.findByRole('link', { name: 'Back to glossary' }).click();

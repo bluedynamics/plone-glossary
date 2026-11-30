@@ -1,5 +1,6 @@
 import {
   API_PATH,
+  apiUrl,
   createPublished,
   documentWithBlocks,
   slate,
@@ -55,14 +56,16 @@ function createOutlook() {
  * which hold the terms of all languages, as `@siteRootTerms`.
  */
 function countRequests() {
-  cy.intercept('GET', '**/en/@tooltip_terms').as('terms');
-  cy.intercept('GET', '**/en/glossary/@glossary_terms').as('glossaryTerms');
-  cy.intercept('GET', '**/en/glossary/@tooltip_terms').as(
+  cy.intercept('GET', apiUrl('en/@tooltip_terms')).as('terms');
+  cy.intercept('GET', apiUrl('en/glossary/@glossary_terms')).as(
+    'glossaryTerms',
+  );
+  cy.intercept('GET', apiUrl('en/glossary/@tooltip_terms')).as(
     'glossaryDefinitions',
   );
   cy.intercept({
     method: 'GET',
-    url: /\/plone\/(\+\+api\+\+\/)?@tooltip_terms$/,
+    url: apiUrl('@tooltip_terms'),
   }).as('siteRootTerms');
 }
 
