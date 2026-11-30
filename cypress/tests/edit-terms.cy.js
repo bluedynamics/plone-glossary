@@ -166,6 +166,9 @@ describe('Terms written by an editor', () => {
       .should('contain.text', 'It lasts decades.');
     cy.get('#toolbar-save').click();
     cy.location('pathname').should('eq', '/en/glossary/climate-change');
+    // The answer of the reload after the write, before the popover opens:
+    // the first wait takes the request of the page load.
+    cy.wait(['@terms', '@terms']);
 
     navigateTo('Outlook', '/en/outlook');
     cy.findByRole('button', { name: 'Climate Change' }).click();

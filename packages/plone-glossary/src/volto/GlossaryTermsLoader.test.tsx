@@ -265,13 +265,17 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     );
   }
 
-  /** A page whose terms have loaded with `items`. */
-  function loadedPage(items: object[] = [klima]) {
+  /**
+   * A page whose terms have loaded with `klima`, once its occurrence is
+   * active: the activation runs in a later frame, so wait for it inside act.
+   */
+  async function loadedPage() {
     const store = makeStore(reducer);
     const view = render(page(store));
     act(() => {
-      store.answer(0, { result: { items } });
+      store.answer(0, { result: { items: [klima] } });
     });
+    await screen.findByRole('button', { name: 'Klima' });
     return {
       store,
       rerender: (props: { content?: unknown; pathname?: string } = {}) =>
@@ -313,7 +317,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
   it.each(contentWrites)(
     'requests the terms again once after a %s succeeded',
     async (_name, action) => {
-      const { store, rerender } = loadedPage();
+      const { store, rerender } = await loadedPage();
       const writeAction = action();
       act(() => {
         store.dispatch(writeAction);
@@ -335,8 +339,8 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     },
   );
 
-  it('requests nothing after a write that failed', () => {
-    const { store } = loadedPage();
+  it('requests nothing after a write that failed', async () => {
+    const { store } = await loadedPage();
     write(store, { error: new Error('409') });
     expect(termRequests(store)).toHaveLength(1);
     write(store);
@@ -344,7 +348,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
   });
 
   it('gives a new term its trigger and takes it from a deleted one', async () => {
-    const { store } = loadedPage();
+    const { store } = await loadedPage();
     expect(await screen.findByRole('button', { name: 'Klima' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Wetter' })).toBeNull();
     write(store);
@@ -361,7 +365,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
   });
 
   it('keeps the tooltips while the terms load again and when that fails', async () => {
-    const { store } = loadedPage();
+    const { store } = await loadedPage();
     const trigger = await screen.findByRole('button', { name: 'Klima' });
     write(store);
     expect(termRequests(store)).toHaveLength(2);
@@ -372,7 +376,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
   });
 
   it('does not retry a failed reload until the next write', async () => {
-    const { store, rerender } = loadedPage();
+    const { store, rerender } = await loadedPage();
     write(store);
     answerTerms(store, { error: new Error('502') });
     for (let i = 0; i < 3; i += 1) {
@@ -384,8 +388,8 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(3);
   });
 
-  it('starts one more request after the answer when a write succeeds during a reload', () => {
-    const { store } = loadedPage();
+  it('starts one more request after the answer when a write succeeds during a reload', async () => {
+    const { store } = await loadedPage();
     write(store);
     write(store, { result: {} }, contentWrites[1][1]());
     // No second request while the first one is open.
@@ -395,7 +399,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
   });
 
   it('ignores a late answer after the navigation root changed and came back (A2)', async () => {
-    const { store, rerender } = loadedPage();
+    const { store, rerender } = await loadedPage();
     write(store);
     const r2 = termRequests(store).at(-1)!;
     rerender({ content: content('/en') });
@@ -423,12 +427,13 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(5);
   });
 
-  it('requests once after a write in StrictMode', () => {
+  it('requests once after a write in StrictMode', async () => {
     const store = makeStore(reducer);
     render(<StrictMode>{page(store)}</StrictMode>);
     act(() => {
       store.answer(0, { result: { items: [klima] } });
     });
+    await screen.findByRole('button', { name: 'Klima' });
     write(store);
     expect(termRequests(store)).toHaveLength(2);
   });
@@ -448,7 +453,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(2);
   });
 
-  it('requests once in StrictMode when the terms are stale before it mounts', () => {
+  it('requests once in StrictMode when the terms are stale before it mounts', async () => {
     const store = makeStore(reducer);
     store.dispatch(getTooltipTerms('/de'));
     store.answer(0, { result: { items: [klima] } });
@@ -457,10 +462,12 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     store.answer(indexOf(store, action), { result: {} });
     render(<StrictMode>{page(store)}</StrictMode>);
     expect(termRequests(store)).toHaveLength(2);
+    // The stored terms stay shown while the reload runs.
+    await screen.findByRole('button', { name: 'Klima' });
   });
 
-  it('waits for content before it requests again (R34)', () => {
-    const { store, rerender } = loadedPage();
+  it('waits for content before it requests again (R34)', async () => {
+    const { store, rerender } = await loadedPage();
     rerender({ content: null });
     write(store);
     expect(termRequests(store)).toHaveLength(1);
@@ -468,8 +475,8 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(2);
   });
 
-  it('requests again on the next tooltip route, not on the edit form', () => {
-    const { store, rerender } = loadedPage();
+  it('requests again on the next tooltip route, not on the edit form', async () => {
+    const { store, rerender } = await loadedPage();
     rerender({ pathname: '/de/page/edit' });
     write(store);
     expect(termRequests(store)).toHaveLength(1);
@@ -491,11 +498,11 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
       config.settings.apiExpanders = original;
     });
 
-    it('waits for the expanded content, then requests once', () => {
+    it('waits for the expanded content, then requests once', async () => {
       config.settings.apiExpanders = [
         { match: '', GET_CONTENT: ['breadcrumbs', 'navroot'] },
       ];
-      const { store, rerender } = loadedPage();
+      const { store, rerender } = await loadedPage();
       rerender({ pathname: '/de/add' });
       write(store);
       rerender({ pathname: '/de/neu', content: created });
@@ -504,11 +511,11 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
       expect(termRequests(store).map((r) => r.navroot)).toEqual(['/de', '/de']);
     });
 
-    it('uses the site root when the project does not request the navigation root', () => {
+    it('uses the site root when the project does not request the navigation root', async () => {
       config.settings.apiExpanders = [
         { match: '', GET_CONTENT: ['breadcrumbs'] },
       ];
-      const { store, rerender } = loadedPage();
+      const { store, rerender } = await loadedPage();
       rerender({ pathname: '/de/neu', content: created });
       expect(termRequests(store).map((r) => r.navroot)).toEqual(['/de', '']);
     });
