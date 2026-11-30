@@ -72,14 +72,13 @@ To show tooltips in the title and description blocks as well, see {ref}`settings
    The new glossary shows the letters A to Z above the message "This glossary has no terms yet."
 3. Add a {guilabel}`Term` to the glossary, with a definition.
 4. Add a page whose text contains the term, and save it.
-5. Reload the page in your browser.
-   The package loads the terms when the page loads.
+   The page opens.
    The term in the text has a dotted underline.
-6. Press {kbd}`Tab` until the term has the focus.
-7. Press {kbd}`Enter`.
+5. Press {kbd}`Tab` until the term has the focus.
+6. Press {kbd}`Enter`.
    A popover with the definition opens.
    The focus moves into the popover.
-8. Press {kbd}`Escape`.
+7. Press {kbd}`Escape`.
    The popover closes.
    The focus returns to the term.
 
@@ -88,7 +87,7 @@ If the term has no underline, check whether the package loaded the term:
 - The package requests the terms of the page's navigation root.
   A glossary in another navigation root, such as another language folder, gives the page no terms.
 - A reader who is not logged in gets only published terms.
-- The package loads the terms when the page loads.
-  A term that you added after that appears after a reload.
+- The package requests the terms when the page loads, and again after you change content in the same browser.
+  A term that someone added in another browser or directly in the backend appears after you reload the page.
 
 If the package loaded the term, check the conditions in {ref}`components-activation`.

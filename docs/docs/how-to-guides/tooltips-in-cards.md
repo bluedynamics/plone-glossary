@@ -119,7 +119,7 @@ If the whole card must follow the link on every click, the description cannot ho
 
 ## Check the card
 
-1. Add the card to a page, with a glossary term in its description, and reload the page.
+1. Add the card to a page, with a glossary term in its description, and save the page.
    The term in the description has a dotted underline.
 2. Press {kbd}`Tab` until the title link has the focus.
 3. Press {kbd}`Tab` again.

@@ -135,6 +135,9 @@ Click {guilabel}`Save`.
 The term opens.
 It shows its title, its definition, and a link back to the glossary.
 
+Click {guilabel}`Back to glossary`.
+Notice that the glossary now lists `Climate` under the letter C, with its definition.
+
 (tutorial-page)=
 
 ## Write a page
@@ -149,15 +152,11 @@ Type `The climate of a region changes slowly.`
 Click {guilabel}`Save`.
 
 The page shows your title and your sentence.
-The word "climate" still looks like the rest of the text.
+Notice that the word "climate" has a dotted underline.
 
 (tutorial-tooltip)=
 
 ## Open the tooltip with the keyboard
-
-Reload the page in your browser.
-The package loads the terms of the glossary when the page loads.
-Notice that the word "climate" now has a dotted underline.
 
 Press {kbd}`Tab` repeatedly until "climate" shows a focus outline.
 The focus passes the toolbar and the links of the page header first.

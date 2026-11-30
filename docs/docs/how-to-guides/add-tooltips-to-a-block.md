@@ -76,7 +76,7 @@ Keep these rules in mind:
 ## Check the block
 
 1. Add your block to a page and enter a text that contains a glossary term.
-2. Save the page and reload it in your browser.
+2. Save the page.
    The term has a dotted underline.
 3. Press {kbd}`Tab` until the term has the focus.
 4. Press {kbd}`Enter`.

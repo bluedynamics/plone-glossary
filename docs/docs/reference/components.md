@@ -63,6 +63,42 @@ The text leaf returns the text unchanged when `volto-slate` serializes a value f
 The stored HTML is the same as without the package.
 In the editor, the leaf passes its content through unchanged.
 
+(components-requests)=
+
+## When the terms are requested
+
+The loader requests the terms for tooltips in the browser, on a path that gets tooltips:
+
+- when the page has content, for the navigation root of that content
+- when the navigation root of the content changes
+- after content was written in the same browser, on the current or the next path that gets tooltips
+
+A write is one of the following actions of Volto, once it has succeeded:
+
+- adding, editing, renaming, or deleting content
+- pasting content that was copied or cut
+- a workflow transition, such as publishing
+- reverting content to an earlier version in its history
+- undoing transactions in the undo control panel
+- creating, applying, or removing a working copy
+
+Moving an item to another position in its folder, sharing, locking, and linking translations are not writes.
+A write that fails requests nothing.
+While the terms of the same navigation root are requested again, the tooltips stay as they are.
+If that request fails, the tooltips stay as well.
+
+The glossary view requests the terms of its glossary in the browser:
+
+- when the store holds no terms for this glossary
+- after content was written in the same browser
+
+While the request runs, the view shows no terms.
+If it fails, the view shows the button "Try again" next to its error message.
+{ref}`components-views` lists the messages of the view.
+
+Without a write, navigation within one navigation root requests no terms for tooltips.
+A change made elsewhere reaches an open page when it loads again, see {ref}`limits-other-changes`.
+
 (components-glossarytext)=
 
 ## `GlossaryText`
@@ -96,7 +132,7 @@ It behaves as follows:
 - The text is plain when there is no Redux store, as in the function `serializeNodesToHtml` of `volto-slate`.
 - The text is plain on a path that gets no tooltips, see {ref}`settings-tooltiproutes`.
 - The text is plain until the terms of the current content's navigation root are loaded.
-  The package loads them in the browser.
+  The package loads them in the browser, see {ref}`components-requests`.
   The server therefore renders plain text.
 - Occurrences become tooltips in the browser only, under the conditions in {ref}`components-activation`.
 - It renders the component that is registered as `GlossaryTrigger`.
@@ -302,7 +338,8 @@ The package registers views for the content types `Glossary` and `Term` of `coll
 The glossary view shows the terms from `@glossary_terms` of the glossary.
 On the server, the package loads them together with the page.
 The list is part of the server's HTML.
-In the browser, the view loads them when the store holds none for this glossary.
+In the browser, the view loads them when the store holds none for this glossary, and again after content was written in the same browser.
+See {ref}`components-requests`.
 Each letter heading has the `id` `glossary-letter-` followed by the letter, for example `glossary-letter-K`.
 
 The glossary view shows these messages in a status region:

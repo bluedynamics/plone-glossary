@@ -35,7 +35,11 @@ If your project checked out the old add-on with `mrs-developer`, remove the chec
 - Remove the entry `"@rohberg/volto-slate-glossary": "workspace:*"` from the {file}`package.json` at the root of the project.
 - Remove the entry of the old add-on from {file}`mrs.developer.json`.
 - Delete the folder that holds the checkout.
-  It has the name of the entry and is inside the folder that the entry's `output` names.
+  The path is relative to the folder that holds {file}`mrs.developer.json`.
+  With an `output` on the entry, the folder is `<output>/<entry name>`.
+  For example, an entry with `"output": "addons"` is checked out in {file}`addons/@rohberg/volto-slate-glossary`.
+  Without an `output` on the entry, the folder is `src/develop/<entry name>`.
+  If `mrs-developer` runs with the option `--output=<folder>`, `develop` is replaced by that folder.
 
 Then run `pnpm install`.
 
@@ -199,7 +203,8 @@ Tell your editors about it.
 ## Check the migration
 
 1. Restart Volto.
-2. Open a page whose text contains a glossary term, and reload it.
+2. Open a page whose text contains a glossary term.
+   If the page was open before the restart, reload it.
    The term has a dotted underline.
 3. Press {kbd}`Tab` until the term has the focus, then press {kbd}`Enter`.
    The popover with the definition opens.
