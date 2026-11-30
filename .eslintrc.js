@@ -45,6 +45,22 @@ const layerRule = (message, groups, paths = []) => [
     patterns: groups.map((group) => ({ group, message })),
   },
 ];
+// no-restricted-imports sees import and export declarations only. core and
+// react therefore import statically only: dynamic imports, require() and
+// TypeScript's import forms are rejected whatever they import. The override
+// replaces the rule's options, so the restriction of Volto's configuration
+// for these files, `WithStatement`, is repeated.
+const staticImportsOnly = (layer) => {
+  const message = `The ${layer} layer imports statically only, with import declarations that the layer rule checks.`;
+  return [
+    'error',
+    'WithStatement',
+    { selector: 'ImportExpression', message },
+    { selector: "CallExpression[callee.name='require']", message },
+    { selector: 'TSImportEqualsDeclaration', message },
+    { selector: 'TSImportType', message },
+  ];
+};
 
 module.exports = {
   extends: `${coreLocation}/packages/volto/.eslintrc`,
@@ -60,6 +76,7 @@ module.exports = {
           'The core layer imports only relatively inside core.',
           [bareSpecifiers([]), ['..', '**//']],
         ),
+        'no-restricted-syntax': staticImportsOnly('core'),
       },
     },
     {
@@ -75,6 +92,7 @@ module.exports = {
           ],
           ['..', '../'],
         ),
+        'no-restricted-syntax': staticImportsOnly('react'),
       },
     },
   ],
@@ -88,10 +106,7 @@ module.exports = {
           ['@plone/volto', `${coreLocation}/packages/volto/src`],
           ['@plone/volto-slate', `${coreLocation}/packages/volto-slate/src`],
           ['@plone/registry', `${coreLocation}/packages/registry/src`],
-          [
-            '@bluedynamics/plone-glossary',
-            './packages/plone-glossary/src',
-          ],
+          ['@bluedynamics/plone-glossary', './packages/plone-glossary/src'],
           ...addonAliases,
         ],
         extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],

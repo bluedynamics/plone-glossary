@@ -6,7 +6,11 @@ import ts from 'typescript';
 
 const srcRoot = path.resolve(__dirname);
 
-/** The number of imports in `code` that the ESLint layer rule reports. */
+// The ESLint rules of the layers: the import declarations, and the syntax
+// of imports that no-restricted-imports does not see.
+const LAYER_RULES = ['no-restricted-imports', 'no-restricted-syntax'];
+
+/** The number of imports in `code` that the ESLint layer rules report. */
 const lint = async (file: string, code: string) => {
   const [result] = await new ESLint().lintText(code, {
     filePath: path.join(srcRoot, file),
@@ -14,7 +18,7 @@ const lint = async (file: string, code: string) => {
   // One import can match more than one pattern group.
   return new Set(
     result.messages
-      .filter((m) => m.ruleId === 'no-restricted-imports')
+      .filter((m) => m.ruleId !== null && LAYER_RULES.includes(m.ruleId))
       .map((m) => m.line),
   ).size;
 };
@@ -32,6 +36,10 @@ const leaving: [string, string][] = [
   ['core/x.ts', "import { a } from '..//react';"],
   ['core/x.ts', "import { a } from '/abs/src/react';"],
   ['core/x.ts', "export { a } from '../react';"],
+  ['core/x.ts', "const a = import('../volto/settings');"],
+  ['core/x.ts', "const a = require('../volto/settings');"],
+  ['core/x.ts', "import a = require('../volto/settings');"],
+  ['core/x.ts', "type A = import('../volto/settings').B;"],
   ['react/x.tsx', "import { a } from '../volto';"],
   ['react/x.tsx', "import { a } from '../../src/volto/a';"],
   ['react/x.tsx', "import a from '..';"],
@@ -45,6 +53,10 @@ const leaving: [string, string][] = [
   ['react/x.tsx', "import { a } from '/abs/src/volto';"],
   ['react/x.tsx', "import { a } from 'reactx';"],
   ['react/x.tsx', "export { a } from '../volto';"],
+  ['react/x.tsx', "const a = import('../volto/settings');"],
+  ['react/x.tsx', "const a = require('../volto/settings');"],
+  ['react/x.tsx', "import a = require('../volto/settings');"],
+  ['react/x.tsx', "type A = import('../volto/settings').B;"],
 ];
 
 it.each([
@@ -62,6 +74,10 @@ it.each([
   ['react/x.tsx', "import { createMatcher } from '../core/matcher';", 0],
   ['react/x.tsx', "import { PlainText } from './PlainText';", 0],
   ['volto/x.tsx', "import config from '@plone/volto/registry';", 0],
+  // core and react import statically only, which the patterns check.
+  ['core/x.ts', "const a = import('./matcher');", 1],
+  ['react/x.tsx', "const a = require('react');", 1],
+  ['volto/x.tsx', "const a = import('../react');", 0],
   ['core/x.test.ts', "import React from 'react';", 0],
   ['react/test-utils.ts', "import config from '@plone/volto/registry';", 0],
   ...leaving.map(([file, code]): [string, string, number] => [file, code, 1]),
