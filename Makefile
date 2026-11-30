@@ -103,6 +103,7 @@ lint: ## Lint, or catch and remove problems, in code base
 	pnpm prettier
 	pnpm stylelint --allow-empty-input
 	pnpm typecheck
+	node scripts/check-guides.mjs
 
 .PHONY: release
 release: ## Release the add-on on npmjs.org
