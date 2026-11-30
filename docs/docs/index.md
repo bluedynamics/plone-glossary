@@ -48,33 +48,11 @@ Read why the package works the way it does.
 ````
 
 ```{toctree}
-:caption: Tutorials
 :maxdepth: 2
 :hidden: true
 
 tutorials/index
-```
-
-```{toctree}
-:caption: How-to guides
-:maxdepth: 2
-:hidden: true
-
 how-to-guides/index
-```
-
-```{toctree}
-:caption: Reference
-:maxdepth: 2
-:hidden: true
-
 reference/index
-```
-
-```{toctree}
-:caption: Concepts
-:maxdepth: 2
-:hidden: true
-
 concepts/index
 ```
