@@ -91,6 +91,36 @@ describe('glossary settings', () => {
     expect(getGlossarySettings().tooltipRoutes).toEqual(['/']);
   });
 
+  // M5: react-router 5.2.0 throws a SyntaxError for these patterns.
+  it.each(['/(?:x)(', '/(?<x>y)', '/:a(?=b)'])(
+    'counts the pattern %s that the router cannot parse as unusable',
+    (pattern) => {
+      config.settings.glossary = { tooltipRoutes: [pattern] };
+      expect(getGlossarySettings().tooltipRoutes).toEqual(['/']);
+      config.settings.glossary = { tooltipRoutes: [{ path: pattern }] };
+      expect(getGlossarySettings().tooltipRoutes).toEqual(['/']);
+      config.settings.glossary = { tooltipRoutes: pattern as never };
+      expect(getGlossarySettings().tooltipRoutes).toEqual(['/']);
+    },
+  );
+
+  it('keeps the usable routes of a list that mixes them with patterns the router cannot parse', () => {
+    config.settings.glossary = {
+      tooltipRoutes: [
+        '/(?:x)(',
+        '/docs',
+        { path: '/:a(?=b)' },
+        { path: '/news', exact: true },
+        '/:id(\\d+)',
+      ],
+    };
+    expect(getGlossarySettings().tooltipRoutes).toEqual([
+      '/docs',
+      { path: '/news', exact: true },
+      '/:id(\\d+)',
+    ]);
+  });
+
   it('keeps an empty route list: tooltips on no route', () => {
     config.settings.glossary = { tooltipRoutes: [] };
     expect(getGlossarySettings().tooltipRoutes).toEqual([]);

@@ -76,6 +76,12 @@ describe('GlossaryTermsLoader', () => {
     },
   );
 
+  it('renders and loads on every route when no route pattern can be parsed (M5)', () => {
+    config.settings.glossary = { tooltipRoutes: ['/(?<x>y)', '/:a(?=b)'] };
+    const { store } = setup({ content: content('/de') });
+    expect(store.getActions()).toEqual([getTooltipTerms('/de')]);
+  });
+
   it('does not load outside the tooltip routes', () => {
     config.settings.glossary = { tooltipRoutes: ['/documentation'] };
     const { store } = setup({ content: content('/de'), pathname: '/news' });
