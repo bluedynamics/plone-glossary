@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useMemo,
   useRef,
   type ComponentType,
@@ -9,6 +8,7 @@ import {
 import type { Matcher, Segment } from '../core';
 import { useActivation } from './activation';
 import { GlossaryTrigger, type GlossaryTriggerProps } from './GlossaryTrigger';
+import { PlainText } from './PlainText';
 
 export interface GlossaryTextViewProps {
   text: ReactNode;
@@ -17,23 +17,6 @@ export interface GlossaryTextViewProps {
   showTermHeading?: boolean;
   /** Defaults to `GlossaryTrigger`. */
   TriggerComponent?: ComponentType<GlossaryTriggerProps>;
-}
-
-/** Plain text with every line break (`\n`, `\r\n`) as a `<br>`. */
-function PlainText({ text }: { text: string }): JSX.Element {
-  const lines = text.split(/\r?\n/);
-  return (
-    <>
-      {lines.map((line, index) => (
-        // Lines have no identity of their own and never reorder.
-        // eslint-disable-next-line react/no-array-index-key
-        <Fragment key={index}>
-          {index > 0 && <br />}
-          {line}
-        </Fragment>
-      ))}
-    </>
-  );
 }
 
 interface OccurrenceProps {
@@ -72,7 +55,7 @@ function Occurrence({
           showTermHeading={showTermHeading}
         />
       ) : (
-        text
+        <PlainText text={text} />
       )}
     </span>
   );

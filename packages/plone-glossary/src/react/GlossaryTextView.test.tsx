@@ -61,6 +61,67 @@ describe('GlossaryTextView', () => {
     expect(container.textContent).not.toContain('\r');
   });
 
+  it.each([
+    ['\\n', '\n'],
+    ['\\r\\n', '\r\n'],
+  ])(
+    'keeps a line break (%s) inside an occurrence, inactive and active',
+    async (_label, lineBreak) => {
+      const both = createMatcher([
+        { term: 'Climate Change', definition: ['<p>c</p>'] },
+      ]);
+      const text = `Das Climate${lineBreak}Change hier`;
+      const plain = render(<GlossaryTextView text={text} matcher={null} />);
+      const plainHTML = plain.container.innerHTML;
+      plain.unmount();
+      expect(plainHTML).toBe('Das Climate<br>Change hier');
+
+      const { container } = inMain(
+        <GlossaryTextView text={text} matcher={both} />,
+      );
+      const wrapper = container.querySelector('.glossary-term')!;
+      expect(wrapper.className).toBe('glossary-term');
+      expect(wrapper.innerHTML).toBe('Climate<br>Change');
+      expect(container.querySelector('main')!.textContent).toBe(
+        'Das ClimateChange hier',
+      );
+
+      // The words with a space between them, as the plain text reads.
+      const button = await screen.findByRole('button', {
+        name: 'Climate Change',
+      });
+      expect(wrapper.classList.contains('glossary-term--active')).toBe(true);
+      expect(button.innerHTML).toBe('Climate<br>Change');
+      expect(container.querySelector('main')!.textContent).toBe(
+        'Das ClimateChange hier',
+      );
+      await expectNoA11yViolations(container);
+      await userEvent.setup().click(button);
+      expect(
+        screen.getByRole('dialog', { name: 'Climate Change' }),
+      ).toBeInTheDocument();
+      await expectNoA11yViolations(document.body);
+    },
+  );
+
+  it('renders a line break inside an occurrence as a br on the server', async () => {
+    const both = createMatcher([
+      { term: 'Climate Change', definition: ['<p>c</p>'] },
+    ]);
+    const html = renderToString(
+      <GlossaryTextView text={'Das Climate\nChange hier'} matcher={both} />,
+    );
+    expect(html).toContain(
+      '<span class="glossary-term">Climate<br/>Change</span>',
+    );
+    // The server's HTML is the inactive state.
+    const main = document.createElement('main');
+    main.innerHTML = html;
+    document.body.append(main);
+    onTestFinished(() => main.remove());
+    await expectNoA11yViolations(main);
+  });
+
   it('renders nothing for an empty string', () => {
     const { container } = inMain(<GlossaryTextView text="" matcher={m} />);
     expect(container.querySelector('main')!.childNodes).toHaveLength(0);

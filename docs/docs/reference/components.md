@@ -147,6 +147,7 @@ It behaves as follows:
 
 - A `text` that is not a string is rendered unchanged and gets no tooltips.
 - In a string, each line break, `\n` or `\r\n`, becomes a `br` element.
+  This includes a line break inside an occurrence of a term, inactive or active.
 - The text is plain when there is no Redux store, as in the function `serializeNodesToHtml` of `volto-slate`.
 - The text is plain on a path that gets no tooltips, see {ref}`settings-tooltiproutes`.
 - The text is plain until the terms of the current content's navigation root are loaded.
@@ -187,7 +188,7 @@ The component receives these props:
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `text` | `string` | The visible text of the occurrence, as written on the page. The package's trigger uses it as its accessible name. |
+| `text` | `string` | The visible text of the occurrence, as written on the page. It holds a line break, `\n` or `\r\n`, when the term spans one. The package's trigger uses it as its accessible name. |
 | `term` | `string` | The term of the glossary entry, as the glossary spells it. The package's trigger uses it as the name of the dialog. |
 | `definitions` | `string[]` | The definitions of the entry as HTML that the backend's output filter has passed, with backend URLs turned into app URLs. The list holds at least one definition. |
 | `showTermHeading` | `boolean` | The value of the setting `mentionTermInTooltip`. |
@@ -198,6 +199,7 @@ A replacement must know these facts:
 - The component replaces the text inside the wrapper.
   It must render `text`.
   Without it, the text of the occurrence disappears from the page.
+  The package's trigger renders a line break in `text` as a `br` element.
 - The package's trigger inserts `definitions` into the page as HTML.
   A replacement or a wrapper may do the same with these values.
   They have passed the backend's output filter.
@@ -254,6 +256,7 @@ The check with axe-core finds no violation of the WCAG A and AA rules while the 
 The package's trigger behaves as follows:
 
 - Its accessible name is the visible text of the occurrence.
+  A line break in the text counts as a space in the name.
   The name of its dialog is the term.
 - A press opens the popover, pins it, and moves the focus into the dialog.
   A press is a click, a tap, {kbd}`Enter`, {kbd}`Space`, or a click event that assistive technology sends.
@@ -306,6 +309,14 @@ An active occurrence gets the class `glossary-term--active` and holds the trigge
 
 The trigger is a `span` with the role `button`.
 The library react-aria-components adds further attributes to it, such as an `id`, and `aria-controls` while the popover is open.
+
+A term that spans a line break keeps it as a `br` element in both states:
+
+```html
+<span class="glossary-term">Climate<br>Change</span>
+```
+
+The trigger of such a term also has an `aria-label` with a space for each line break, here `aria-label="Climate Change"`.
 
 In a Slate text, `volto-slate` wraps a text run with occurrences in another `span` with an empty `class` attribute.
 That markup exists only on the page and is not stored.

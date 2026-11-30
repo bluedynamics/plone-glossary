@@ -13,6 +13,7 @@ import {
   PopoverContext,
   Pressable,
 } from 'react-aria-components';
+import { PlainText } from './PlainText';
 
 export const HOVER_OPEN_DELAY = 300; // ms
 export const HOVER_CLOSE_DELAY = 200; // ms
@@ -23,7 +24,11 @@ export const HOVER_CLOSE_DELAY = 200; // ms
 const EMULATED_MOUSE_WINDOW = 500; // ms
 
 export interface GlossaryTriggerProps {
-  /** Visible text of the occurrence, also the name of the trigger. */
+  /**
+   * Visible text of the occurrence, also the name of the trigger. A term
+   * across a line break holds the break (`\n` or `\r\n`); the trigger shows
+   * it as a `<br>` and reads it as a space in its name.
+   */
   text: string;
   /** Key of the glossary entry, also the name of the dialog. */
   term: string;
@@ -286,11 +291,18 @@ export function GlossaryTrigger({
           role="button"
           tabIndex={0}
           className="glossary-term__trigger"
+          // A term across a line break: a name computed from the content
+          // can join the words around the `<br>` without a space, as
+          // testing-library's computation does. The name has the space with
+          // which the plain text reads.
+          aria-label={
+            text.includes('\n') ? text.replace(/\s+/gu, ' ') : undefined
+          }
           onPointerUp={actions.onPointerUp}
           onPointerEnter={actions.onPointerEnter}
           onPointerLeave={actions.onPointerLeave}
         >
-          {text}
+          <PlainText text={text} />
         </span>
       </Pressable>
       {/*

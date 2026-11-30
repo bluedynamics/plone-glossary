@@ -12,12 +12,18 @@ export const WCAG_A_AA_TAGS = [
 ].filter((tag) => /^wcag2\d?a{1,2}$/.test(tag));
 
 // jsdom has no layout and no paint. Color contrast cannot be computed there
-// (axe reports it as incomplete and draws on a canvas jsdom does not have);
-// the acceptance tests check it in real browsers. Preloading style sheets
-// waits on timers that fake timers never run, and jsdom has nothing to load.
+// (axe reports it as incomplete and draws on a canvas jsdom does not have),
+// and neither can the comparison of a control's visible text with its name
+// (label-content-name-mismatch measures the text on such a canvas, for a
+// control named with aria-label); the acceptance tests check both in real
+// browsers. Preloading style sheets waits on timers that fake timers never
+// run, and jsdom has nothing to load.
 const JSDOM_OPTIONS: axe.RunOptions = {
   runOnly: { type: 'tag', values: WCAG_A_AA_TAGS },
-  rules: { 'color-contrast': { enabled: false } },
+  rules: {
+    'color-contrast': { enabled: false },
+    'label-content-name-mismatch': { enabled: false },
+  },
   preload: false,
 };
 

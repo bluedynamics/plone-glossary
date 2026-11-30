@@ -78,7 +78,8 @@ The popover shows the definitions of the term the match belongs to.
 ### 5. Any whitespace matches any whitespace
 
 In a term of several words, any run of whitespace matches any run of whitespace in the text.
-This includes non-breaking spaces and line breaks.
+This includes non-breaking spaces and line breaks, `\n` or `\r\n`.
+A match across a line break keeps the break on the page, see {ref}`components-occurrence`.
 
 | Term | Text | Result |
 | --- | --- | --- |

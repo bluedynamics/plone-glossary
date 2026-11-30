@@ -137,28 +137,28 @@ describe('Tables', () => {
 
 // The trigger is text with the role of a button (R42): a multi-word term
 // wraps and is selected like the text around it.
+/**
+ * The lines the text inside `node` covers, as the tops of its text boxes,
+ * top to bottom. Measured on the text, not on elements: a block has one
+ * box however many lines it holds.
+ */
+function textLines(node) {
+  const doc = node.ownerDocument;
+  const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const tops = new Set();
+  while (walker.nextNode()) {
+    const range = doc.createRange();
+    range.selectNodeContents(walker.currentNode);
+    [...range.getClientRects()]
+      .filter((rect) => rect.width > 0)
+      .forEach((rect) => tops.add(Math.round(rect.top)));
+  }
+  return [...tops].sort((a, b) => a - b);
+}
+
 describe('Trigger as text', () => {
   const TEXT = 'Words before Climate Change and words after it.';
   const TERM = 'Climate Change';
-
-  /**
-   * The lines the text inside `node` covers, as the tops of its text boxes,
-   * top to bottom. Measured on the text, not on elements: a block has one
-   * box however many lines it holds.
-   */
-  function textLines(node) {
-    const doc = node.ownerDocument;
-    const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    const tops = new Set();
-    while (walker.nextNode()) {
-      const range = doc.createRange();
-      range.selectNodeContents(walker.currentNode);
-      [...range.getClientRects()]
-        .filter((rect) => rect.width > 0)
-        .forEach((rect) => tops.add(Math.round(rect.top)));
-    }
-    return [...tops].sort((a, b) => a - b);
-  }
 
   /** The top of the first character of `node`'s text, on its first line. */
   function firstCharacterTop(node) {
@@ -268,6 +268,96 @@ describe('Trigger as text', () => {
       );
       control.remove();
     });
+  });
+});
+
+// A line break inside a Slate text run (Shift+Enter in Volto's editor) is a
+// `\n`, and any whitespace between the words of a term matches it.
+describe('A term across a line break', () => {
+  const BEFORE = 'Words before Climate';
+  const AFTER = 'Change and words after it.';
+  const TERM = 'Climate Change';
+
+  beforeEach(() => {
+    createPublished(
+      '/en',
+      documentWithBlocks('break', 'Break', [
+        ['title', { '@type': 'title' }],
+        ['text', slate(`${BEFORE}\n${AFTER}`)],
+      ]),
+    );
+    cy.visit('/en/break');
+    cy.findByRole('button', { name: TERM }).should('exist');
+  });
+
+  it('keeps the break, and lines and selection are those of plain text', () => {
+    cy.findByRole('button', { name: TERM }).then(($trigger) => {
+      const trigger = $trigger[0];
+      expect(trigger.innerHTML, 'the break in the trigger').to.equal(
+        'Climate<br>Change',
+      );
+      const paragraph = trigger.closest('p');
+      const doc = paragraph.ownerDocument;
+      // The same text without tooltips, as the text view renders it.
+      const control = doc.createElement('p');
+      control.className = paragraph.className;
+      control.append(BEFORE, doc.createElement('br'), AFTER);
+      paragraph.after(control);
+
+      expect(textLines(control), 'plain-text control').to.have.length(2);
+      expect(textLines(paragraph), 'paragraph').to.deep.equal(
+        textLines(control).map(
+          (top) =>
+            top -
+            Math.round(control.getBoundingClientRect().top) +
+            Math.round(paragraph.getBoundingClientRect().top),
+        ),
+      );
+      // The term covers both lines.
+      expect(textLines(trigger), 'term').to.deep.equal(textLines(paragraph));
+
+      const selection = doc.defaultView.getSelection();
+      const selected = (node) => {
+        const range = doc.createRange();
+        range.selectNodeContents(node);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        const text = selection.toString();
+        selection.removeAllRanges();
+        return text;
+      };
+      expect(selected(control), 'plain-text control').to.include('\n');
+      expect(selected(paragraph), 'paragraph').to.equal(selected(control));
+      control.remove();
+    });
+  });
+
+  it('opens with the keyboard next to the term, without accessibility violations', () => {
+    cy.injectAxe();
+    cy.checkWcagAA('main');
+    cy.tabUntil((element) => element.matches('.glossary-term__trigger'));
+    cy.focused().should('have.attr', 'aria-label', TERM);
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.findByRole('dialog', { name: TERM })
+      .should('be.visible')
+      .and('contain.text', 'A lasting change of the climate.');
+    cy.get('.glossary-popover').isInsideViewport();
+    cy.findByRole('button', { name: TERM }).then(($trigger) => {
+      const term = $trigger[0].getBoundingClientRect();
+      const popover = Cypress.$('.glossary-popover')[0].getBoundingClientRect();
+      // Below or above the term, without a gap, and overlapping it sideways.
+      const gap = Math.min(
+        Math.abs(popover.top - term.bottom),
+        Math.abs(term.top - popover.bottom),
+      );
+      expect(gap, 'gap to the term').to.be.below(24);
+      expect(popover.left, 'left').to.be.below(term.right);
+      expect(popover.right, 'right').to.be.above(term.left);
+    });
+    cy.checkWcagAA({ include: [['main'], ['.glossary-popover']] });
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    cy.findByRole('dialog').should('not.exist');
+    cy.focused().should('have.class', 'glossary-term__trigger');
   });
 });
 

@@ -253,6 +253,45 @@ it('names the button after the text and the dialog after the term', async () => 
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Klima');
 });
 
+it.each([
+  ['\\n', '\n'],
+  ['\\r\\n', '\r\n'],
+])(
+  'renders a line break (%s) in its text as a br and is named with a space for it',
+  async (_label, lineBreak) => {
+    const user = newUser();
+    render(
+      <main>
+        <GlossaryTrigger
+          text={`Climate${lineBreak}Change`}
+          term="Climate Change"
+          definitions={[DEFINITION]}
+        />
+      </main>,
+    );
+    // One control: the words with a space between them, as the plain text
+    // reads.
+    const [button] = screen.getAllByRole('button');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(button).toHaveAccessibleName('Climate Change');
+    expect(button.innerHTML).toBe('Climate<br>Change');
+    await expectNoA11yViolations(document.body);
+    act(() => button.focus());
+    await user.keyboard('{Enter}');
+    expect(
+      screen.getByRole('dialog', { name: 'Climate Change' }),
+    ).toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expectNoA11yViolations(document.body);
+  },
+);
+
+it('takes its name from its text when the text has no line break', () => {
+  const { button } = setup({ text: 'Klimas' });
+  expect(button).not.toHaveAttribute('aria-label');
+  expect(button).toHaveAccessibleName('Klimas');
+});
+
 it.each(['{Enter}', ' '])('opens with the key %j (F14)', async (key) => {
   const { user, button } = setup();
   act(() => button.focus());
