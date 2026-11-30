@@ -59,8 +59,8 @@ Node.js 22 is not tested.
 The package reads the glossary from the backend add-on `collective.glossary` 3.x.
 It uses two of its REST API endpoints:
 
-- `@tooltip_terms` for the tooltips
-- `@glossary_terms` for the glossary view
+- `@tooltip_terms` for the tooltips, and for the definitions in the glossary view
+- `@glossary_terms` for the list of terms in the glossary view
 
 The acceptance tests run with `collective.glossary` 3.0.2 on Plone 6.2.3, in the container image `plone/server-acceptance:6.2.3`.
 Their site is multilingual, with the language roots `/en`, `/de`, and `/it`.

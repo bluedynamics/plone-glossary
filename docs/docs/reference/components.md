@@ -53,7 +53,7 @@ The package makes no promise to keep them stable.
 - It puts its text leaf first in `config.settings.slate.leafs` under the key `text` and keeps the leafs of other add-ons.
 - It appends a loader to `config.settings.appExtras` with `match: ''`, which loads the terms for tooltips from `@tooltip_terms` of the current navigation root.
 - It appends an extender to `config.settings.asyncPropsExtenders`.
-  On the server, the extender loads the terms of a glossary from `@glossary_terms` for content of the type `Glossary`.
+  On the server, the extender loads the terms of a glossary and their definitions for content of the type `Glossary`, see {ref}`components-views`.
 - It registers views for the content types `Glossary` and `Term` in `config.views.contentTypesViews`.
 - It registers the component `GlossaryTrigger`.
 - It imports the package's stylesheet.
@@ -100,15 +100,17 @@ After a login, the tooltips from the terms for readers who are not logged in sta
 After a login as another person, the terms of the first person are hidden at once.
 A renewal of the login token keeps the terms and requests nothing.
 
-The glossary view requests the terms of its glossary in the browser:
+The glossary view requests the terms of its glossary and their definitions in the browser:
 
 - when the store holds no terms for this glossary
 - when the logged-in person changes
 - after content was written in the same browser tab
 
+Each of these loads makes two requests, described in {ref}`components-views`.
 The view hides the terms of a logged-in person at once after the logout.
-While the request runs, the view shows no terms.
-If it fails, the view shows the button "Try again" next to its error message.
+While the requests run, the view shows no terms.
+If either request fails, the view shows the button "Try again" next to its error message.
+"Try again" makes both requests again.
 {ref}`components-views` lists the messages of the view.
 
 Without a write, navigation within one navigation root requests no terms for tooltips.
@@ -187,7 +189,7 @@ The component receives these props:
 | --- | --- | --- |
 | `text` | `string` | The visible text of the occurrence, as written on the page. The package's trigger uses it as its accessible name. |
 | `term` | `string` | The term of the glossary entry, as the glossary spells it. The package's trigger uses it as the name of the dialog. |
-| `definitions` | `string[]` | The definitions of the entry as HTML from the backend, with backend URLs turned into app URLs. The list holds at least one definition. |
+| `definitions` | `string[]` | The definitions of the entry as HTML that the backend's output filter has passed, with backend URLs turned into app URLs. The list holds at least one definition. |
 | `showTermHeading` | `boolean` | The value of the setting `mentionTermInTooltip`. |
 
 A replacement must know these facts:
@@ -196,6 +198,10 @@ A replacement must know these facts:
 - The component replaces the text inside the wrapper.
   It must render `text`.
   Without it, the text of the occurrence disappears from the page.
+- The package's trigger inserts `definitions` into the page as HTML.
+  A replacement or a wrapper may do the same with these values.
+  They have passed the backend's output filter.
+  It must not insert HTML from another source that way.
 - The component gets none of the behavior of the package's trigger.
   This includes hover, focus handling, Escape, and the rule that at most one popover is open.
 - The tests check that a registered replacement is rendered with these props.
@@ -351,12 +357,28 @@ The package registers views for the content types `Glossary` and `Term` of `coll
 | `Glossary` | Title, description, letter navigation, and every term with its variants and definition, grouped by letter. |
 | `Term` | Title, variants, definition, and a link "Back to glossary" to the glossary. |
 
-The glossary view shows the terms from `@glossary_terms` of the glossary.
-On the server, the package loads them together with the page.
+The glossary view makes two requests to the glossary for one load:
+
+- `@glossary_terms` gives the list: the letters, the titles, the variants, and the addresses of the term pages.
+- `@tooltip_terms` gives the definitions, as HTML that the backend's output filter has passed.
+
+The view joins them by the exact title of each term.
+It does not use the definitions in the answer of `@glossary_terms`.
+That endpoint returns them as stored, without the output filter.
+Terms with the same title show the same definitions, see {ref}`limits-shared-definitions`.
+
+On the server, the package loads the terms and their definitions together with the page.
 The list is part of the server's HTML.
 In the browser, the view loads them when the store holds none for this glossary.
 It loads them again when the logged-in person changes and after a write in the same browser tab, see {ref}`components-requests`.
 Each letter heading has the `id` `glossary-letter-` followed by the letter, for example `glossary-letter-K`.
+
+Each term has a `div` with the class `definition`.
+With one definition, the `div` holds its HTML.
+With several definitions, the `div` holds an `ol` with one `li` per definition.
+Without a definition, the `div` is empty.
+The term view shows the definition of the term's own content.
+That definition has passed the output filter as well.
 
 The glossary view shows these messages in a status region:
 
@@ -395,7 +417,7 @@ Its stylesheet sets rules only on its own classes.
 | `glossary-letter` | The group of one letter in the glossary view. |
 | `term` | One term in the glossary view. |
 | `variants` | The variants of a term, in both views. |
-| `definition` | The definition of a term, in both views. |
+| `definition` | The definitions of a term in the glossary view, the definition in the term view. |
 | `term-view` | The outer element of the term view. |
 | `glossary-back` | The link back to the glossary in the term view. |
 

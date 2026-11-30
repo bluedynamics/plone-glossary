@@ -27,7 +27,11 @@ export interface GlossaryTriggerProps {
   text: string;
   /** Key of the glossary entry, also the name of the dialog. */
   term: string;
-  /** Definitions as HTML from the backend. */
+  /**
+   * Definitions as HTML that the backend's output filter has passed. The
+   * trigger inserts them as HTML; a replacement or wrapper must not insert
+   * HTML from another source the same way.
+   */
   definitions: string[];
   showTermHeading?: boolean;
 }

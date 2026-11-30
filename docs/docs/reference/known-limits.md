@@ -206,30 +206,33 @@ Other browsers are not tested.
 
 (limits-definition-links)=
 
-### Links and images in definitions
-
-The result depends on the editor that wrote the definition:
-
-- Definitions written with Volto's editor show links as app addresses everywhere.
-- Definitions written with Plone's classic editor can hold links and images that point to other content of the site.
-  In the glossary view's list, these keep their raw `resolveuid` address.
-  The cause is the backend's `@glossary_terms` endpoint, which returns the definitions as stored.
-  Such links and images work through a redirect of the server.
-  They show the raw address.
-  The term view and the popover show app addresses.
+### Links in definitions
 
 A link inside a definition always loads the whole page.
 Links in rich text fields behave the same way in Volto's views.
 
-(limits-unbalanced-html)=
+(limits-shared-definitions)=
 
-### Definitions with unbalanced markup
+### Terms with the same title
 
-The server renders the glossary view and the term view with the definitions as the backend delivers them.
-A definition with unbalanced HTML can break the nesting of the elements in the server's HTML of the page.
-The browser repairs the page by rendering it again.
-It reports hydration errors, which reach error monitoring as uncaught errors.
-Readers without JavaScript and crawlers get the wrongly nested HTML of the server.
+The glossary view takes the definitions from `@tooltip_terms` of the glossary, see {ref}`components-views`.
+That endpoint lists the definitions under each title and under each variant.
+It does not say which term a definition belongs to.
+In the list, terms with the same title therefore show the same definitions, those of all of them.
+A term whose title is a variant of another term also shows the definition of that other term.
+A definition that occurs twice under the same title appears once.
+The popover of the same word shows these definitions as well.
+
+(limits-title-transliteration)=
+
+### A title that the backend cannot transliterate
+
+The backend groups the list of the glossary view by the first character of each title, transliterated to ASCII.
+It has no ASCII transliteration for some characters, such as emoji.
+A term whose title consists only of such characters makes the backend's `@glossary_terms` endpoint fail.
+The glossary view then shows the button "Try again" next to its error message.
+Such a term does not affect the tooltips.
+Add a letter or a digit to its title.
 
 (limits-size)=
 

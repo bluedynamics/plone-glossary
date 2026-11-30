@@ -300,9 +300,25 @@ The trigger is a `span` with the role of a button.
 ## How the terms reach the text
 
 The backend add-on `collective.glossary` provides two endpoints.
-`@tooltip_terms` of a navigation root returns the terms for the tooltips.
-`@glossary_terms` of a glossary returns the terms for the glossary view.
-The package keeps each answer in a slice of its own in Volto's store, `glossaryTooltipTerms` and `glossaryTerms`.
+`@tooltip_terms` returns the terms below the object it is called on, each with its definitions.
+These definitions have passed the backend's output filter.
+`@glossary_terms` of a glossary returns its terms grouped by letter, with their variants and the addresses of their pages.
+The definitions in its answer are the stored HTML, without the output filter.
+The package keeps the terms for the tooltips and the terms of the glossary view in a slice each of Volto's store, `glossaryTooltipTerms` and `glossaryTerms`.
+
+The package inserts as HTML only what the backend's output filter has passed.
+Volto shows rich text fields the same way.
+The REST API of Plone returns them after the output filter.
+For one load, the glossary view makes two requests to its glossary.
+It takes the list from `@glossary_terms` and the definitions from `@tooltip_terms`, joined by the title of each term.
+Both requests belong to one action.
+They share the mark of the latest request and the session, both described below.
+If either request fails, the load fails.
+The store keeps no definition from `@glossary_terms`.
+The cost is that `@tooltip_terms` lists definitions by title.
+Terms with the same title share them, see {ref}`limits-shared-definitions`.
+A filtered definition per term in `@glossary_terms` would avoid that cost.
+It needs a change of the backend.
 
 ```{mermaid}
 :alt: The terms go from the endpoint @tooltip_terms into Volto's store. GlossaryText reads them and renders each occurrence. The activation registry decides which occurrences become active. An active occurrence renders the trigger with its popover.

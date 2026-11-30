@@ -77,6 +77,7 @@ The value is interpreted as follows:
 
 - A single route that is not in a list counts as a list of one.
 - An entry that is neither a string nor an object with a string `path` is left out.
+- An entry whose path pattern react-router cannot compile, such as `/(?<x>y)`, is left out.
 - A list with entries of which none is usable falls back to the default `['/']`.
 - An empty list `[]` gives tooltips on no path.
 - A value of another type, such as a number, falls back to the default.
