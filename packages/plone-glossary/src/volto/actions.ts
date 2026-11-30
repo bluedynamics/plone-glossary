@@ -33,13 +33,12 @@ let bypassCount = 0;
  * a tab's store can differ: after a login in another tab, or where the
  * frontend and the backend share an origin and `@login` sets `__ac`, which
  * alone logs a REST request in. Without a document, as on the server, or
- * when the browser blocks reading the cookies, there is none.
+ * when the browser blocks reading the cookies, the access throws and there
+ * is none.
  */
 function hasLoginCookie(): boolean {
   try {
-    return (
-      typeof document !== 'undefined' && LOGIN_COOKIE.test(document.cookie)
-    );
+    return LOGIN_COOKIE.test(document.cookie);
   } catch {
     return false;
   }
