@@ -18,7 +18,8 @@ export const DEFAULT_ACTIVATION_OPTIONS: ActivationOptions = {
 };
 
 export const INTERACTIVE_SELECTOR =
-  'a[href], button, summary, label, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"]';
+  'a[href], button, summary, label, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], ' +
+  '[role="checkbox"], [role="switch"], [role="radio"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"]';
 export const OPT_OUT_SELECTOR = '[data-glossary="off"]';
 /** Content hidden from assistive technology or from interaction. */
 export const HIDDEN_SELECTOR = '[aria-hidden="true"], [inert]';

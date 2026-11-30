@@ -62,6 +62,12 @@ describe('createActivationRegistry', () => {
     'label',
     'div role="button"',
     'div role="link"',
+    'div role="checkbox"',
+    'div role="switch"',
+    'div role="radio"',
+    'div role="menuitemcheckbox"',
+    'div role="menuitemradio"',
+    'div role="treeitem"',
   ])('does not activate inside <%s> (F16)', (tag) => {
     const name = tag.split(' ')[0];
     const el = dom(`<main><${tag}><span data-id="x"></span></${name}></main>`);

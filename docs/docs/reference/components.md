@@ -331,7 +331,7 @@ An occurrence becomes active, and so a tooltip, when all of these conditions hol
   On the server, no occurrence is active.
 - The occurrence is inside an element that matches `tooltipRootSelector`.
 - The occurrence is not inside an interactive element.
-  The interactive elements are `a[href]`, `button`, `summary`, `label`, and the roles `button`, `link`, `menuitem`, `tab`, and `option`.
+  The interactive elements are `a[href]`, `button`, `summary`, `label`, and the roles `button`, `link`, `menuitem`, `tab`, `option`, `checkbox`, `switch`, `radio`, `menuitemcheckbox`, `menuitemradio`, and `treeitem`.
   An `a` element without `href` is not interactive.
 - The occurrence is not inside an element with `data-glossary="off"`.
 - The occurrence is not inside an element with `aria-hidden="true"` or `inert`.
