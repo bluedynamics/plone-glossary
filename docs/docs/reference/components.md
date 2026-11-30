@@ -199,7 +199,10 @@ A replacement must know these facts:
 - The component replaces the text inside the wrapper.
   It must render `text`.
   Without it, the text of the occurrence disappears from the page.
-  The package's trigger renders a line break in `text` as a `br` element.
+- `text` holds a line break, `\n` or `\r\n`, when the term spans one.
+  Rendered as it is, the break shows as a space.
+  The package's trigger renders each line break as a `br` element.
+  Its accessible name then has one space for each run of whitespace.
 - The package's trigger inserts `definitions` into the page as HTML.
   The values of `definitions` have passed the backend's output filter.
   A replacement or a wrapper may insert them as HTML as well.
@@ -310,13 +313,23 @@ An active occurrence gets the class `glossary-term--active` and holds the trigge
 The trigger is a `span` with the role `button`.
 The library react-aria-components adds further attributes to it, such as an `id`, and `aria-controls` while the popover is open.
 
-A term that spans a line break keeps it as a `br` element in both states:
+A term that spans a line break keeps it as a `br` element in both states.
+Inactive:
 
 ```html
 <span class="glossary-term">Climate<br>Change</span>
 ```
 
-The trigger of such a term also has an `aria-label` with a space for each line break, here `aria-label="Climate Change"`.
+Active:
+
+```html
+<span class="glossary-term glossary-term--active">
+  <span role="button" tabindex="0" class="glossary-term__trigger" aria-label="Climate Change" aria-expanded="false">Climate<br>Change</span>
+</span>
+```
+
+The trigger of such a term has an `aria-label`.
+Its value is the text with one space for each run of whitespace.
 
 In a Slate text, `volto-slate` wraps a text run with occurrences in another `span` with an empty `class` attribute.
 That markup exists only on the page and is not stored.

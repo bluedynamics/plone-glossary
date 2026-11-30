@@ -291,10 +291,11 @@ export function GlossaryTrigger({
           role="button"
           tabIndex={0}
           className="glossary-term__trigger"
-          // A term across a line break: a name computed from the content
-          // can join the words around the `<br>` without a space, as
-          // testing-library's computation does. The name has the space with
-          // which the plain text reads.
+          // A term across a line break. Chrome computes the name from the
+          // content with a space for the `<br>`; testing-library's
+          // computation joins the words without one, and so may other
+          // engines and tools. The label pins the name as the plain text
+          // reads, with one space for each run of whitespace.
           aria-label={
             text.includes('\n') ? text.replace(/\s+/gu, ' ') : undefined
           }

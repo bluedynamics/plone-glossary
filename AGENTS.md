@@ -44,6 +44,9 @@ The source has three layers under `packages/plone-glossary/src/`.
 
 Test files (`*.test.ts`, `*.test.tsx`, `test-utils.ts`) are exempt.
 ESLint and `src/layers.test.ts` enforce the layers.
+`core` and `react` import statically only; ESLint rejects `import()` and `require()` there.
+The ESLint patterns in `.eslintrc.js` assume that the files of `core` and `react` lie directly in their folders: a file in a subfolder gets errors for legitimate imports and needs patterns of its own.
+The test resolves each import and has no such assumption.
 Code in `core` and `react` must also be valid under React 19.
 
 Dependencies:

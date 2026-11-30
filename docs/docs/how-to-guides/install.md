@@ -72,7 +72,7 @@ To show tooltips in the title and description blocks as well, see {ref}`settings
    The new glossary shows the letters A to Z above the message "This glossary has no terms yet."
 3. Add a {guilabel}`Term` to the glossary, with a definition.
    A plural or another form of the term gets a tooltip only as a variant.
-   Enter such forms under {guilabel}`Variants`, one per line.
+   Add each such form as its own entry under {guilabel}`Variants`.
 4. Add a page whose text contains the term, and save it.
    The page opens.
    The term in the text has a dotted underline.
