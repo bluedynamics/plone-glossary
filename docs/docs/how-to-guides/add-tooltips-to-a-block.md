@@ -35,25 +35,33 @@ The following view of a quote block renders its quote with tooltips:
 
 ```tsx
 import type { JSX } from 'react';
+import type { BlockViewProps } from '@plone/types';
 import { GlossaryText } from '@bluedynamics/plone-glossary';
 
 interface QuoteViewProps {
-  data: { quote?: string; source?: string };
+  data: BlockViewProps['data'];
 }
 
 export default function QuoteView({ data }: QuoteViewProps): JSX.Element {
+  const quote = typeof data.quote === 'string' ? data.quote : '';
+  const source = typeof data.source === 'string' ? data.source : '';
   return (
     <figure className="quote-block">
       <blockquote>
         <p>
-          <GlossaryText text={data.quote ?? ''} />
+          <GlossaryText text={quote} />
         </p>
       </blockquote>
-      {data.source && <figcaption>{data.source}</figcaption>}
+      {source && <figcaption>{source}</figcaption>}
     </figure>
   );
 }
 ```
+
+The view takes the type of its `data` from Volto's `BlockViewProps` in `@plone/types`.
+A project that Cookieplone generates has `@plone/types` as a development dependency of its add-on.
+Volto types each field of the block's `data` as `unknown`.
+The view therefore checks that a field is a string before it uses it.
 
 Keep these rules in mind:
 
@@ -70,6 +78,53 @@ Keep these rules in mind:
   See {ref}`settings-tooltiprootselector` and {ref}`settings-tooltiproutes`.
 
 {ref}`components-glossarytext` describes the component and its behavior.
+
+(block-register)=
+
+## Register the block
+
+Register the view in the configuration of your add-on:
+
+```ts
+import type { ConfigType } from '@plone/registry';
+import QuoteView from './QuoteView';
+
+export default function applyConfig(config: ConfigType) {
+  // Without an edit component, Volto's editor shows the view of a block and
+  // the fields of its blockSchema in the sidebar.
+  config.blocks.blocksConfig.quote = {
+    id: 'quote',
+    title: 'Quote',
+    icon: config.blocks.blocksConfig.title.icon,
+    group: 'text',
+    view: QuoteView,
+    blockSchema: {
+      title: 'Quote',
+      fieldsets: [
+        { id: 'default', title: 'Default', fields: ['quote', 'source'] },
+      ],
+      properties: {
+        quote: { title: 'Quote', widget: 'textarea' },
+        source: { title: 'Source' },
+      },
+      required: [],
+    },
+    restricted: false,
+    mostUsed: false,
+    sidebarTab: 1,
+  };
+  return config;
+}
+```
+
+The registration compiles with TypeScript's `strict` option and needs no cast.
+The example has no edit component.
+Editors enter the quote and its source in the sidebar.
+The example reuses the icon of the title block.
+Import an icon of your own instead.
+[Blocks settings](https://6.docs.plone.org/volto/blocks/settings.html) in the Volto documentation describes each setting of a block.
+
+The demo add-on in the repository of the package registers this block in the same way.
 
 (block-check)=
 
