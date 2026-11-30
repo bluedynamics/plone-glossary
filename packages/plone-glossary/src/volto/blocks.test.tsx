@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
+import type { ComponentType } from 'react';
 import config from '@plone/volto/registry';
 import { GlossaryTrigger } from '../react';
 import applyConfig, { descriptionBlock, titleBlock } from '../index';
@@ -8,7 +9,12 @@ import { makeConfig, makeState } from './test-utils';
 
 const mockStore = configureStore();
 
-function show(View: React.ComponentType<never>, props: object) {
+type BlockView = ReturnType<
+  typeof titleBlock
+>['blocks']['blocksConfig'][string]['view'];
+
+function show(View: BlockView, props: object) {
+  if (!View) throw new Error('The block has no view.');
   const Component = View as React.ComponentType<object>;
   return render(
     <Provider store={mockStore(makeState())}>
@@ -22,7 +28,7 @@ function show(View: React.ComponentType<never>, props: object) {
 beforeEach(() => {
   config.registerComponent({
     name: 'GlossaryTrigger',
-    component: GlossaryTrigger,
+    component: GlossaryTrigger as ComponentType,
   });
 });
 

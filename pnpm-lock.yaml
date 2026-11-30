@@ -1398,6 +1398,9 @@ importers:
       '@plone/volto':
         specifier: workspace:*
         version: link:../../core/packages/volto
+      '@testing-library/jest-dom':
+        specifier: ^6.9.1
+        version: 6.9.1
       '@testing-library/react':
         specifier: ^16.2.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
@@ -1416,6 +1419,9 @@ importers:
       '@types/react-router-dom':
         specifier: ^5.3.3
         version: 5.3.3
+      '@types/redux-mock-store':
+        specifier: ^1.5.0
+        version: 1.5.0
       '@vitest/coverage-v8':
         specifier: ^3.2.4
         version: 3.2.7(vitest@3.2.7)

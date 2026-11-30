@@ -91,10 +91,12 @@ describe('getNavroot for content whose navigation root is not expanded', () => {
   });
 
   it('uses the site root when the project does not ask for it', () => {
+    // An entry for an action that is not GET_CONTENT, which the types of
+    // Volto do not name.
     config.settings.apiExpanders = [
       { match: '', GET_CONTENT: ['breadcrumbs'] },
       { match: '/en', GET_SOMETHING_ELSE: ['navroot'] },
-    ];
+    ] as typeof config.settings.apiExpanders;
     expect(getNavroot(unexpandedAt('/en/new'))).toBe('');
     config.settings.apiExpanders = [];
     expect(getNavroot(unexpandedAt('/en/new'))).toBe('');

@@ -569,7 +569,9 @@ describe('DOM changes (R48)', () => {
         }
       },
     );
-    onTestFinished(() => vi.unstubAllGlobals());
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
@@ -604,7 +606,9 @@ describe('DOM changes (R48)', () => {
 
   it('works without MutationObserver, recomputing on registrations only', () => {
     vi.stubGlobal('MutationObserver', undefined);
-    onTestFinished(() => vi.unstubAllGlobals());
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
     const el = dom('<main><span data-id="x"></span></main>');
     const r = createActivationRegistry();
     const off = r.register('Klima', el('x'));
@@ -626,7 +630,9 @@ describe('DOM changes (R48)', () => {
       },
     );
     vi.stubGlobal('requestAnimationFrame', undefined);
-    onTestFinished(() => vi.unstubAllGlobals());
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
     const el = dom('<main><span data-id="x"></span></main>');
     const r = createActivationRegistry();
     r.register('Klima', el('x'));

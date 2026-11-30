@@ -9,7 +9,6 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
-import { IntlProvider } from 'react-intl';
 import { Provider } from 'react-redux';
 import { Link, MemoryRouter, Route } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
@@ -18,7 +17,7 @@ import { StrictMode } from 'react';
 import { expectNoA11yViolations } from '../../react/test-utils';
 import { getGlossaryTerms } from '../actions';
 import { glossaryTerms } from '../reducers';
-import { contentWrites, jwt, makeStore } from '../test-utils';
+import { contentWrites, IntlProvider, jwt, makeStore } from '../test-utils';
 import GlossaryView from './GlossaryView';
 
 const mockStore = configureStore();
@@ -32,7 +31,7 @@ const klima = {
   description: '',
 };
 
-const stateWith = (glossaryTerms: object) => ({ glossaryTerms });
+const stateWith = (glossaryTerms: object | undefined) => ({ glossaryTerms });
 const loaded = (items: object, path = '/en/glossary') =>
   stateWith({ path, items, loading: false, loaded: true, error: null });
 

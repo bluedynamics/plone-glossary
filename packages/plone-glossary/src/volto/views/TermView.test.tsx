@@ -1,8 +1,8 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { IntlProvider } from 'react-intl';
 import config from '@plone/volto/registry';
 import { MemoryRouter } from 'react-router-dom';
 import { expectNoA11yViolations } from '../../react/test-utils';
+import { IntlProvider } from '../test-utils';
 import TermView from './TermView';
 
 const term = {

@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
+import type { ComponentProps, ComponentType } from 'react';
 import config from '@plone/volto/registry';
 import { GlossaryTrigger } from '../react';
 import { expectNoA11yViolations } from '../react/test-utils';
@@ -14,7 +15,7 @@ function show(data: object) {
   return render(
     <Provider store={mockStore(makeState())}>
       <main>
-        <QuoteView data={data} />
+        <QuoteView data={data as ComponentProps<typeof QuoteView>['data']} />
       </main>
     </Provider>,
   );
@@ -23,7 +24,7 @@ function show(data: object) {
 beforeEach(() => {
   config.registerComponent({
     name: 'GlossaryTrigger',
-    component: GlossaryTrigger,
+    component: GlossaryTrigger as ComponentType,
   });
 });
 

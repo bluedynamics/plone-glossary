@@ -1,4 +1,5 @@
-import type { ComponentType } from 'react';
+import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import { IntlProvider as ReactIntlProvider } from 'react-intl';
 import { vi } from 'vitest';
 import {
   createContent,
@@ -17,6 +18,14 @@ import {
   createWorkingCopy,
   removeWorkingCopy,
 } from '@plone/volto/actions/workingcopy/workingcopy';
+
+/**
+ * react-intl's provider. react-intl 3 types its props without `children`,
+ * which the types of React 18 no longer add by themselves.
+ */
+export const IntlProvider = ReactIntlProvider as ComponentType<
+  ComponentProps<typeof ReactIntlProvider> & { children?: ReactNode }
+>;
 
 /**
  * Volto's own action creators for the writes after which the glossary data

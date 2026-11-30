@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
+import type { ComponentType } from 'react';
 import config from '@plone/volto/registry';
 import {
   GlossaryTrigger as EntryTrigger,
@@ -38,7 +39,7 @@ let consoleWarn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   config.registerComponent({
     name: 'GlossaryTrigger',
-    component: GlossaryTrigger,
+    component: GlossaryTrigger as ComponentType,
   });
   consoleError = vi.spyOn(console, 'error');
   consoleWarn = vi.spyOn(console, 'warn');
@@ -88,9 +89,9 @@ describe('GlossaryText', () => {
   it('uses the trigger registered as GlossaryTrigger', async () => {
     config.registerComponent({
       name: 'GlossaryTrigger',
-      component: ({ text }: { text: string }) => (
+      component: (({ text }: { text: string }) => (
         <i data-testid="stub">{text}</i>
-      ),
+      )) as ComponentType,
     });
     show();
     expect(await screen.findByTestId('stub')).toHaveTextContent('Klima');
@@ -109,7 +110,7 @@ describe('GlossaryText', () => {
     }
     config.registerComponent({
       name: 'GlossaryTrigger',
-      component: MarkedTrigger,
+      component: MarkedTrigger as ComponentType,
     });
     const { container } = show();
     const user = userEvent.setup();
@@ -137,9 +138,9 @@ describe('GlossaryText', () => {
     config.settings.glossary = { mentionTermInTooltip: true };
     config.registerComponent({
       name: 'GlossaryTrigger',
-      component: ({ showTermHeading }: { showTermHeading?: boolean }) => (
+      component: (({ showTermHeading }: { showTermHeading?: boolean }) => (
         <i data-testid="stub">{String(showTermHeading)}</i>
-      ),
+      )) as ComponentType,
     });
     show();
     expect(await screen.findByTestId('stub')).toHaveTextContent('true');
@@ -149,10 +150,10 @@ describe('GlossaryText', () => {
     let renders = 0;
     config.registerComponent({
       name: 'GlossaryTrigger',
-      component: ({ text }: { text: string }) => {
+      component: (({ text }: { text: string }) => {
         renders += 1;
         return <i data-testid="stub">{text}</i>;
-      },
+      }) as ComponentType,
     });
     type S = ReturnType<typeof makeState>;
     const store = makeStore((state: S = makeState(), action) =>
@@ -161,7 +162,7 @@ describe('GlossaryText', () => {
         : state,
     );
     render(
-      <Provider store={store}>
+      <Provider store={store as never}>
         <main>
           <GlossaryText text="Das Klima" />
         </main>

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
+import type { ComponentProps, ComponentType } from 'react';
 import config from '@plone/volto/registry';
 import { GlossaryTrigger } from '../react';
 import DemoCard from '../../../demo/src/DemoCard';
@@ -16,7 +17,7 @@ function show(data: object, location = { pathname: '/de/page' }) {
     <Provider store={mockStore(makeState())}>
       <MemoryRouter initialEntries={['/de/page']}>
         <main>
-          <DemoCard data={data} />
+          <DemoCard data={data as ComponentProps<typeof DemoCard>['data']} />
         </main>
         <Route
           render={(route) => {
@@ -32,7 +33,7 @@ function show(data: object, location = { pathname: '/de/page' }) {
 beforeEach(() => {
   config.registerComponent({
     name: 'GlossaryTrigger',
-    component: GlossaryTrigger,
+    component: GlossaryTrigger as ComponentType,
   });
 });
 

@@ -1,10 +1,9 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
-import { IntlProvider } from 'react-intl';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import config from '@plone/volto/registry';
 import * as slateConfig from '@plone/volto-slate/editor/config';
 import { deserialize } from '@plone/volto-slate/editor/deserialize';
@@ -22,7 +21,7 @@ import { makeEditor } from '@plone/volto-slate/utils/editor';
 import { GlossaryTrigger } from '../react';
 import GlossaryText from './GlossaryText';
 import { installSlateLeaf } from './slate';
-import { makeConfig, makeState } from './test-utils';
+import { IntlProvider, makeConfig, makeState } from './test-utils';
 
 const mockStore = configureStore();
 // Kept to restore the spy's pass-through after a filtered render.
@@ -51,7 +50,7 @@ const stockSlate = () => ({
 beforeEach(() => {
   config.registerComponent({
     name: 'GlossaryTrigger',
-    component: GlossaryTrigger,
+    component: GlossaryTrigger as ComponentType,
   });
   savedSlate = config.settings.slate;
   config.settings.slate = stockSlate();
@@ -310,8 +309,9 @@ describe('the text leaf among other leafs', () => {
       { type: 'p', children: [{ text: 'Das Klima', highlight: true }] },
     ];
     const show = () => render(page(serializeNodes(marked)));
+    const slate = config.settings.slate as { leafs: Record<string, unknown> };
     // Loaded after this package and appended: the text leaf comes first.
-    config.settings.slate.leafs = { ...config.settings.slate.leafs, highlight };
+    slate.leafs = { ...slate.leafs, highlight };
     show();
     expect(
       await screen.findByRole('button', { name: 'Klima' }),
@@ -319,8 +319,8 @@ describe('the text leaf among other leafs', () => {
     cleanup();
     // Loaded after this package and prepended: it gets the string first,
     // the text leaf gets its element and passes it through.
-    const { text, ...others } = config.settings.slate.leafs;
-    config.settings.slate.leafs = { highlight, text, ...others };
+    const { text, ...others } = slate.leafs;
+    slate.leafs = { highlight, text, ...others };
     const { container } = show();
     await act(() => Promise.resolve());
     expect(container.querySelector('mark')?.textContent).toBe('Das Klima');

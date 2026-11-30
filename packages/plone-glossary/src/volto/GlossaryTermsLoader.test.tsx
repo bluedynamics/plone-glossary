@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
+import type { ComponentType } from 'react';
 import config from '@plone/volto/registry';
 import {
   ActivationContext,
@@ -310,7 +311,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
   beforeEach(() => {
     config.registerComponent({
       name: 'GlossaryTrigger',
-      component: GlossaryTrigger,
+      component: GlossaryTrigger as ComponentType,
     });
   });
 
@@ -602,7 +603,7 @@ describe('GlossaryTermsLoader and the session (R103)', () => {
   beforeEach(() => {
     config.registerComponent({
       name: 'GlossaryTrigger',
-      component: GlossaryTrigger,
+      component: GlossaryTrigger as ComponentType,
     });
   });
 
