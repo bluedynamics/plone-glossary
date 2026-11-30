@@ -315,9 +315,13 @@ Both requests belong to one action.
 They share the mark of the latest request and the session, both described below.
 If either request fails, the load fails.
 The store keeps no definition from `@glossary_terms`.
-The cost is that `@tooltip_terms` lists definitions by title.
+The join has two costs.
+Each load of the view makes a second request.
+Its answer holds every title and variant of the glossary with the filtered definitions.
+`@glossary_terms` has already sent the same definitions unfiltered.
+The second cost is that `@tooltip_terms` lists definitions by title.
 Terms with the same title share them, see {ref}`limits-shared-definitions`.
-A filtered definition per term in `@glossary_terms` would avoid that cost.
+A filtered definition per term in `@glossary_terms` would avoid both costs.
 It needs a change of the backend.
 
 ```{mermaid}

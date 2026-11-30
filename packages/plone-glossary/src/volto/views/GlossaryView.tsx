@@ -274,6 +274,14 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
                         typeof variant === 'string',
                     )
                   : [];
+                // A state of other code, such as a project's own reducer or
+                // a hydrated state of another version, may lack them.
+                const definitions: string[] = Array.isArray(entry.definitions)
+                  ? entry.definitions.filter(
+                      (definition): definition is string =>
+                        typeof definition === 'string',
+                    )
+                  : [];
                 return (
                   <article className="term" key={id ?? `entry-${index}`}>
                     <h3>
@@ -288,10 +296,10 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
                     </h3>
                     {/* Only HTML that the backend's output filter passed:
                         the definitions of `@tooltip_terms`, see `GlossaryEntry`. */}
-                    {entry.definitions.length > 1 ? (
+                    {definitions.length > 1 ? (
                       <div className="definition">
                         <ol>
-                          {entry.definitions.map((definition, position) => (
+                          {definitions.map((definition, position) => (
                             <li
                               // Definitions have no identity of their own and
                               // keep their order.
@@ -308,9 +316,7 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
                       <div
                         className="definition"
                         dangerouslySetInnerHTML={{
-                          __html: flattenHTMLToAppURL(
-                            entry.definitions[0] ?? '',
-                          ),
+                          __html: flattenHTMLToAppURL(definitions[0] ?? ''),
                         }}
                       />
                     )}

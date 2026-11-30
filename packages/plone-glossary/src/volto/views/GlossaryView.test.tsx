@@ -862,7 +862,13 @@ describe('GlossaryView definitions (R106)', () => {
   it('lists several definitions of one title as a list, and is accessible', async () => {
     const { container } = setup(
       loaded({
-        K: [{ ...klima, definitions: ['<p>One</p>', '<p>Two</p>'] }],
+        K: [
+          {
+            ...klima,
+            definition: RAW,
+            definitions: ['<p>One</p>', '<p>Two</p>'],
+          },
+        ],
       }),
     );
     const items = container.querySelectorAll(
@@ -872,7 +878,38 @@ describe('GlossaryView definitions (R106)', () => {
       '<p>One</p>',
       '<p>Two</p>',
     ]);
+    expect(container.textContent).not.toContain('RAW-MARKER');
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.innerHTML).not.toContain('onerror');
     await expectNoA11yViolations(container);
+  });
+
+  it.each([
+    ['without definitions', undefined],
+    ['with definitions that are not a list', '<p>One</p>'],
+  ])(
+    'lists an entry %s without a definition',
+    (_label, definitions: unknown) => {
+      const { definitions: _known, ...withoutDefinitions } = klima;
+      const entry =
+        definitions === undefined
+          ? withoutDefinitions
+          : { ...withoutDefinitions, definitions };
+      const { container } = setup(loaded({ K: [entry] }));
+      expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
+      expect(
+        container.querySelector('article.term .definition')!.innerHTML,
+      ).toBe('');
+    },
+  );
+
+  it('leaves out definitions that are not strings', () => {
+    const { container } = setup(
+      loaded({ K: [{ ...klima, definitions: [42, '<p>One</p>', null] }] }),
+    );
+    expect(container.querySelector('article.term .definition')!.innerHTML).toBe(
+      '<p>One</p>',
+    );
   });
 
   it('lists a term without a filtered definition without one', () => {

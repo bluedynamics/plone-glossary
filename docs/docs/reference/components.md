@@ -201,9 +201,9 @@ A replacement must know these facts:
   Without it, the text of the occurrence disappears from the page.
   The package's trigger renders a line break in `text` as a `br` element.
 - The package's trigger inserts `definitions` into the page as HTML.
-  A replacement or a wrapper may do the same with these values.
-  They have passed the backend's output filter.
-  It must not insert HTML from another source that way.
+  The values of `definitions` have passed the backend's output filter.
+  A replacement or a wrapper may insert them as HTML as well.
+  A replacement or a wrapper must not insert HTML from any other source that way.
 - The component gets none of the behavior of the package's trigger.
   This includes hover, focus handling, Escape, and the rule that at most one popover is open.
 - The tests check that a registered replacement is rendered with these props.

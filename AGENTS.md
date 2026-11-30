@@ -64,6 +64,7 @@ Do not change them without the maintainer:
 - All options live under `config.settings.glossary`.
 - On tooltip routes, terms are requested whenever the page's navigation root differs from the one the stored terms belong to, again after a successful content write through Volto's actions in the same tab, and again when the session changes. No polling, no retry loop, and only the answer of the latest request counts.
 - Terms requested in a logged-in session are never shown to another session.
+- The package inserts as HTML only what the backend's output filter has passed. The value `definition` of `@glossary_terms` is never stored or rendered; the glossary view takes its definitions from the glossary's `@tooltip_terms`.
 - The public API is exactly what `src/index.ts` exports. Actions, reducers, and store keys are internal, and the package has no `exports` map.
 
 ## Environment and commands

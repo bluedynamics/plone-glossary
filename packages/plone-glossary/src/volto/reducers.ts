@@ -94,6 +94,14 @@ const initialGlossaryTerms: GlossaryTermsState = {
   error: null,
 };
 
+/** The glossary terms after a failed request. */
+const glossaryTermsFailed = {
+  items: {},
+  loading: false,
+  loaded: true,
+  error: true,
+} as const;
+
 /**
  * Whether a key names the one in the state. A missing key counts as `null`,
  * as it does in the pending state.
@@ -251,7 +259,12 @@ export function glossaryTerms(
       };
     case `${GET_GLOSSARY_TERMS}_SUCCESS`: {
       if (!answers(action, state)) return state;
-      // The results of both requests, see `getGlossaryTerms`.
+      // The results of both requests, see `getGlossaryTerms`. Volto always
+      // passes a list for a list of requests; anything else counts as a
+      // failed request.
+      if (!Array.isArray(action.result) || action.result.length !== 2) {
+        return { ...state, ...glossaryTermsFailed };
+      }
       const [terms, definitions] = action.result as [unknown, unknown];
       const items = itemsOf(terms);
       const usable =
@@ -271,13 +284,7 @@ export function glossaryTerms(
     }
     case `${GET_GLOSSARY_TERMS}_FAIL`:
       if (!answers(action, state)) return state;
-      return {
-        ...state,
-        items: {},
-        loading: false,
-        loaded: true,
-        error: true,
-      };
+      return { ...state, ...glossaryTermsFailed };
     default:
       return markStale(state, action.type);
   }

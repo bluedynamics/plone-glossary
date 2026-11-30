@@ -292,6 +292,25 @@ describe('glossaryTerms', () => {
     expect(s.error).toBe(true);
   });
 
+  it.each([
+    ['nothing', undefined],
+    ['one answer that is not a list', { items: byLetter }],
+    ['a list of one answer', [{ items: byLetter }]],
+    ['a list of three answers', answers({ items: byLetter }).concat([{}])],
+  ])('counts a result of %s as a failed request', (_label, result: unknown) => {
+    const s = glossaryTerms(
+      glossaryTerms(undefined, gPending('/de/glossar')),
+      gSuccess('/de/glossar', result),
+    );
+    expect(s).toMatchObject({
+      path: '/de/glossar',
+      items: {},
+      loaded: true,
+      loading: false,
+      error: true,
+    });
+  });
+
   it('marks a failure without error object as failed', () => {
     const s = glossaryTerms(glossaryTerms(undefined, gPending('/p')), {
       type: `${GET_GLOSSARY_TERMS}_FAIL`,

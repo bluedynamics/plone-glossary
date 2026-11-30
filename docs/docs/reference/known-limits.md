@@ -229,8 +229,9 @@ The popover of the same word shows these definitions as well.
 
 The backend groups the list of the glossary view by the first character of each title, transliterated to ASCII.
 It has no ASCII transliteration for some characters, such as emoji.
-A term whose title consists only of such characters makes the backend's `@glossary_terms` endpoint fail.
-The glossary view then shows the button "Try again" next to its error message.
+A term whose title consists only of such characters makes the backend's `@glossary_terms` endpoint fail for every reader who may see that term.
+For such a reader, the glossary view shows the button "Try again" next to its error message.
+Readers who may not see the term, for example because it is not published, get the list.
 Such a term does not affect the tooltips.
 Add a letter or a digit to its title.
 
