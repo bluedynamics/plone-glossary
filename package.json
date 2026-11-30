@@ -1,6 +1,7 @@
 {
   "name": "@bluedynamics/plone-glossary-dev",
   "version": "1.0.0-alpha.0",
+  "private": true,
   "description": "Glossary tooltips and glossary views for Plone, built for Volto.",
   "author": "Jens W. Klein",
   "homepage": "https://github.com/bluedynamics/plone-glossary",
