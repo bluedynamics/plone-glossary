@@ -31,7 +31,7 @@ When goals conflict, the earlier one wins.
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
 | `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files |
-| `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job against Volto 19.5.1 with unit tests and type check, i18n, acceptance tests in Electron and Firefox. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request |
+| `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job against Volto 19.5.1 with unit tests and type check, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request |
 | `volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
 
 ## Architecture rules
@@ -127,6 +127,7 @@ make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(pwd)/cypre
 ```
 
 The specs `edit-terms.cy.js` and `session.cy.js` also run against a backend that caches the glossary terms, as `collective.glossary` 3.1.0 sets it up with `plone.app.caching`.
+The CI job `acceptance-caching` runs them there in Electron and Firefox.
 Start that backend instead of the plain one, then run them:
 
 ```shell

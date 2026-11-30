@@ -67,6 +67,7 @@ Their site is multilingual, with the language roots `/en`, `/de`, and `/it`.
 Its answers carry no `Cache-Control` header.
 
 The tests of requests after a write and after a change of the logged-in person also run against a second site.
+The continuous integration runs them there in Electron and in Firefox.
 That site has `plone.app.caching` installed and caching enabled.
 Only the ruleset of `collective.glossary` for its two endpoints is mapped, to terse caching, with the settings that `collective.glossary` 3.1.0 installs.
 Both endpoints then answer with `Cache-Control: max-age=10, s-maxage=300, proxy-revalidate, public`.
