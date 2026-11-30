@@ -27,7 +27,7 @@ function expandsNavroot(path: string): boolean {
 
 /**
  * The navigation root path of the content, '' for the site root, or `null`
- * while it is not known yet (R105): the content names a navigation root
+ * while it is not known yet: the content names a navigation root
  * that is not expanded, and the project asks Volto to expand it. Volto
  * keeps the answer of a create request as the content until its own GET of
  * the new page, with the expanded navigation root, has loaded.
@@ -60,7 +60,8 @@ export function needsReload(
 }
 
 /**
- * The session a token belongs to (R103): the user id in the token. Plone
+ * The session a token belongs to, which decides who may see the terms
+ * requested with it: the user id in the token. Plone
  * renews a token with another expiry and the same user id, so a renewal
  * keeps the session. A token whose user id cannot be read counts as a
  * session of its own, the token itself.
@@ -94,8 +95,8 @@ export function sessionOf(
 }
 
 /**
- * Whether terms requested for `requestedFor` may be shown to `current`
- * (R103). Terms of a reader who was not logged in may be shown to anyone,
+ * Whether terms requested for `requestedFor` may be shown to `current`.
+ * Terms of a reader who was not logged in may be shown to anyone,
  * terms of a logged-in user only to that user.
  */
 export function mayShow(

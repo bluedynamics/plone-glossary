@@ -83,7 +83,7 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
     (s: { glossaryTerms?: GlossaryTermsState }) => s.glossaryTerms,
   );
   const session = useSelector(sessionOf);
-  // Terms of another session count as missing (R103).
+  // Terms of another session count as missing: they are never shown to it.
   const present =
     !!state && state.path === path && mayShow(state.session, session);
   const reload = needsReload(state);
@@ -286,7 +286,8 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
                         <span className="variants"> {variants.join(', ')}</span>
                       )}
                     </h3>
-                    {/* Only HTML that the backend's output filter passed (R106). */}
+                    {/* Only HTML that the backend's output filter passed:
+                        the definitions of `@tooltip_terms`, see `GlossaryEntry`. */}
                     {entry.definitions.length > 1 ? (
                       <div className="definition">
                         <ol>

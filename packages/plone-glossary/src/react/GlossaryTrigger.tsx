@@ -216,7 +216,7 @@ export function GlossaryTrigger({
   const { mode, pins } = state;
 
   // Escape closes the popover wherever the focus is (WCAG 1.4.13), and one
-  // Escape is one dismissal (R32). With the focus inside the popover,
+  // Escape is one dismissal. With the focus inside the popover,
   // react-aria handles Escape: it closes the popover, restores the focus to
   // the trigger and stops the event. Otherwise this listener closes the
   // popover in the capture phase, so a focused element that stops Escape
@@ -275,7 +275,7 @@ export function GlossaryTrigger({
       {/*
        * Text with the role of a button, not a native button: browsers lay a
        * native button out as one box, so a multi-word term would neither
-       * wrap nor be selected like the text around it (R42). Pressable
+       * wrap nor be selected like the text around it. Pressable
        * handles pointer, Enter and Space (default prevented, so Space does
        * not scroll) and passes on the id and ARIA props of DialogTrigger.
        * Text selection stays possible while the pointer is down; releasing

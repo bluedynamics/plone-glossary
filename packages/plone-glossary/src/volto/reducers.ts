@@ -10,13 +10,19 @@ export interface TooltipTermsState {
   items: GlossaryTerm[];
   loading: boolean;
   loaded: boolean;
-  /** `true` after a failed request; nothing of the request or answer (I1). */
+  /**
+   * `true` after a failed request. Nothing of the request or the answer is
+   * kept: the store is serialized into every server-rendered page.
+   */
   error: true | null;
   /** Set when content was written since the request for these terms. */
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
   mark?: object;
-  /** The session the items were requested for (R103). */
+  /**
+   * The session the items were requested for. They are shown to no other
+   * session.
+   */
   session?: string;
   /** The session of the latest request. */
   requested?: string;
@@ -25,7 +31,7 @@ export interface TooltipTermsState {
 /**
  * An entry of `@glossary_terms` as the store holds it: without its
  * `definition`, the stored input, and with the definitions that the backend
- * filtered (R106).
+ * filtered. The package inserts only filtered HTML into the page.
  */
 export interface GlossaryEntry {
   '@id': string;
@@ -45,13 +51,19 @@ export interface GlossaryTermsState {
   items: Record<string, GlossaryEntry[]>;
   loading: boolean;
   loaded: boolean;
-  /** `true` after a failed request; nothing of the request or answer (I1). */
+  /**
+   * `true` after a failed request. Nothing of the request or the answer is
+   * kept: the store is serialized into every server-rendered page.
+   */
   error: true | null;
   /** Set when content was written since the request for these terms. */
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
   mark?: object;
-  /** The session the items were requested for (R103). */
+  /**
+   * The session the items were requested for. They are shown to no other
+   * session.
+   */
   session?: string;
 }
 
@@ -62,7 +74,7 @@ interface Action {
   mark?: object;
   session?: string;
   result?: unknown;
-  /** The request's error, which Volto's middleware passes on; not kept (I1). */
+  /** The request's error, which Volto's middleware passes on; never kept. */
   error?: unknown;
 }
 
@@ -141,8 +153,9 @@ function definitionsByTerm(result: unknown): Map<string, string[]> {
 /**
  * The groups of `@glossary_terms`, each entry with the definitions of
  * `@tooltip_terms` of the same glossary under its exact title, and without
- * its own `definition`, which the backend did not filter (R106). Groups and
- * entries of another shape stay as they are, the view leaves them out.
+ * its own `definition`, which the backend did not filter and which the store
+ * never keeps. Groups and entries of another shape stay as they are, the view
+ * leaves them out.
  */
 function joinDefinitions(
   groups: Record<string, unknown>,

@@ -48,8 +48,9 @@ export const glossaryAsyncPropsExtender = {
                     ? flattenToAppURL(content['@id'])
                     : getBaseUrl(location.pathname);
                   try {
-                    // For the session of the page request (R103); the
-                    // state that hydrates in the browser carries it.
+                    // For the session of the page request, because terms of
+                    // one session are never shown to another. The state that
+                    // hydrates in the browser carries the session.
                     await store.dispatch(
                       getGlossaryTerms(path, sessionOf(store.getState())),
                     );

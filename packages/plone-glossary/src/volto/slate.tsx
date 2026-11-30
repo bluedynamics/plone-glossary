@@ -5,7 +5,8 @@ import GlossaryText from './GlossaryText';
 /**
  * The Slate text leaf. On a routed page it returns `GlossaryText` for the
  * string of a text run, on the server and in the browser alike. Everywhere
- * else it returns its children unchanged (R47): when volto-slate serializes
+ * else it returns its children unchanged, so it never changes stored
+ * content: when volto-slate serializes
  * a value for storage (`HtmlSlateWidget` renders with a static store of its
  * own) or without any store (`serializeNodesToHtml`), and for an empty or
  * whitespace-only string, so volto-slate's `Leaf` adds no wrapper and the
