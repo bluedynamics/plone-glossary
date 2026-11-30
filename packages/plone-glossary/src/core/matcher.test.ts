@@ -336,7 +336,9 @@ describe('createMatcher: exact spellings and input shape', () => {
 
 describe('createMatcher: case', () => {
   const keys = (segments: Segment[]) =>
-    segments.filter((s) => s.type === 'term').map((s) => (s as any).key);
+    segments
+      .filter((s): s is Extract<Segment, { type: 'term' }> => s.type === 'term')
+      .map((s) => s.key);
 
   it.each([
     [
