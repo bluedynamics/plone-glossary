@@ -26,7 +26,7 @@ When goals conflict, the earlier one wins.
 | Path | Content |
 | --- | --- |
 | `packages/plone-glossary/` | The package: `src/`, `locales/`, `news/`. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
-| `packages/demo/` | Private demo add-on with the quote block and the card that the guides `add-tooltips-to-a-block.md` and `tooltips-in-cards.md` show byte for byte. `scripts/check-guides.mjs` checks that in `make lint`, so change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it |
+| `packages/demo/` | Private demo add-on with the quote block and the card that the guides `add-tooltips-to-a-block.md` and `tooltips-in-cards.md` show. In `make lint`, `scripts/check-guides.mjs` checks that the guides show `QuoteView.tsx`, `DemoCard.tsx`, and `volto-types.d.ts` byte for byte, the registration in `index.ts` as an excerpt in order, and both CSS blocks as runs of lines of `demo.css`, and that each guide has the expected number of code blocks. Change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it |
 | `cypress/` | Acceptance tests and their fixture |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
@@ -62,7 +62,7 @@ Do not change them without the maintainer:
 - The Slate text leaf never changes stored content.
 - No CSS rules on classes the package does not own.
 - All options live under `config.settings.glossary`.
-- Terms are requested once per navigation root, again after a successful content write through Volto's actions in the same tab, and again when the session changes. No polling, no retry loop, and only the answer of the latest request counts.
+- On tooltip routes, terms are requested whenever the page's navigation root differs from the one the stored terms belong to, again after a successful content write through Volto's actions in the same tab, and again when the session changes. No polling, no retry loop, and only the answer of the latest request counts.
 - Terms requested in a logged-in session are never shown to another session.
 - The public API is exactly what `src/index.ts` exports. Actions, reducers, and store keys are internal, and the package has no `exports` map.
 
@@ -71,11 +71,21 @@ Do not change them without the maintainer:
 Use Node 24 or 26 and the pnpm version pinned in `package.json`, through corepack.
 Do not install global tools and do not change the Node installation of the machine.
 The make targets call `pnpm`.
-If it is not on the path, let corepack put its shims into a folder of your own and put that folder first in the path, for example `corepack enable --install-directory ~/.local/corepack-bin pnpm` and `export PATH=~/.local/corepack-bin:$PATH`.
+If it is not on the path and your Node ships corepack (`corepack --version` answers), let corepack put its shims into a folder of your own and put that folder first in the path:
+
+```shell
+mkdir -p ~/.local/corepack-bin
+corepack enable --install-directory ~/.local/corepack-bin pnpm
+export PATH=~/.local/corepack-bin:$PATH
+```
+
+The CI installs corepack with `npm i -g corepack@latest` before `corepack enable`, on every Node version.
+Without corepack, a pnpm of the version pinned in `package.json`, in a folder of your own that comes first in the path, serves the same purpose.
 
 ```shell
 make install     # fetch Volto into core/, install, build Volto's dependencies
-make lint        # ESLint without warnings, Prettier, Stylelint, TypeScript in strict mode for the source, the tests, and the demo
+make lint        # ESLint without warnings, Prettier, Stylelint, TypeScript in strict mode for the source, the tests, and the demo,
+                 # and the check that the guides show the demo's code
 make format      # fix what can be fixed automatically
 make ci-test     # unit tests with coverage thresholds
 make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs them
@@ -142,24 +152,31 @@ Do not add unreachable guard branches to satisfy them.
 ### Releasing
 
 The maintainer releases, never an agent; the steps are written down here once.
+Releases go through `make release` and `make release-dry-run` only, which refuse to run without a version on make's command line.
 The release tool does everything but the publish.
 The maintainer publishes from a terminal, where npm asks for the second factor in the way the account needs.
-Before: `main` is pushed and CI is green, `git status --short` and `git tag -l <version>` print nothing, `npm whoami` names an account that may publish under `@bluedynamics`.
 
 ```shell
-make release-dry-run VERSION=1.0.0-alpha.0 RELEASE_OPTS="--npm.allowSameVersion --no-plonePrePublish.publish"
+git status --short && git tag    # both print nothing; before the first release there is no tag
+npm whoami                       # an account that may publish under @bluedynamics
+CI=true make release-dry-run VERSION=1.0.0-alpha.0 RELEASE_OPTS="--npm.allowSameVersion --no-plonePrePublish.publish"
 GITHUB_TOKEN=$(gh auth token) make release VERSION=1.0.0-alpha.0 RELEASE_OPTS="--npm.allowSameVersion --no-plonePrePublish.publish"
+git describe --exact-match --tags HEAD && git status --short   # the version, then nothing
 cd packages/plone-glossary && pnpm publish --tag alpha
 npm view @bluedynamics/plone-glossary dist-tags
 ```
 
-- Both targets refuse to run without `VERSION`. `--no-plonePrePublish.publish` keeps the tool from publishing. `--npm.allowSameVersion` is needed only when `package.json` already has the version, as for the first alpha.
-- A dry run still writes a changed version into `packages/plone-glossary/package.json`; restore the file afterward. `pnpm pack --dry-run` leaves copies of `README.md` and `LICENSE` in the package folder, ignored by git and overwritten by the next pack.
-- `make release` writes the version, builds `CHANGELOG.md` from the news fragments and deletes them, commits "Release <version>", creates the tag `<version>`, pushes `main` and the tag, and creates the GitHub release, as a prerelease for a prerelease version. It asks before each of the last four steps.
-- `pnpm publish` runs in the package folder at the release commit. It checks that the tree is clean, the branch is `main`, and nothing differs from the remote. `prepack` copies `README.md` and `LICENSE` into the tarball. A prerelease needs `--tag alpha`, npm refuses it without a tag; a final version publishes under `latest`. The first version of a new package also gets `latest`.
-- With one-time codes, the tool can publish instead: leave out `--no-plonePrePublish.publish`, add `--ci` to `RELEASE_OPTS`, and set `npm_config_otp=<code>`, so the publish starts before the code expires. An npm token that may bypass two-factor authentication also works.
-- If the publish fails or was forgotten, the tag and the GitHub release exist without the package. Check with `npm view @bluedynamics/plone-glossary@<version> version`, then publish from the tag: `git switch --detach <version>`, `pnpm publish --tag alpha --no-git-checks` in the package folder, `git switch main`. A version number on npm can never be used again.
-- If the push fails, nothing is published yet, and the commit, the tag, and `packages/plone-glossary/.changelog.draft` stay local. If `origin/main` moved, rebase onto it and create the tag again on the release commit. Push with `git push --follow-tags origin main`, create the GitHub release with the draft as notes, remove the draft, and publish.
+- `CI=true` keeps the dry run from opening the browser on a prefilled GitHub release form, where a click would create the tag and a release. The dry run still writes a changed version into `packages/plone-glossary/package.json`; restore the file. `--npm.allowSameVersion` is needed only when `package.json` already has the version, as for the first alpha. `pnpm pack --dry-run` leaves copies of `README.md` and `LICENSE` in the package folder, ignored by git.
+- `make release` writes the version, builds `CHANGELOG.md` from the news fragments and deletes them, commits "Release <version>", tags `<version>`, pushes `main` with every annotated tag on it that the remote lacks, and creates the GitHub release, a prerelease for a prerelease version. It asks before each of the last four steps. `--no-plonePrePublish.publish` keeps it from publishing.
+- Publish at the tagged commit; pnpm does not check that. pnpm checks that the branch is `main` or `master` (on another branch it asks), that the tree is clean, and that the branch is not behind its upstream as of the last fetch. `prepack` copies `README.md` and `LICENSE` into the tarball. The dist-tag follows the version: `--tag alpha` for an alpha, `--tag beta` for a beta, none for a final version. npm refuses a prerelease without a tag.
+- The registry normally also points `latest` at the first version of a new package. Check it with `npm view`, and set it with `npm dist-tag add @bluedynamics/plone-glossary@<version> latest` if a plain install should get this version.
+- With one-time codes the tool can publish instead: leave out `--no-plonePrePublish.publish`, add `--ci` to `RELEASE_OPTS`, and set `npm_config_otp=<code>`. An npm token that may bypass two-factor authentication also works.
+
+If a step fails:
+
+- The push: nothing is on npm yet. The commit, the tag, and `packages/plone-glossary/.changelog.draft` stay local. If `origin/main` moved, rebase onto it and tag the release commit again. Push with `git push --follow-tags origin main`, create the GitHub release as in the next point, then publish.
+- The GitHub release, after the push: run `gh release create <version> --prerelease --title <version> --notes-file packages/plone-glossary/.changelog.draft` (without `--prerelease` for a final version), then remove the draft. Until it is gone, the tree is unclean and pnpm refuses to publish.
+- The publish, or it was forgotten: check with `npm view @bluedynamics/plone-glossary@<version> version`. Publish from the tag with `git switch --detach <version>`, `git status --short` (prints nothing), and `pnpm publish --tag <dist-tag> --no-git-checks` in the package folder, then `git switch main`. A detached HEAD fails pnpm's git checks, and the option also skips its clean-tree check. A version number on npm can never be used again.
 
 ## Writing
 
