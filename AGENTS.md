@@ -25,11 +25,12 @@ When goals conflict, the earlier one wins.
 
 | Path | Content |
 | --- | --- |
-| `packages/plone-glossary/` | The published package: `src/`, `locales/`, `news/` |
+| `packages/plone-glossary/` | The package: `src/`, `locales/`, `news/`. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
 | `packages/demo/` | Private demo add-on, used by the acceptance tests |
 | `cypress/` | Acceptance tests and their fixture |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
+| `scripts/set-volto-version.mjs` | Sets the Volto version that `make install` fetches. The floor job of the CI uses it for Volto 19.5.1 |
 
 ## Architecture rules
 
@@ -47,7 +48,7 @@ Dependencies:
 
 - The package has no `dependencies` of its own. Every imported third-party library is listed in `peerDependencies`.
 - Peer ranges follow Volto 19.5.1. Use only APIs that exist there.
-- A new dependency, including a development dependency, needs a written justification in the commit message. A few lines of code are not a justification.
+- A new dependency, including a development dependency, needs a written justification in the commit message. A few lines of code are not a justification. The same holds for an override of a tool's version in the root `package.json`.
 
 Decisions that were made on purpose.
 Do not change them without the maintainer:
@@ -68,7 +69,7 @@ If `pnpm` is not on the path, call `corepack pnpm`.
 
 ```shell
 make install     # fetch Volto into core/, install, build Volto's dependencies
-make lint        # ESLint without warnings, Prettier, Stylelint, TypeScript in strict mode
+make lint        # ESLint without warnings, Prettier, Stylelint, TypeScript in strict mode for the source, the tests, and the demo
 make format      # fix what can be fixed automatically
 make ci-test     # unit tests with coverage thresholds
 make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs them
@@ -93,9 +94,13 @@ Acceptance tests need Docker and three processes:
 ```shell
 make ci-acceptance-backend-start      # container plone-glossary-acceptance-backend, port 55001
 make acceptance-frontend-prod-start   # builds and serves the frontend on port 3000
-make ci-acceptance-test               # Cypress, ACCEPTANCE_BROWSER=electron|chrome|firefox
+make ci-acceptance-test               # Cypress, ACCEPTANCE_BROWSER=electron|chrome|chromium|firefox
 make acceptance-backend-stop
 ```
+
+The root `package.json` pins Cypress to 15.21.2 with a pnpm override.
+Cypress 15.16.0, which Volto 19.8.2 brings, crashes in Chrome 158 between two specs.
+Remove the override when Volto's catalog pins 15.21.2 or later.
 
 Coverage thresholds: `src/core/**` 100 percent, the whole package at least 90 percent.
 Do not add unreachable guard branches to satisfy them.
@@ -117,8 +122,10 @@ Do not add unreachable guard branches to satisfy them.
 - Write Conventional Commits (`fix(react): ...`, `test(core): ...`, `docs: ...`), small and focused.
 - A commit or a text on the forge (issue, pull request, comment, release note) that an AI model helped with ends with the trailer `Assisted-by: <model name>`. No `Co-Authored-By`, no "Generated with" footer, no email address.
 - Maintainers work directly on `main`. Do not create branches or pull requests unless the maintainer asks for one. Contributions from outside come as pull requests.
-- After the first release, every change that a user of the package can notice gets a news fragment in `packages/plone-glossary/news/`, named `<issue or +slug>.<type>` with the type `breaking`, `feature`, `bugfix`, `internal`, `documentation`, or `tests`.
+- After the first release, every change that a user of the package can notice gets a news fragment in `packages/plone-glossary/news/`, named `<issue or +slug>.<type>` with the type `breaking`, `feature`, `bugfix`, `internal`, `documentation`, or `tests`. The fragments `+rebuild.breaking` and `+first-release.feature` are the first release's. Until that release, change them instead of adding more.
 - Pushing needs the maintainer's go-ahead. Tagging, creating a release, and publishing to npm need explicit approval each time.
+- Releases run release-it in the package folder. `pnpm release-alpha` releases the next alpha, `make release` asks for the increment. Both build the changelog from the news fragments, publish to npm, commit, tag, push, and create a GitHub release.
+- `make release-dry-run` shows what a release would do. It still writes the proposed version into `packages/plone-glossary/package.json`, because release-it runs `npm version` in a dry run too. Restore the file afterward.
 - Do not commit working notes such as plans, specifications, and review ledgers (`.superpowers/` is ignored), and do not commit coverage or build output.
 
 ## Writing
