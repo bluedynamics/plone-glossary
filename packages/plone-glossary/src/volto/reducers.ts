@@ -13,6 +13,8 @@ export interface TooltipTermsState {
   error: unknown;
   /** Set when content was written since the request for these terms. */
   stale?: true;
+  /** The mark of the latest request, see `actions.ts`. */
+  mark?: object;
 }
 
 export interface GlossaryEntry {
@@ -32,12 +34,15 @@ export interface GlossaryTermsState {
   error: unknown;
   /** Set when content was written since the request for these terms. */
   stale?: true;
+  /** The mark of the latest request, see `actions.ts`. */
+  mark?: object;
 }
 
 interface Action {
   type: string;
   navroot?: string;
   path?: string;
+  mark?: object;
   result?: unknown;
   error?: unknown;
 }
@@ -59,11 +64,16 @@ const initialGlossaryTerms: GlossaryTermsState = {
 };
 
 /**
- * Whether an answer belongs to the request in the state. A missing key in
- * the answer counts as `null`, as it does in the pending state.
+ * Whether a key names the one in the state. A missing key counts as `null`,
+ * as it does in the pending state.
  */
 function isFor(key: string | undefined, expected: string | null): boolean {
   return (key ?? null) === expected;
+}
+
+/** Whether an answer belongs to the latest request in the state. */
+function answers(action: Action, state: { mark?: object }): boolean {
+  return action.mark === state.mark;
 }
 
 const WRITE_SUCCESSES = new Set(
@@ -95,7 +105,7 @@ export function glossaryTooltipTerms(
       // arrive.
       if (isFor(action.navroot, state.navroot)) {
         const { stale, ...rest } = state;
-        return { ...rest, loading: true };
+        return { ...rest, loading: true, mark: action.mark };
       }
       return {
         navroot: action.navroot ?? null,
@@ -103,10 +113,11 @@ export function glossaryTooltipTerms(
         loading: true,
         loaded: false,
         error: null,
+        mark: action.mark,
       };
     }
     case `${GET_GLOSSARY_TOOLTIP_TERMS}_SUCCESS`: {
-      if (!isFor(action.navroot, state.navroot)) return state;
+      if (!answers(action, state)) return state;
       const items = itemsOf(action.result);
       return {
         ...state,
@@ -117,7 +128,7 @@ export function glossaryTooltipTerms(
       };
     }
     case `${GET_GLOSSARY_TOOLTIP_TERMS}_FAIL`:
-      if (!isFor(action.navroot, state.navroot)) return state;
+      if (!answers(action, state)) return state;
       // A failed reload keeps the tooltips that were there; after a request
       // for another navroot the items are empty already.
       return {
@@ -143,9 +154,10 @@ export function glossaryTerms(
         loading: true,
         loaded: false,
         error: null,
+        mark: action.mark,
       };
     case `${GET_GLOSSARY_TERMS}_SUCCESS`: {
-      if (!isFor(action.path, state.path)) return state;
+      if (!answers(action, state)) return state;
       const items = itemsOf(action.result);
       const usable =
         items && typeof items === 'object' && !Array.isArray(items);
@@ -158,7 +170,7 @@ export function glossaryTerms(
       };
     }
     case `${GET_GLOSSARY_TERMS}_FAIL`:
-      if (!isFor(action.path, state.path)) return state;
+      if (!answers(action, state)) return state;
       return {
         ...state,
         items: {},

@@ -394,6 +394,35 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(3);
   });
 
+  it('ignores a late answer after the navigation root changed and came back (A2)', async () => {
+    const { store, rerender } = loadedPage();
+    write(store);
+    const r2 = termRequests(store).at(-1)!;
+    rerender({ content: content('/en') });
+    write(store, { result: {} }, contentWrites[1][1]());
+    rerender();
+    const r4 = termRequests(store).at(-1)!;
+    expect(termRequests(store).map((r) => r.navroot)).toEqual([
+      '/de',
+      '/de',
+      '/en',
+      '/de',
+    ]);
+    // The reload from before the second write answers late.
+    act(() => {
+      store.answer(indexOf(store, r2), { result: { items: [klima] } });
+    });
+    expect(store.getState().glossaryTooltipTerms.loading).toBe(true);
+    // A write now waits for the open request instead of overlapping it.
+    write(store, { result: {} }, contentWrites[2][1]());
+    expect(termRequests(store)).toHaveLength(4);
+    act(() => {
+      store.answer(indexOf(store, r4), { result: { items: [klima, wetter] } });
+    });
+    expect(await screen.findByRole('button', { name: 'Wetter' })).toBeTruthy();
+    expect(termRequests(store)).toHaveLength(5);
+  });
+
   it('requests once after a write in StrictMode', () => {
     const store = makeStore(reducer);
     render(<StrictMode>{page(store)}</StrictMode>);

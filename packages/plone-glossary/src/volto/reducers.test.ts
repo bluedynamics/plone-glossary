@@ -1,4 +1,5 @@
 import { GET_GLOSSARY_TERMS, GET_GLOSSARY_TOOLTIP_TERMS } from './constants';
+import { getGlossaryTerms, getTooltipTerms } from './actions';
 import { glossaryTerms, glossaryTooltipTerms } from './reducers';
 import { contentWrites } from './test-utils';
 
@@ -58,12 +59,15 @@ describe('glossaryTooltipTerms', () => {
   });
 
   it('ignores a late answer for an earlier navroot', () => {
+    // Real requests: an answer carries the mark of its request (A2).
+    const de = requestOf(getTooltipTerms('/de'));
+    const en = requestOf(getTooltipTerms('/en'));
     const s = glossaryTooltipTerms(
-      glossaryTooltipTerms(undefined, pending('/de')),
-      pending('/en'),
+      glossaryTooltipTerms(undefined, de.pending),
+      en.pending,
     );
-    expect(glossaryTooltipTerms(s, success('/de', { items }))).toEqual(s);
-    expect(glossaryTooltipTerms(s, fail('/de'))).toEqual(s);
+    expect(glossaryTooltipTerms(s, de.success({ items }))).toEqual(s);
+    expect(glossaryTooltipTerms(s, de.fail())).toEqual(s);
   });
 
   it.each([
@@ -221,14 +225,12 @@ describe('glossaryTerms', () => {
   });
 
   it('ignores a late answer for an earlier path', () => {
-    const s = glossaryTerms(
-      glossaryTerms(undefined, gPending('/de/glossar')),
-      gPending('/en/glossary'),
-    );
-    expect(
-      glossaryTerms(s, gSuccess('/de/glossar', { items: byLetter })),
-    ).toEqual(s);
-    expect(glossaryTerms(s, gFail('/de/glossar'))).toEqual(s);
+    // Real requests: an answer carries the mark of its request (A2).
+    const de = requestOf(getGlossaryTerms('/de/glossar'));
+    const en = requestOf(getGlossaryTerms('/en/glossary'));
+    const s = glossaryTerms(glossaryTerms(undefined, de.pending), en.pending);
+    expect(glossaryTerms(s, de.success({ items: byLetter }))).toEqual(s);
+    expect(glossaryTerms(s, de.fail())).toEqual(s);
   });
 
   it.each([
@@ -384,5 +386,54 @@ describe('glossaryTerms after a write (R101)', () => {
       loaded: false,
       error: null,
     });
+  });
+});
+
+/**
+ * The pending action and the answers of a request, as Volto's middleware
+ * builds them: everything but `request` and `type` is passed on.
+ */
+function requestOf(action: { type: string; request: unknown }) {
+  const { request, type, ...rest } = action;
+  return {
+    pending: { ...rest, type: `${type}_PENDING` },
+    success: (result: unknown) => ({
+      ...rest,
+      type: `${type}_SUCCESS`,
+      result,
+    }),
+    fail: () => ({ ...rest, type: `${type}_FAIL`, error: new Error('x') }),
+  };
+}
+
+// A2: the key comes back while an earlier request for it is still open.
+describe('answers of earlier requests', () => {
+  const newer = [{ term: 'Wetter', definition: ['<p>w</p>'] }];
+
+  it('glossaryTooltipTerms accepts only the answer of its latest request', () => {
+    const r2 = requestOf(getTooltipTerms('/en'));
+    const r3 = requestOf(getTooltipTerms('/de'));
+    const r4 = requestOf(getTooltipTerms('/en'));
+    let s = glossaryTooltipTerms(undefined, r2.pending);
+    s = glossaryTooltipTerms(s, r3.pending);
+    s = glossaryTooltipTerms(s, r4.pending);
+    // A late failure of the earlier request leaves the latest one open.
+    expect(glossaryTooltipTerms(s, r2.fail())).toBe(s);
+    s = glossaryTooltipTerms(s, r4.success({ items: newer }));
+    expect(s).toMatchObject({ navroot: '/en', items: newer, loaded: true });
+    expect(glossaryTooltipTerms(s, r2.success({ items }))).toBe(s);
+  });
+
+  it('glossaryTerms accepts only the answer of its latest request', () => {
+    const r2 = requestOf(getGlossaryTerms('/en/glossary'));
+    const r3 = requestOf(getGlossaryTerms('/de/glossar'));
+    const r4 = requestOf(getGlossaryTerms('/en/glossary'));
+    let s = glossaryTerms(undefined, r2.pending);
+    s = glossaryTerms(s, r3.pending);
+    s = glossaryTerms(s, r4.pending);
+    expect(glossaryTerms(s, r2.fail())).toBe(s);
+    s = glossaryTerms(s, r4.success({ items: byLetter }));
+    expect(s).toMatchObject({ path: '/en/glossary', items: byLetter });
+    expect(glossaryTerms(s, r2.success({ items: {} }))).toBe(s);
   });
 });
