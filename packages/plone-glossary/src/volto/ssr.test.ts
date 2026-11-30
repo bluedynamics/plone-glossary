@@ -1,8 +1,9 @@
 import config from '@plone/volto/registry';
 import { nonContentRoutes } from '@plone/volto/config/NonContentRoutes';
 import { getGlossaryTerms } from './actions';
+import { glossaryTerms } from './reducers';
 import { glossaryAsyncPropsExtender } from './ssr';
-import { jwt } from './test-utils';
+import { jwt, makeVoltoStore, voltoReducer } from './test-utils';
 
 const globals = globalThis as { __SERVER__?: boolean };
 const original = globals.__SERVER__;
@@ -43,6 +44,83 @@ describe('glossaryAsyncPropsExtender', () => {
       getGlossaryTerms('/en/glossary'),
     );
     expect(result).toBe('content-result');
+  });
+
+  it('waits for the terms and their filtered definitions, requested once each (R106)', async () => {
+    const reducer = voltoReducer({ glossaryTerms });
+    const store = makeVoltoStore(reducer);
+    const getState = store.getState;
+    const withContent = {
+      ...store,
+      getState: () => ({
+        ...getState(),
+        content: { data: { '@type': 'Glossary' } },
+      }),
+    };
+    const [content] = glossaryAsyncPropsExtender.extend([
+      { key: 'content', promise: async () => 'content-result' },
+    ]);
+    let done = false;
+    const loading = Promise.resolve(
+      content.promise({
+        store: withContent,
+        location: { pathname: '/en/glossary' },
+      }),
+    ).then((result) => {
+      done = true;
+      return result;
+    });
+    await vi.waitFor(() => expect(store.paths()).toHaveLength(2));
+    expect(store.paths()).toEqual([
+      '/en/glossary/@glossary_terms',
+      '/en/glossary/@tooltip_terms',
+    ]);
+    store.answer(0, {
+      result: {
+        items: { K: [{ title: 'Klima', definition: '<p>raw</p>' }] },
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    // The page waits for the second answer too.
+    expect(done).toBe(false);
+    store.answer(1, {
+      result: { items: [{ term: 'Klima', definition: ['<p>filtered</p>'] }] },
+    });
+    expect(await loading).toBe('content-result');
+    expect(store.getState().glossaryTerms.items).toEqual({
+      K: [{ title: 'Klima', definitions: ['<p>filtered</p>'] }],
+    });
+    expect(store.paths()).toHaveLength(2);
+  });
+
+  it('renders the page without the list when one of the two requests fails (R106)', async () => {
+    const reducer = voltoReducer({ glossaryTerms });
+    const store = makeVoltoStore(reducer);
+    const getState = store.getState;
+    const [content] = glossaryAsyncPropsExtender.extend([
+      { key: 'content', promise: async () => 'content-result' },
+    ]);
+    const loading = Promise.resolve(
+      content.promise({
+        store: {
+          ...store,
+          getState: () => ({
+            ...getState(),
+            content: { data: { '@type': 'Glossary' } },
+          }),
+        },
+        location: { pathname: '/en/glossary' },
+      }),
+    );
+    await vi.waitFor(() => expect(store.paths()).toHaveLength(2));
+    store.answer(0, { result: { items: {} } });
+    store.answer(1, { error: new Error('502') });
+    expect(await loading).toBe('content-result');
+    expect(store.getState().glossaryTerms).toMatchObject({
+      loaded: true,
+      loading: false,
+    });
+    expect(store.getState().glossaryTerms.error).toBeTruthy();
   });
 
   it('requests the terms for the session of the page request (R103)', async () => {

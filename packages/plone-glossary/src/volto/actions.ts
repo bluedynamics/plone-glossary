@@ -22,12 +22,23 @@ export function getTooltipTerms(navroot: string, session?: string) {
   };
 }
 
+/**
+ * One load of the glossary view, two requests: `@glossary_terms` for the
+ * letters, titles, variants and addresses of the terms, and `@tooltip_terms`
+ * of the same glossary for the definitions, which the backend's output
+ * filter has passed. `definition` of `@glossary_terms` is the stored input,
+ * unfiltered, and is never used. Volto's API middleware runs both together
+ * and answers with both results, in this order, or fails when either fails.
+ */
 export function getGlossaryTerms(path: string, session?: string) {
   return {
     type: GET_GLOSSARY_TERMS,
     path,
     session,
     mark: {},
-    request: { op: 'get', path: `${path}/@glossary_terms` },
+    request: [
+      { op: 'get', path: `${path}/@glossary_terms` },
+      { op: 'get', path: `${path}/@tooltip_terms` },
+    ],
   };
 }

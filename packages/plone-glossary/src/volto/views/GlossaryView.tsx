@@ -68,7 +68,8 @@ function usableGroups(items: Record<string, unknown>) {
 /**
  * The glossary page. The terms come from the store, where the server load
  * puts them. In the browser the view loads them when the store has none for
- * this path, and again after content was written in this browser.
+ * this path, and again after content was written in this browser. A load
+ * requests the terms and their filtered definitions, see `getGlossaryTerms`.
  */
 export default function GlossaryView({ content, location }: GlossaryViewProps) {
   const intl = useIntl();
@@ -285,15 +286,33 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
                         <span className="variants"> {variants.join(', ')}</span>
                       )}
                     </h3>
-                    <div
-                      className="definition"
-                      dangerouslySetInnerHTML={{
-                        __html:
-                          typeof entry.definition === 'string'
-                            ? flattenHTMLToAppURL(entry.definition)
-                            : '',
-                      }}
-                    />
+                    {/* Only HTML that the backend's output filter passed (R106). */}
+                    {entry.definitions.length > 1 ? (
+                      <div className="definition">
+                        <ol>
+                          {entry.definitions.map((definition, position) => (
+                            <li
+                              // Definitions have no identity of their own and
+                              // keep their order.
+                              // eslint-disable-next-line react/no-array-index-key
+                              key={position}
+                              dangerouslySetInnerHTML={{
+                                __html: flattenHTMLToAppURL(definition),
+                              }}
+                            />
+                          ))}
+                        </ol>
+                      </div>
+                    ) : (
+                      <div
+                        className="definition"
+                        dangerouslySetInnerHTML={{
+                          __html: flattenHTMLToAppURL(
+                            entry.definitions[0] ?? '',
+                          ),
+                        }}
+                      />
+                    )}
                   </article>
                 );
               })}

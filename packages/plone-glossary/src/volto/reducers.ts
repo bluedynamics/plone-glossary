@@ -21,13 +21,22 @@ export interface TooltipTermsState {
   requested?: string;
 }
 
+/**
+ * An entry of `@glossary_terms` as the store holds it: without its
+ * `definition`, the stored input, and with the definitions that the backend
+ * filtered (R106).
+ */
 export interface GlossaryEntry {
   '@id': string;
   id: string;
   title: string;
   terms: string[];
-  definition: string;
   description: string;
+  /**
+   * The definitions of `@tooltip_terms` of the glossary under the entry's
+   * exact title, without empty ones and without repeats.
+   */
+  definitions: string[];
 }
 
 export interface GlossaryTermsState {
@@ -100,6 +109,57 @@ function itemsOf(result: unknown): unknown {
   return result && typeof result === 'object'
     ? (result as { items?: unknown }).items
     : undefined;
+}
+
+/**
+ * The definitions of an answer of `@tooltip_terms` by term, without empty
+ * ones and without repeats. Items and values of another shape are left out.
+ */
+function definitionsByTerm(result: unknown): Map<string, string[]> {
+  const byTerm = new Map<string, string[]>();
+  const items = itemsOf(result);
+  for (const item of Array.isArray(items) ? items : []) {
+    const { term, definition } = (item ?? {}) as {
+      term?: unknown;
+      definition?: unknown;
+    };
+    if (typeof term !== 'string' || !Array.isArray(definition)) continue;
+    const known = byTerm.get(term) ?? [];
+    for (const value of definition) {
+      if (typeof value === 'string' && value && !known.includes(value)) {
+        known.push(value);
+      }
+    }
+    byTerm.set(term, known);
+  }
+  return byTerm;
+}
+
+/**
+ * The groups of `@glossary_terms`, each entry with the definitions of
+ * `@tooltip_terms` of the same glossary under its exact title, and without
+ * its own `definition`, which the backend did not filter (R106). Groups and
+ * entries of another shape stay as they are, the view leaves them out.
+ */
+function joinDefinitions(
+  groups: Record<string, unknown>,
+  byTerm: Map<string, string[]>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(groups).map(([letter, entries]) => [
+      letter,
+      Array.isArray(entries)
+        ? entries.map((entry: unknown) => {
+            if (!entry || typeof entry !== 'object') return entry;
+            const joined: Record<string, unknown> = { ...entry };
+            delete joined.definition;
+            // Every key is a string: a title of another type finds nothing.
+            joined.definitions = byTerm.get(joined.title as string) ?? [];
+            return joined;
+          })
+        : entries,
+    ]),
+  );
 }
 
 export function glossaryTooltipTerms(
@@ -175,12 +235,19 @@ export function glossaryTerms(
       };
     case `${GET_GLOSSARY_TERMS}_SUCCESS`: {
       if (!answers(action, state)) return state;
-      const items = itemsOf(action.result);
+      // The results of both requests, see `getGlossaryTerms`.
+      const [terms, definitions] = action.result as [unknown, unknown];
+      const items = itemsOf(terms);
       const usable =
         items && typeof items === 'object' && !Array.isArray(items);
       return {
         ...state,
-        items: usable ? (items as Record<string, GlossaryEntry[]>) : {},
+        items: usable
+          ? (joinDefinitions(
+              items as Record<string, unknown>,
+              definitionsByTerm(definitions),
+            ) as Record<string, GlossaryEntry[]>)
+          : {},
         loading: false,
         loaded: true,
         error: null,

@@ -17,19 +17,35 @@ import { StrictMode } from 'react';
 import { expectNoA11yViolations } from '../../react/test-utils';
 import { getGlossaryTerms } from '../actions';
 import { glossaryTerms } from '../reducers';
-import { contentWrites, IntlProvider, jwt, makeStore } from '../test-utils';
+import {
+  contentWrites,
+  IntlProvider,
+  jwt,
+  makeStore,
+  makeVoltoStore,
+  voltoReducer,
+} from '../test-utils';
 import GlossaryView from './GlossaryView';
 
 const mockStore = configureStore();
 
+/** An entry as the store holds it, with the definitions that were filtered. */
 const klima = {
   '@id': 'http://localhost:3000/en/glossary/klima',
   id: 'klima',
   title: 'Klima',
   terms: ['Climate', 'Klimata'],
-  definition: '<p>Wetter <strong>über</strong> Jahre</p>',
   description: '',
+  definitions: ['<p>Wetter <strong>über</strong> Jahre</p>'],
 };
+
+/**
+ * The outcome of one load: `@glossary_terms` answers `items`, and
+ * `@tooltip_terms` of the glossary answers `definitions`.
+ */
+const answer = (items: object, definitions: object[] = []) => ({
+  result: [{ items }, { items: definitions }],
+});
 
 const stateWith = (glossaryTerms: object | undefined) => ({ glossaryTerms });
 const loaded = (items: object, path = '/en/glossary') =>
@@ -297,7 +313,7 @@ describe('GlossaryView', () => {
         K: [
           {
             ...klima,
-            definition: '<p><a id="source" href="/quelle">Quelle</a></p>',
+            definitions: ['<p><a id="source" href="/quelle">Quelle</a></p>'],
           },
         ],
       }),
@@ -354,7 +370,8 @@ describe('GlossaryView', () => {
     const { container } = setup(
       loaded({
         A: 'broken',
-        K: [{ ...klima, terms: 'Climate', definition: 42 }],
+        // `definition` of @glossary_terms is not read (R106).
+        K: [{ ...klima, terms: 'Climate', definition: 42, definitions: [] }],
       }),
     );
     expect(container.querySelector('h2#glossary-letter-A')).toBeNull();
@@ -397,7 +414,7 @@ describe('GlossaryView', () => {
   it('renders the description and copes with entries without variants or definition', () => {
     const { container } = setup(
       loaded({
-        K: [{ ...klima, terms: undefined, definition: undefined }],
+        K: [{ ...klima, terms: undefined, definitions: [] }],
       }),
     );
     expect(screen.getByText('All terms')).toBeTruthy();
@@ -457,7 +474,7 @@ describe('GlossaryView', () => {
       await userEvent.click(button);
       expect(store.requests).toHaveLength(2);
       await act(async () => {
-        store.answer(1, { result: { items: { K: [klima] } } });
+        store.answer(1, answer({ K: [klima] }));
       });
       expect(document.activeElement).toBe(
         document.getElementById('glossary-letter-K'),
@@ -485,7 +502,7 @@ describe('GlossaryView', () => {
       const { store, button } = failedPage();
       await userEvent.click(button);
       await act(async () => {
-        store.answer(1, { result: { items: {} } });
+        store.answer(1, answer({}));
       });
       expect(document.activeElement).toBe(
         document.querySelector('#content-core'),
@@ -564,7 +581,7 @@ describe('GlossaryView', () => {
         K: [
           {
             ...klima,
-            definition: `<p><a href="${api}/en/weather">Weather</a></p>`,
+            definitions: [`<p><a href="${api}/en/weather">Weather</a></p>`],
           },
         ],
       }),
@@ -625,7 +642,7 @@ describe('GlossaryView after a write in this browser (R101)', () => {
   function loadedStore(items: object = { K: [klima] }) {
     const store = makeStore(reducer);
     store.dispatch(getGlossaryTerms('/en/glossary'));
-    store.answer(0, { result: { items } });
+    store.answer(0, answer(items));
     return store;
   }
 
@@ -661,9 +678,7 @@ describe('GlossaryView after a write in this browser (R101)', () => {
       getGlossaryTerms('/en/glossary'),
       getGlossaryTerms('/en/glossary'),
     ]);
-    await answerTerms(store, {
-      result: { items: { K: [klima], W: [wetter] } },
-    });
+    await answerTerms(store, answer({ K: [klima], W: [wetter] }));
     expect(screen.getByRole('link', { name: 'Wetter' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
   });
@@ -676,7 +691,7 @@ describe('GlossaryView after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(1);
     write(store);
     expect(termRequests(store)).toHaveLength(2);
-    await answerTerms(store, { result: { items: { W: [wetter] } } });
+    await answerTerms(store, answer({ W: [wetter] }));
     expect(screen.getByRole('link', { name: 'Wetter' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Klima' })).toBeNull();
     expect(termRequests(store)).toHaveLength(2);
@@ -694,7 +709,7 @@ describe('GlossaryView after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(termRequests(store)).toHaveLength(3);
-    await answerTerms(store, { result: { items: { W: [wetter] } } });
+    await answerTerms(store, answer({ W: [wetter] }));
     expect(screen.getByRole('link', { name: 'Wetter' })).toBeTruthy();
   });
 
@@ -735,7 +750,7 @@ describe('GlossaryView and the session (R103)', () => {
     store.dispatch({ type: 'TOKEN', token });
     render(ui({}, store as never));
     act(() => {
-      store.answer(0, { result: { items: { K: [klima] } } });
+      store.answer(0, answer({ K: [klima] }));
     });
     return store;
   }
@@ -756,9 +771,10 @@ describe('GlossaryView and the session (R103)', () => {
     expect(termRequests(store)).toHaveLength(2);
     expect(termRequests(store)[1].session).toBeUndefined();
     await act(async () => {
-      store.answer(store.requests.indexOf(termRequests(store)[1]), {
-        result: { items: { K: [klima] } },
-      });
+      store.answer(
+        store.requests.indexOf(termRequests(store)[1]),
+        answer({ K: [klima] }),
+      );
     });
     expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
   });
@@ -806,12 +822,212 @@ describe('GlossaryView and the session (R103)', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await act(async () => {
-      store.answer(store.requests.indexOf(termRequests(store).at(-1)!), {
-        result: { items: { K: [klima] } },
-      });
+      store.answer(
+        store.requests.indexOf(termRequests(store).at(-1)!),
+        answer({ K: [klima] }),
+      );
     });
     expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
     setToken(store, null);
     expect(screen.queryByRole('link', { name: 'Klima' })).toBeNull();
+  });
+});
+
+// R106: the view inserts as HTML only definitions that the backend's output
+// filter passed, never `definition` of @glossary_terms.
+describe('GlossaryView definitions (R106)', () => {
+  const RAW = '<p>RAW-MARKER</p><img src="x" onerror="window.rawMarker = 1">';
+
+  it('never inserts the definition of @glossary_terms', () => {
+    const { container } = setup(
+      loaded({ K: [{ ...klima, definition: RAW, definitions: [] }] }),
+    );
+    expect(container.textContent).not.toContain('RAW-MARKER');
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.innerHTML).not.toContain('onerror');
+  });
+
+  it('shows the definition that the backend filtered', () => {
+    const { container } = setup(
+      loaded({
+        K: [{ ...klima, definition: RAW, definitions: ['<p>Filtered</p>'] }],
+      }),
+    );
+    expect(container.querySelector('article.term .definition')!.innerHTML).toBe(
+      '<p>Filtered</p>',
+    );
+    expect(container.textContent).not.toContain('RAW-MARKER');
+  });
+
+  it('lists several definitions of one title as a list, and is accessible', async () => {
+    const { container } = setup(
+      loaded({
+        K: [{ ...klima, definitions: ['<p>One</p>', '<p>Two</p>'] }],
+      }),
+    );
+    const items = container.querySelectorAll(
+      'article.term .definition ol > li',
+    );
+    expect([...items].map((item) => item.innerHTML)).toEqual([
+      '<p>One</p>',
+      '<p>Two</p>',
+    ]);
+    await expectNoA11yViolations(container);
+  });
+
+  it('lists a term without a filtered definition without one', () => {
+    const { container } = setup(
+      loaded({ K: [{ ...klima, definition: '<p>Raw</p>', definitions: [] }] }),
+    );
+    expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
+    expect(container.querySelector('article.term .definition')!.innerHTML).toBe(
+      '',
+    );
+  });
+});
+
+// R106: one load of the view makes two requests through Volto's own API
+// middleware: @glossary_terms for the list and @tooltip_terms of the same
+// glossary for the filtered definitions.
+describe('GlossaryView requests through Volto’s middleware (R106)', () => {
+  const reducer = voltoReducer({ glossaryTerms });
+  type Store = ReturnType<typeof makeVoltoStore<ReturnType<typeof reducer>>>;
+  const TERMS = '/en/glossary/@glossary_terms';
+  const DEFINITIONS = '/en/glossary/@tooltip_terms';
+  const admin = jwt({ sub: 'admin', exp: 1796072915 });
+  const terms = {
+    items: {
+      K: [
+        {
+          '@id': '/en/glossary/klima',
+          id: 'klima',
+          title: 'Klima',
+          terms: [],
+          definition: '<p>RAW-MARKER</p>',
+          description: '',
+        },
+      ],
+    },
+  };
+  const definitions = (text: string) => ({
+    items: [{ term: 'Klima', definition: [`<p>${text}</p>`] }],
+  });
+  const count = (store: Store, path: string) =>
+    store.paths().filter((requested) => requested === path).length;
+
+  function page(token: string | null = null) {
+    const store = makeVoltoStore(reducer);
+    store.dispatch({ type: 'TOKEN', token });
+    render(ui({}, store as never));
+    return store;
+  }
+
+  /** Answers the latest request of both paths. */
+  async function answerBoth(store: Store, text = 'Filtered') {
+    await act(async () => {
+      store.answer(store.last(TERMS), { result: terms });
+      store.answer(store.last(DEFINITIONS), { result: definitions(text) });
+    });
+  }
+
+  const definitionText = () =>
+    document.querySelector('article.term .definition')?.textContent;
+
+  it('requests both once in the browser and shows only the filtered definition', async () => {
+    const store = page();
+    expect(store.paths()).toEqual([TERMS, DEFINITIONS]);
+    await answerBoth(store);
+    expect(definitionText()).toBe('Filtered');
+    expect(document.body.textContent).not.toContain('RAW-MARKER');
+    expect(store.paths()).toEqual([TERMS, DEFINITIONS]);
+  });
+
+  it('requests both once in StrictMode', () => {
+    const store = makeVoltoStore(reducer);
+    render(<StrictMode>{ui({}, store as never)}</StrictMode>);
+    expect(store.paths()).toEqual([TERMS, DEFINITIONS]);
+  });
+
+  it('requests both again, once each, after a write', async () => {
+    const store = page();
+    await answerBoth(store, 'Before');
+    const write = contentWrites[0][1]();
+    act(() => {
+      // Volto's middleware sends the write to the API; it succeeds.
+      store.dispatch(write);
+    });
+    const writeIndex = store.paths().length - 1;
+    await act(async () => {
+      store.answer(writeIndex, { result: {} });
+    });
+    expect(count(store, TERMS)).toBe(2);
+    expect(count(store, DEFINITIONS)).toBe(2);
+    await answerBoth(store, 'After');
+    expect(definitionText()).toBe('After');
+    expect(count(store, TERMS)).toBe(2);
+    expect(count(store, DEFINITIONS)).toBe(2);
+  });
+
+  it('requests both again, once each, after the session changes, and hides the definitions of the earlier one at once', async () => {
+    const store = page(admin);
+    await answerBoth(store, 'Admin');
+    expect(definitionText()).toBe('Admin');
+    act(() => {
+      store.dispatch({ type: 'TOKEN', token: null });
+    });
+    expect(document.body.textContent).not.toContain('Admin');
+    expect(count(store, TERMS)).toBe(2);
+    expect(count(store, DEFINITIONS)).toBe(2);
+    await answerBoth(store, 'Reader');
+    expect(definitionText()).toBe('Reader');
+  });
+
+  it.each([
+    ['@glossary_terms', TERMS, DEFINITIONS],
+    ['@tooltip_terms', DEFINITIONS, TERMS],
+  ])(
+    'shows the error state when only %s fails, and "Try again" requests both',
+    async (name, failing, answered) => {
+      const store = page();
+      await act(async () => {
+        store.answer(store.last(answered), {
+          result: answered === TERMS ? terms : definitions('Filtered'),
+        });
+        store.answer(store.last(failing), { error: new Error('502') });
+      });
+      expect(document.querySelector('[role="status"]')).toHaveTextContent(
+        'The glossary terms could not be loaded.',
+      );
+      expect(screen.queryByRole('link', { name: 'Klima' })).toBeNull();
+      const button = screen.getByRole('button', { name: 'Try again' });
+      await userEvent.click(button);
+      expect(store.paths()).toEqual([TERMS, DEFINITIONS, TERMS, DEFINITIONS]);
+      expect(document.activeElement).toBe(button);
+      await answerBoth(store);
+      expect(definitionText()).toBe('Filtered');
+      expect(document.activeElement).toBe(
+        document.getElementById('glossary-letter-K'),
+      );
+    },
+  );
+
+  it('ignores a late answer of an earlier load to either request', async () => {
+    const store = page(admin);
+    // The first load is still open when the session changes.
+    act(() => {
+      store.dispatch({ type: 'TOKEN', token: null });
+    });
+    expect(store.paths()).toEqual([TERMS, DEFINITIONS, TERMS, DEFINITIONS]);
+    await act(async () => {
+      store.answer(0, { result: terms });
+    });
+    await answerBoth(store, 'Reader');
+    expect(definitionText()).toBe('Reader');
+    // The definitions of the first load arrive last.
+    await act(async () => {
+      store.answer(1, { result: definitions('Admin') });
+    });
+    expect(definitionText()).toBe('Reader');
+    expect(document.body.textContent).not.toContain('Admin');
   });
 });

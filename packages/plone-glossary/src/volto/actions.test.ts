@@ -14,12 +14,15 @@ describe('actions', () => {
     expect(getTooltipTerms('/de').mark).not.toBe(getTooltipTerms('/de').mark);
   });
 
-  it('requests glossary terms below the path', () => {
+  it('requests the glossary terms and their filtered definitions below the path (R106)', () => {
     expect(getGlossaryTerms('/de/glossar')).toEqual({
       type: GET_GLOSSARY_TERMS,
       path: '/de/glossar',
       mark: {},
-      request: { op: 'get', path: '/de/glossar/@glossary_terms' },
+      request: [
+        { op: 'get', path: '/de/glossar/@glossary_terms' },
+        { op: 'get', path: '/de/glossar/@tooltip_terms' },
+      ],
     });
     expect(getGlossaryTerms('/de').mark).not.toBe(getGlossaryTerms('/de').mark);
   });

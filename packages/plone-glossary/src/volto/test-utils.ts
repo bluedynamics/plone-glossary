@@ -18,6 +18,8 @@ import {
   createWorkingCopy,
   removeWorkingCopy,
 } from '@plone/volto/actions/workingcopy/workingcopy';
+import apiMiddlewareFactory from '@plone/volto/middleware/api';
+import config from '@plone/volto/registry';
 
 /**
  * react-intl's provider. react-intl 3 types its props without `children`,
@@ -110,8 +112,106 @@ export function makeConfig(settings: Record<string, unknown> = {}): any {
 
 interface RequestAction {
   type: string;
-  request?: { op: string; path: string };
+  request?: { op: string; path: string } | { op: string; path: string }[];
   [key: string]: unknown;
+}
+
+/**
+ * A reducer for a store with Volto's API middleware: the parts of Volto's
+ * state that the middleware reads, the token (changed by an action
+ * `{ type: 'TOKEN', token }`), and the given slices of the package.
+ */
+export function voltoReducer<
+  T extends Record<string, (state: never, action: never) => unknown>,
+>(slices: T) {
+  type State = {
+    site: { data: object };
+    content: object;
+    apierror: object;
+    userSession: { token: string | null };
+  } & { [K in keyof T]: ReturnType<T[K]> };
+  return (state: State | undefined, action: RequestAction): State =>
+    ({
+      site: { data: {} },
+      content: {},
+      apierror: {},
+      userSession: {
+        token:
+          action.type === 'TOKEN'
+            ? (action.token as string | null | undefined) ?? null
+            : state?.userSession.token ?? null,
+      },
+      ...Object.fromEntries(
+        Object.entries(slices).map(([key, slice]) => [
+          key,
+          (slice as (s: unknown, a: unknown) => unknown)(
+            (state as Record<string, unknown> | undefined)?.[key],
+            action,
+          ),
+        ]),
+      ),
+    }) as State;
+}
+
+/**
+ * A real store whose actions pass through Volto's own API middleware. Each
+ * request to the API, of any method, is recorded with its path and stays
+ * open until `answer(index, outcome)` settles it with a result or an error.
+ */
+export function makeVoltoStore<S>(
+  reducer: (state: S | undefined, action: RequestAction) => S,
+) {
+  // The middleware reads this setting for every request; Volto's test
+  // configuration lacks it. The value is Volto's default.
+  const settings = config.settings as { actions_raising_api_errors?: string[] };
+  settings.actions_raising_api_errors ??= ['GET_CONTENT', 'UPDATE_CONTENT'];
+  let state = reducer(undefined, { type: '@@INIT' });
+  const listeners = new Set<() => void>();
+  const calls: {
+    path: string;
+    resolve: (result: unknown) => void;
+    reject: (error: unknown) => void;
+  }[] = [];
+  const request = (path: string) =>
+    new Promise((resolve, reject) => {
+      calls.push({ path, resolve, reject });
+    });
+  // The methods of Volto's Api.
+  const api = {
+    get: request,
+    post: request,
+    put: request,
+    patch: request,
+    del: request,
+  };
+  const reduce = (action: RequestAction) => {
+    state = reducer(state, action);
+    listeners.forEach((listener) => listener());
+    return action;
+  };
+  const store = {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    dispatch: (action: RequestAction): unknown => throughMiddleware(action),
+    /** The paths requested so far, in order. */
+    paths: () => calls.map((call) => call.path),
+    /** The index of the latest request for `path`. */
+    last: (path: string) => calls.map((call) => call.path).lastIndexOf(path),
+    answer(index: number, outcome: { result: unknown } | { error: unknown }) {
+      if ('result' in outcome) calls[index].resolve(outcome.result);
+      else calls[index].reject(outcome.error);
+    },
+  };
+  const throughMiddleware = apiMiddlewareFactory(api)({
+    dispatch: (action: RequestAction) => store.dispatch(action),
+    getState: () => state,
+  })(reduce) as (action: RequestAction) => unknown;
+  return store;
 }
 
 /**

@@ -184,6 +184,29 @@ const byLetter = {
     },
   ],
 };
+/** The answer of `@tooltip_terms` of the glossary to `byLetter`. */
+const filtered = { items: [{ term: 'Klima', definition: ['<p>f</p>'] }] };
+/**
+ * The answers of one load, in the order of its requests: `@glossary_terms`
+ * and `@tooltip_terms` of the glossary.
+ */
+const answers = (terms: unknown, definitions: unknown = filtered) => [
+  terms,
+  definitions,
+];
+/** `byLetter` in the store, with the filtered definitions joined. */
+const joined = {
+  K: [
+    {
+      '@id': '/de/glossar/klima',
+      id: 'klima',
+      title: 'Klima',
+      terms: ['Klima'],
+      description: '',
+      definitions: ['<p>f</p>'],
+    },
+  ],
+};
 
 describe('glossaryTerms', () => {
   it('starts empty', () => {
@@ -199,7 +222,7 @@ describe('glossaryTerms', () => {
   it('remembers the path while loading and drops items of another path', () => {
     const s1 = glossaryTerms(
       glossaryTerms(undefined, gPending('/de/glossar')),
-      gSuccess('/de/glossar', { items: byLetter }),
+      gSuccess('/de/glossar', answers({ items: byLetter })),
     );
     const s2 = glossaryTerms(s1, gPending('/en/glossary'));
     expect(s2).toMatchObject({
@@ -213,11 +236,11 @@ describe('glossaryTerms', () => {
   it('stores items on success', () => {
     const s = glossaryTerms(
       glossaryTerms(undefined, gPending('/de/glossar')),
-      gSuccess('/de/glossar', { items: byLetter }),
+      gSuccess('/de/glossar', answers({ items: byLetter })),
     );
     expect(s).toEqual({
       path: '/de/glossar',
-      items: byLetter,
+      items: joined,
       loading: false,
       loaded: true,
       error: null,
@@ -229,7 +252,9 @@ describe('glossaryTerms', () => {
     const de = requestOf(getGlossaryTerms('/de/glossar'));
     const en = requestOf(getGlossaryTerms('/en/glossary'));
     const s = glossaryTerms(glossaryTerms(undefined, de.pending), en.pending);
-    expect(glossaryTerms(s, de.success({ items: byLetter }))).toEqual(s);
+    expect(glossaryTerms(s, de.success(answers({ items: byLetter })))).toEqual(
+      s,
+    );
     expect(glossaryTerms(s, de.fail())).toEqual(s);
   });
 
@@ -242,7 +267,7 @@ describe('glossaryTerms', () => {
   ])('treats the answer %j as an empty list', (result) => {
     const s = glossaryTerms(
       glossaryTerms(undefined, gPending('/de/glossar')),
-      gSuccess('/de/glossar', result),
+      gSuccess('/de/glossar', answers(result)),
     );
     expect(s).toEqual({
       path: '/de/glossar',
@@ -293,9 +318,9 @@ describe('glossaryTerms', () => {
     expect(
       glossaryTerms(s, {
         type: `${GET_GLOSSARY_TERMS}_SUCCESS`,
-        result: { items: byLetter },
+        result: answers({ items: byLetter }),
       }),
-    ).toMatchObject({ path: null, items: byLetter, loaded: true });
+    ).toMatchObject({ path: null, items: joined, loaded: true });
     expect(
       glossaryTerms(s, { type: `${GET_GLOSSARY_TERMS}_FAIL` }),
     ).toMatchObject({ loading: false, loaded: true });
@@ -357,7 +382,7 @@ describe('glossaryTooltipTerms after a write (R101)', () => {
 describe('glossaryTerms after a write (R101)', () => {
   const loaded = glossaryTerms(
     glossaryTerms(undefined, gPending('/de/glossar')),
-    gSuccess('/de/glossar', { items: byLetter }),
+    gSuccess('/de/glossar', answers({ items: byLetter })),
   );
 
   it.each(writeTypes)(
@@ -376,9 +401,9 @@ describe('glossaryTerms after a write (R101)', () => {
       glossaryTerms(glossaryTerms(undefined, gPending('/de/glossar')), {
         type: 'DELETE_CONTENT_SUCCESS',
       }),
-      gSuccess('/de/glossar', { items: byLetter }),
+      gSuccess('/de/glossar', answers({ items: byLetter })),
     );
-    expect(stale).toMatchObject({ items: byLetter, stale: true });
+    expect(stale).toMatchObject({ items: joined, stale: true });
     expect(glossaryTerms(stale, gPending('/de/glossar'))).toEqual({
       path: '/de/glossar',
       items: {},
@@ -432,8 +457,186 @@ describe('answers of earlier requests', () => {
     s = glossaryTerms(s, r3.pending);
     s = glossaryTerms(s, r4.pending);
     expect(glossaryTerms(s, r2.fail())).toBe(s);
-    s = glossaryTerms(s, r4.success({ items: byLetter }));
-    expect(s).toMatchObject({ path: '/en/glossary', items: byLetter });
-    expect(glossaryTerms(s, r2.success({ items: {} }))).toBe(s);
+    s = glossaryTerms(s, r4.success(answers({ items: byLetter })));
+    expect(s).toMatchObject({ path: '/en/glossary', items: joined });
+    expect(glossaryTerms(s, r2.success(answers({ items: {} })))).toBe(s);
+  });
+});
+
+// R106: the view shows only definitions that the backend's output filter
+// passed. They come from `@tooltip_terms` of the glossary, joined by the
+// exact title; `definition` of `@glossary_terms` is not kept.
+describe('glossaryTerms joins the filtered definitions (R106)', () => {
+  const entry = (title: string, extra: object = {}) => ({
+    '@id': `/en/glossary/${title.toLowerCase()}`,
+    id: title.toLowerCase(),
+    title,
+    terms: [],
+    definition: `<p>raw ${title}</p>`,
+    description: '',
+    ...extra,
+  });
+  /** The stored entries of letter `letter` after one load. */
+  function load(
+    groups: Record<string, unknown>,
+    definitions: unknown,
+  ): Record<string, unknown> {
+    const s = glossaryTerms(
+      glossaryTerms(undefined, gPending('/en/glossary')),
+      gSuccess('/en/glossary', answers({ items: groups }, definitions)),
+    );
+    return s.items;
+  }
+  const definitionsOf = (items: Record<string, unknown>, letter: string) =>
+    (items[letter] as { definitions: unknown }[]).map(
+      (stored) => stored.definitions,
+    );
+
+  it('keeps no definition of @glossary_terms and takes the filtered one by title', () => {
+    const marker = '<img src="x" onerror="window.rawMarker = true">';
+    const items = load(
+      { K: [entry('Klima', { definition: `<p>Klima</p>${marker}` })] },
+      { items: [{ term: 'Klima', definition: ['<p>Klima</p><img>'] }] },
+    );
+    expect(items.K).toEqual([
+      {
+        '@id': '/en/glossary/klima',
+        id: 'klima',
+        title: 'Klima',
+        terms: [],
+        description: '',
+        definitions: ['<p>Klima</p><img>'],
+      },
+    ]);
+    expect(JSON.stringify(items)).not.toContain('onerror');
+  });
+
+  it('gives terms with the same title the same definitions', () => {
+    const items = load(
+      {
+        B: [
+          entry('Breeze', { '@id': '/en/glossary/breeze' }),
+          entry('Breeze', { '@id': '/en/glossary/breeze-2' }),
+        ],
+      },
+      {
+        items: [{ term: 'Breeze', definition: ['<p>one</p>', '<p>two</p>'] }],
+      },
+    );
+    expect(definitionsOf(items, 'B')).toEqual([
+      ['<p>one</p>', '<p>two</p>'],
+      ['<p>one</p>', '<p>two</p>'],
+    ]);
+  });
+
+  it('joins by the exact title: a variant or another case is another key', () => {
+    // As the backend sends it: Gust has the variants Breeze and Squall, so
+    // its definition is also listed under both.
+    const items = load(
+      {
+        B: [entry('Breeze'), entry('breeze')],
+        G: [entry('Gust', { terms: ['Breeze', 'Squall'] })],
+      },
+      {
+        items: [
+          { term: 'Breeze', definition: ['<p>breeze</p>', '<p>gust</p>'] },
+          { term: 'breeze', definition: ['<p>lower</p>'] },
+          { term: 'Gust', definition: ['<p>gust</p>'] },
+          { term: 'Squall', definition: ['<p>gust</p>'] },
+        ],
+      },
+    );
+    expect(definitionsOf(items, 'B')).toEqual([
+      ['<p>breeze</p>', '<p>gust</p>'],
+      ['<p>lower</p>'],
+    ]);
+    expect(definitionsOf(items, 'G')).toEqual([['<p>gust</p>']]);
+  });
+
+  it('lists a term without a filtered definition without one', () => {
+    const items = load(
+      {
+        C: [entry('Calm'), entry('constructor')],
+        S: [entry('Still')],
+        _: [entry('__proto__')],
+      },
+      // A term without a definition contributes an empty string.
+      { items: [{ term: 'Calm', definition: [''] }] },
+    );
+    expect(definitionsOf(items, 'C')).toEqual([[], []]);
+    expect(definitionsOf(items, 'S')).toEqual([[]]);
+    expect(definitionsOf(items, '_')).toEqual([[]]);
+  });
+
+  it('drops repeats of an identical definition', () => {
+    // A variant equal to the title lists the definition twice.
+    const items = load(
+      { K: [entry('Klima', { terms: ['Klima'] })] },
+      {
+        items: [
+          { term: 'Klima', definition: ['<p>k</p>', '<p>k</p>', '<p>j</p>'] },
+        ],
+      },
+    );
+    expect(definitionsOf(items, 'K')).toEqual([['<p>k</p>', '<p>j</p>']]);
+  });
+
+  it.each([
+    [null],
+    ['nope'],
+    [{}],
+    [{ items: 'nope' }],
+    [
+      {
+        items: [
+          null,
+          'Klima',
+          { term: 42, definition: ['<p>n</p>'] },
+          { term: 'Klima', definition: '<p>n</p>' },
+          { term: 'Klima', definition: [42, null, { html: '<p>n</p>' }] },
+        ],
+      },
+    ],
+  ])('lists the terms without definitions for the answer %j', (definitions) => {
+    const items = load({ K: [entry('Klima')] }, definitions);
+    expect(definitionsOf(items, 'K')).toEqual([[]]);
+  });
+
+  it('keeps the usable definitions next to malformed ones', () => {
+    const items = load(
+      { K: [entry('Klima')] },
+      {
+        items: [
+          { term: 'Klima', definition: [42, '<p>k</p>'] },
+          { term: 'Klima', definition: ['<p>j</p>'] },
+        ],
+      },
+    );
+    expect(definitionsOf(items, 'K')).toEqual([['<p>k</p>', '<p>j</p>']]);
+  });
+
+  it('removes the definition from entries it cannot join and leaves the rest to the view', () => {
+    const items = load(
+      {
+        A: 'broken',
+        K: [null, 'Klima', entry('x', { title: { de: 'Klima' } })],
+      },
+      { items: [{ term: 'Klima', definition: ['<p>k</p>'] }] },
+    );
+    expect(items).toEqual({
+      A: 'broken',
+      K: [
+        null,
+        'Klima',
+        {
+          '@id': '/en/glossary/x',
+          id: 'x',
+          title: { de: 'Klima' },
+          terms: [],
+          description: '',
+          definitions: [],
+        },
+      ],
+    });
   });
 });
