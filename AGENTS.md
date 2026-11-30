@@ -30,8 +30,6 @@ When goals conflict, the earlier one wins.
 | `cypress/` | Acceptance tests and their fixture |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
-| `legacy/`, `backend/` | The old add-on, kept as reference until the 1.0 release. Never import from it |
-| `analysis/failure-paths.md` | Protocol of the analyzed failure paths, each with its test and result |
 
 ## Architecture rules
 
