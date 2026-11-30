@@ -404,6 +404,32 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(2);
   });
 
+  it('requests once after a write when two loaders are installed', () => {
+    const store = makeStore(reducer);
+    render(
+      <Provider store={store as never}>
+        <GlossaryTermsLoader pathname="/de/page" content={content('/de')} />
+        <GlossaryTermsLoader pathname="/de/page" content={content('/de')} />
+      </Provider>,
+    );
+    act(() => {
+      store.answer(0, { result: { items: [klima] } });
+    });
+    write(store);
+    expect(termRequests(store)).toHaveLength(2);
+  });
+
+  it('requests once in StrictMode when the terms are stale before it mounts', () => {
+    const store = makeStore(reducer);
+    store.dispatch(getTooltipTerms('/de'));
+    store.answer(0, { result: { items: [klima] } });
+    const action = contentWrites[0][1]();
+    store.dispatch(action);
+    store.answer(indexOf(store, action), { result: {} });
+    render(<StrictMode>{page(store)}</StrictMode>);
+    expect(termRequests(store)).toHaveLength(2);
+  });
+
   it('waits for content before it requests again (R34)', () => {
     const { store, rerender } = loadedPage();
     rerender({ content: null });
