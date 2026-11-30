@@ -62,10 +62,19 @@ It uses two of its REST API endpoints:
 - `@tooltip_terms` for the tooltips, and for the definitions in the glossary view
 - `@glossary_terms` for the list of terms in the glossary view
 
-The acceptance tests run with `collective.glossary` 3.0.2 on Plone 6.2.3, in the container image `plone/server-acceptance:6.2.3`.
+The acceptance tests run with `collective.glossary` 3.1.0 on Plone 6.2.3, in the container image `plone/server-acceptance:6.2.3`.
 Their site is multilingual, with the language roots `/en`, `/de`, and `/it`.
+Its answers carry no `Cache-Control` header.
 
-`collective.glossary` 3.0.2 declares its namespace package with `pkg_resources`, which Plone 6.2 no longer ships.
+The tests of requests after a write and after a change of the logged-in person also run against a second site.
+That site has `plone.app.caching` installed and caching enabled.
+Only the ruleset of `collective.glossary` for its two endpoints is mapped, to terse caching, with the settings that `collective.glossary` 3.1.0 installs.
+Both endpoints then answer with `Cache-Control: max-age=10, s-maxage=300, proxy-revalidate, public`.
+The other answers of the backend carry no `Cache-Control` header there.
+The other tests do not run against that site.
+The browser keeps answers to requests without a login from one test to the next, and most tests create new terms.
+
+`collective.glossary` 3.1.0 declares its namespace package with `pkg_resources`, which Plone 6.2 no longer ships.
 The acceptance setup installs `horse-with-no-namespace` next to it.
 That package makes the declaration work.
 

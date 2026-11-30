@@ -67,6 +67,7 @@ Do not change them without the maintainer:
 - All options live under `config.settings.glossary`.
 - On tooltip routes, terms are requested whenever the page's navigation root differs from the one the stored terms belong to, again after a successful content write through Volto's actions in the same tab, and again when the session changes. No polling, no retry loop, and only the answer of the latest request counts.
 - Terms requested in a logged-in session are never shown to another session.
+- Requests for terms of a logged-in session (a token in the store, or a cookie `auth_token` or `__ac` in the browser) carry a query parameter that changes with every request, so no cache answers them. Requests without a login carry none.
 - The package inserts as HTML only what the backend's output filter has passed. The value `definition` of `@glossary_terms` is never stored or rendered; the glossary view takes its definitions from the glossary's `@tooltip_terms`.
 - The public API is exactly what `src/index.ts` exports. Actions, reducers, and store keys are internal, and the package has no `exports` map.
 
@@ -124,6 +125,17 @@ Run one spec with an absolute path in `ACCEPTANCE_SPECS`, because Cypress runs f
 ```shell
 make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(pwd)/cypress/tests/keyboard.cy.js
 ```
+
+The specs `edit-terms.cy.js` and `session.cy.js` also run against a backend that caches the glossary terms, as `collective.glossary` 3.1.0 sets it up with `plone.app.caching`.
+Start that backend instead of the plain one, then run them:
+
+```shell
+make ci-acceptance-backend-caching-start   # the same container, with plone.app.caching
+make ci-acceptance-test-caching            # both specs, with caching enabled for the run
+```
+
+The whole suite does not run against that backend: the browser keeps answers without a login from one test to the next.
+A check before each spec fails the run when the backend does not match the target.
 
 The root `package.json` pins Cypress to 15.21.2 with a pnpm override.
 Cypress 15.16.0, which Volto 19.8.2 brings, crashes in Chrome 158 between two specs.

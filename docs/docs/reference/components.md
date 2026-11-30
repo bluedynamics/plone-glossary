@@ -117,6 +117,14 @@ Without a write, navigation within one navigation root requests no terms for too
 A change made elsewhere reaches an open page with its next request for the terms, for example when the page loads again.
 See {ref}`limits-other-changes`.
 
+Requests for terms made while the reader is logged in bypass caches.
+Each of them carries the query parameter `glossary-uncached` with a value that changes with every request.
+The reader counts as logged in when Volto's store holds a login token, or when the browser holds a cookie `auth_token` or `__ac`.
+Requests without a login carry no such parameter.
+The backend decides whether caches may keep their answers, see {ref}`limits-caches`.
+The reason is that an editor must see their own change at once.
+Terms of a logged-in session must also not come back from a cache after the logout.
+
 (components-glossarytext)=
 
 ## `GlossaryText`

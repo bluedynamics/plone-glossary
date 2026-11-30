@@ -398,6 +398,18 @@ A renewed token keeps the same user id and the same terms.
 Terms requested without a login may stay after a login until the new terms arrive.
 A logged-in person may see every term that a reader who is not logged in sees.
 
+The session rule also needs the browser's cache and any caching proxy to stay out of the way.
+The backend can let caches keep its answers without telling logged-in requests apart.
+`collective.glossary` 3.1.0 does so with `plone.app.caching`.
+A request for terms made while the reader is logged in therefore carries a query parameter whose value changes with every request.
+No cache holds an answer for such an address.
+A request without a login carries no such parameter.
+Caches may keep its answer as the backend decides.
+That is where a cache saves the backend work.
+A request header could bypass caches as well.
+From another origin, it needs a preflight request of cross-origin resource sharing (CORS).
+The CORS policy of `plone.volto` refuses it for any header other than `Accept`, `Authorization`, `Content-Type`, `X-Custom-Header`, and `Lock-Token`.
+
 The terms of the glossary view take another path.
 The glossary view differs from the tooltips.
 Its list of terms is the content of the page.

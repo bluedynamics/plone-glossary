@@ -32,13 +32,13 @@ Open a terminal and run the following command.
 ```shell
 docker run --rm --name plone-glossary-backend -p 8080:8080 \
   -e SITE=Plone \
-  -e ADDONS="collective.glossary==3.0.2 horse-with-no-namespace==20260202.0" \
+  -e ADDONS="collective.glossary==3.1.0 horse-with-no-namespace==20260202.0" \
   -e PROFILES="collective.glossary:default" \
   plone/server-dev:6.2.3
 ```
 
 The first run downloads the image of Plone 6.2.3 and takes a few minutes.
-The container installs `collective.glossary` 3.0.2 into Plone.
+The container installs `collective.glossary` 3.1.0 into Plone.
 {ref}`compatibility-backend` says why it also installs `horse-with-no-namespace`.
 The container then creates a Plone site with the ID `Plone`.
 

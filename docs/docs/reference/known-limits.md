@@ -140,6 +140,26 @@ It does not notice the following changes while a page is open:
 
 Such a change reaches an open page with the next request for the terms, see {ref}`components-requests`.
 Loading the page again always requests them.
+For a reader who is not logged in, a cache may answer that request, see {ref}`limits-caches`.
+
+(limits-caches)=
+
+### Cached terms for readers who are not logged in
+
+The backend can let browsers and caching proxies keep its answers.
+`collective.glossary` 3.1.0 does so when `plone.app.caching` is installed and caching is enabled.
+Its setting keeps the terms for ten seconds in the browser and for five minutes in a caching proxy.
+A reader who is not logged in then sees a changed, deleted, or unpublished term only after that time.
+The page shows the change only with the package's next request for the terms.
+
+Requests of a logged-in reader carry a query parameter that keeps every cache from answering them, see {ref}`components-requests`.
+The following cases defeat it:
+
+- A caching proxy or a content delivery network that removes query strings from addresses answers such requests from its cache as well.
+- The package reads the cookies `auth_token` and `__ac` to tell that a reader is logged in.
+  It cannot read a cookie that the backend marks as `HttpOnly`.
+  If such an `__ac` cookie logs a reader in while Volto holds no login token, their requests carry no parameter.
+  Only the backend can close this case, for example by keeping caches from storing answers to logged-in requests.
 
 (limits-popover)=
 
