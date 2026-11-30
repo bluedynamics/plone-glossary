@@ -30,8 +30,6 @@
     "typecheck": "pnpm --filter @bluedynamics/plone-glossary typecheck && pnpm --filter @bluedynamics/plone-glossary exec tsc --noEmit -p ../demo/tsconfig.json",
     "dry-release": "pnpm --filter @bluedynamics/plone-glossary dry-release",
     "release": "pnpm --filter @bluedynamics/plone-glossary release",
-    "release-major-alpha": "pnpm --filter @bluedynamics/plone-glossary release-major-alpha",
-    "release-alpha": "pnpm --filter @bluedynamics/plone-glossary release-alpha",
     "storybook": "VOLTOCONFIG=$(pwd)/volto.config.js pnpm --filter @plone/volto storybook dev -p 6006 -c $(pwd)/.storybook",
     "storybook-build": "VOLTOCONFIG=$(pwd)/volto.config.js pnpm --filter @plone/volto build-storybook -c $(pwd)/.storybook"
   },

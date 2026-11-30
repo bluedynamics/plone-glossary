@@ -40,9 +40,7 @@
     "prepack": "cp ../../README.md ../../LICENSE ./",
     "postpack": "rm -f README.md LICENSE",
     "dry-release": "release-it --dry-run",
-    "release": "release-it",
-    "release-major-alpha": "release-it major --preRelease=alpha",
-    "release-alpha": "release-it --preRelease=alpha"
+    "release": "release-it"
   },
   "addons": [],
   "theme": "",
