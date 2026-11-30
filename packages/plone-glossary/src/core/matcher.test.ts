@@ -101,6 +101,23 @@ describe('createMatcher: robustness', () => {
     const out = createMatcher([t('Klima'), t('CO2'), t('C++')]).match(input);
     expect(out.map((s) => s.text).join('')).toBe(input);
   });
+  it('matches an inflected form only as an entry of its own, as the backend sends a variant', () => {
+    const definition = ['<p>k</p>'];
+    expect(
+      createMatcher([{ term: 'Klima', definition }]).match('des Klimas'),
+    ).toEqual([{ type: 'text', text: 'des Klimas' }]);
+    // @tooltip_terms lists the variant Klimas as an entry of its own.
+    expect(
+      createMatcher([
+        { term: 'Klima', definition },
+        { term: 'Klimas', definition },
+      ]).match('des Klimas'),
+    ).toEqual([
+      { type: 'text', text: 'des ' },
+      { type: 'term', text: 'Klimas', key: 'Klimas', definitions: definition },
+    ]);
+  });
+
   it('reports key and definitions of the matched entry', () => {
     expect(
       createMatcher([t('Klima', '<p>a</p>', '<p>b</p>')]).match('klima'),

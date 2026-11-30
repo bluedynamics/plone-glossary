@@ -139,6 +139,8 @@ The dialog then carries the term as its accessible name.
 
 The term in the popover is the term as the glossary spells it.
 It can differ from the text on the page, for example in case.
+For a variant, the heading shows the variant, such as `Climates`.
+It does not show the title of the term that lists the variant.
 The package passes the value to the trigger as the prop `showTermHeading`.
 
 (settings-alphabet)=

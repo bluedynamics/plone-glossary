@@ -97,6 +97,12 @@ The card takes the type of its `data` from Volto's `BlockViewProps` in `@plone/t
 Apart from `@type` and `variation`, Volto types the fields of the block's `data` as `unknown`.
 The card therefore checks that a field is a string before it uses it.
 
+The card reads its link target from the field `href` as a string.
+Give that field Volto's URL widget, `widget: 'url'`, in the block's schema, as the demo add-on does.
+{ref}`block-register` shows how a block registers its schema.
+Volto's object browser widget stores a list instead.
+With such a field, the card shows its title without a link and without an error.
+
 Volto's `UniversalLink` renders the link.
 It turns an internal link that the backend returns as an absolute backend URL into an app URL.
 A click on an internal link opens the page inside the app, without loading the whole page again.

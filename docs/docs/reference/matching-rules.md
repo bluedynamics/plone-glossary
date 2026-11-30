@@ -33,6 +33,13 @@ Punctuation, symbols, spaces, and hyphens are word boundaries.
 | `Klima` | `Klimawandel` | `Klimawandel` |
 | `CO` | `CO2 steigt` | `CO2 steigt` |
 | `Klima` | `(Klima), Klima-Wandel` | `([Klima]), [Klima]-Wandel` |
+| `Klima` | `des Klimas` | `des Klimas` |
+| `Klima` with the variant `Klimas` | `des Klimas` | `des [Klimas]` |
+
+An inflected form, such as a plural or a genitive, is another word.
+It matches only when the glossary lists it as a variant of the term.
+The endpoint `@tooltip_terms` sends every title and every variant as an entry of its own.
+Each entry has the definitions of its term.
 
 (matching-rules-longest)=
 

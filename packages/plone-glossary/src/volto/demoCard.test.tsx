@@ -94,6 +94,20 @@ describe('demo card', () => {
     expect(container.querySelector('a')).toBeNull();
   });
 
+  it('shows the title without a link for the list of the object browser widget', async () => {
+    // The value Volto's object browser widget stores for a link field.
+    const { container } = show({
+      title: 'Karte',
+      description: 'Das Klima',
+      href: [{ '@id': '/de/ziel', title: 'Ziel' }],
+    });
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Karte' }),
+    ).toBeTruthy();
+    await screen.findByRole('button', { name: 'Klima' });
+    expect(container.querySelector('a')).toBeNull();
+  });
+
   it('follows its link inside the app', async () => {
     const location = { pathname: '/de/page' };
     show({ title: 'Karte', href: '/de/ziel' }, location);
