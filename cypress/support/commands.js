@@ -102,34 +102,77 @@ Cypress.Commands.add('loginAsAdmin', () =>
   apiLogin().then((token) => cy.setCookie('auth_token', token)),
 );
 
+/** A short description of an element for an error message. */
+const describeElement = (element) =>
+  element ? element.outerHTML.slice(0, 80) : String(element);
+
 /**
  * Starts at the top of the page and presses Tab, with real key events, until
- * the focus leaves the page or comes back to an element it was on, at most
- * `limit` times. Yields `{ stops }`, the focused elements in order.
+ * the focus reaches the end of the page, at most `limit` times. Yields
+ * `{ stops }`, the focused elements in order.
+ *
+ * `cy.press` sends the key to the browser without focusing the application's
+ * frame first. The walk therefore waits until the frame and its start
+ * element have the focus. Its end is an element of its own after everything
+ * on the page: browsers differ in what a Tab past the last element does, so
+ * the walk does not guess the end. A key that does not move the focus, or a
+ * focus that goes to the body or back to an element before the end, fails
+ * the walk instead of ending it with too few stops.
  */
 Cypress.Commands.add('tabThroughPage', (limit = 200) => {
   const stops = [];
+  let start;
+  let end;
   cy.document({ log: false }).then((doc) => {
-    // A temporary focus point before everything else on the page.
-    const start = doc.createElement('span');
+    // Temporary focus points before and after everything else on the page.
+    start = doc.createElement('span');
     start.tabIndex = -1;
     doc.body.prepend(start);
-    start.focus();
     start.addEventListener('blur', () => start.remove(), { once: true });
+    end = doc.createElement('span');
+    end.tabIndex = 0;
+    doc.body.append(end);
   });
-  const step = (remaining) => {
+  cy.window({ log: false }).should((win) => {
+    const doc = win.document;
+    if (!doc.hasFocus() || doc.activeElement !== start) {
+      win.focus();
+      start.focus();
+    }
+    expect(doc.hasFocus(), 'the page has the focus').to.equal(true);
+    expect(
+      doc.activeElement === start,
+      'the start of the walk has the focus',
+    ).to.equal(true);
+  });
+  const step = (remaining, previous) => {
     cy.press(TAB);
     cy.document({ log: false }).then((doc) => {
       const element = doc.activeElement;
-      if (!element || element === doc.body || stops.includes(element)) return;
+      if (element === end) {
+        end.remove();
+        return;
+      }
+      if (element === previous) {
+        throw new Error(
+          `Tab did not move the focus from ${describeElement(previous)}`,
+        );
+      }
+      if (!element || element === doc.body || stops.includes(element)) {
+        throw new Error(
+          `Tab moved the focus to ${describeElement(element)} before the end of the page`,
+        );
+      }
       stops.push(element);
       if (remaining <= 1) {
-        throw new Error(`Tab did not leave the page in ${limit} presses`);
+        throw new Error(
+          `Tab did not reach the end of the page in ${limit} presses`,
+        );
       }
-      step(remaining - 1);
+      step(remaining - 1, element);
     });
   };
-  step(limit);
+  step(limit, start);
   // An object, so Cypress does not turn the elements into a jQuery object.
   return cy.wrap({ stops }, { log: false });
 });
