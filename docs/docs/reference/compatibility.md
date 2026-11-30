@@ -23,6 +23,7 @@ Volto 19.5.1 ships each of them.
 | Peer dependency | Range |
 | --- | --- |
 | `@plone/volto` | `>=19.5.1 <20` |
+| `@plone/registry` | `^3.0.3` |
 | `react` | `^18.2.0` |
 | `react-dom` | `^18.2.0` |
 | `react-aria-components` | `^1.22.1` |

@@ -3,18 +3,33 @@
   "version": "1.0.0-alpha.0",
   "description": "Glossary tooltips and glossary views for Plone, built for Volto.",
   "main": "src/index.ts",
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "!src/**/test-utils.ts",
+    "locales",
+    "CHANGELOG.md"
+  ],
   "license": "MIT",
   "keywords": [
     "volto-addon",
     "volto",
     "plone",
-    "react"
+    "react",
+    "glossary",
+    "tooltip",
+    "accessibility"
   ],
   "author": "Jens W. Klein",
-  "homepage": "https://github.com/bluedynamics/plone-glossary#readme",
+  "homepage": "https://bluedynamics.github.io/plone-glossary/",
   "repository": {
     "type": "git",
-    "url": "git@github.com:bluedynamics/plone-glossary"
+    "url": "git+https://github.com/bluedynamics/plone-glossary.git",
+    "directory": "packages/plone-glossary"
+  },
+  "bugs": {
+    "url": "https://github.com/bluedynamics/plone-glossary/issues"
   },
   "publishConfig": {
     "access": "public"
@@ -22,6 +37,8 @@
   "scripts": {
     "i18n": "rm -rf build/messages && NODE_ENV=production i18n --addon",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "prepack": "cp ../../README.md ../../LICENSE ./",
+    "postpack": "rm -f README.md LICENSE",
     "dry-release": "release-it --dry-run",
     "release": "release-it",
     "release-major-alpha": "release-it major --preRelease=alpha",
@@ -32,6 +49,7 @@
   "dependencies": {},
   "peerDependencies": {
     "@plone/volto": ">=19.5.1 <20",
+    "@plone/registry": "^3.0.3",
     "react": "^18.2.0",
     "react-aria-components": "^1.22.1",
     "react-dom": "^18.2.0",
