@@ -105,13 +105,30 @@ lint: ## Lint, or catch and remove problems, in code base
 	pnpm typecheck
 	node scripts/check-guides.mjs
 
+# The version to release, such as VERSION=1.0.0-alpha.1. Without it release-it
+# would pick the increment itself, in CI mode a patch release under `latest`.
+# RELEASE_OPTS passes further options to release-it, such as
+# --npm.allowSameVersion when the version is already in package.json.
+VERSION ?=
+RELEASE_OPTS ?=
+
+define require_version
+	if [ -z "$(VERSION)" ]; then
+	  echo "$(RED)Give the version: make $(1) VERSION=1.0.0-alpha.1$(RESET)" >&2
+	  echo "Further options for release-it go in RELEASE_OPTS, such as RELEASE_OPTS=--npm.allowSameVersion when package.json already has the version." >&2
+	  exit 1
+	fi
+endef
+
 .PHONY: release
-release: ## Release the add-on on npmjs.org
-	pnpm release
+release: ## Release the add-on on npmjs.org: make release VERSION=<version>
+	$(call require_version,release)
+	pnpm release $(VERSION) $(RELEASE_OPTS)
 
 .PHONY: release-dry-run
-release-dry-run: ## Dry-run the release of the add-on on npmjs.org
-	pnpm dry-release
+release-dry-run: ## Dry-run the release of the add-on: make release-dry-run VERSION=<version>
+	$(call require_version,release-dry-run)
+	pnpm dry-release $(VERSION) $(RELEASE_OPTS)
 
 .PHONY: test
 test: ## Run unit tests
