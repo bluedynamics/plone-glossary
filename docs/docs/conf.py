@@ -163,6 +163,18 @@ mermaid_version = "11.12.1"
 # The diagrams are small.
 # The fullscreen viewer of the extension adds a button and a dialog that does not take the focus.
 mermaid_fullscreen = False
+# The extension draws each diagram in a box 500 pixels high and as wide as the text.
+# Narrow boxes with short lines keep the text of a diagram readable on a phone.
+# This setting goes to the script, so the source of a diagram carries no configuration header.
+mermaid_init_config = {
+    "startOnLoad": False,
+    "flowchart": {
+        "nodeSpacing": 20,
+        "padding": 8,
+        "rankSpacing": 40,
+        "wrappingWidth": 100,
+    },
+}
 
 
 # -- OpenGraph configuration ----------------------------------

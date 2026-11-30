@@ -24,10 +24,7 @@ A term can stand in a paragraph, a heading, a table cell, a nested block, or a b
 The package must not depend on knowing the data of each block.
 
 A tooltip must be operable by everyone.
-Accessibility is a hard goal of the package.
-Its yardstick is version 2.2 of the Web Content Accessibility Guidelines (WCAG) at level AA.
-No function may be reachable with the mouse only.
-{doc}`accessibility` explains what this means for the tooltips.
+Accessibility is a hard goal of the package, see {ref}`accessibility-goal`.
 
 A faulty term or a failed request must never break a page.
 At worst, the page stays readable and shows no tooltips.
@@ -45,7 +42,7 @@ When two of these requirements conflict, accessibility comes first and the reada
 
 The source of the package has three layers, each in its own folder under `src/`.
 
-- `core` holds the matcher in plain TypeScript, which splits a text into plain parts and matches.
+- `core` holds the matcher in plain TypeScript, which splits a text into plain parts and occurrences of terms.
 - `react` holds the activation registry, the trigger, and the popover.
 - `volto` holds the settings, the store, the loading of the terms, the Slate text leaf, and the views.
 
@@ -60,22 +57,18 @@ It knows nothing of Volto, Redux, or react-intl.
 Test files are exempt from the rule.
 
 ```{mermaid}
-:alt: The volto layer imports the react layer, the core layer, and Volto. The react layer imports the core layer, React, and react-aria-components. The core layer imports nothing outside itself.
-:caption: The three layers. Each arrow points from a layer to what it may import.
+:alt: The volto layer imports the react layer, the core layer, and Volto with the libraries it ships. The react layer imports the core layer, React, react-dom, and react-aria-components. The core layer imports nothing outside itself.
+:caption: The three layers. Each arrow points from a layer to a layer it may import. The boxes name what else a layer may import.
 
 flowchart TB
     accTitle: The three layers and the direction of their imports
-    accDescr: The volto layer imports the react layer, the core layer, and Volto. The react layer imports the core layer, React, and react-aria-components. The core layer imports nothing outside itself.
-    volto["volto: settings, store, loading, Slate text leaf, views"]
-    react["react: activation registry, trigger, popover"]
-    core["core: matcher"]
-    volto_libs["Volto and the libraries it ships"]
-    react_libs["React and react-aria-components"]
+    accDescr: The volto layer imports the react layer, the core layer, and Volto with the libraries it ships. The react layer imports the core layer, React, react-dom, and react-aria-components. The core layer imports nothing outside itself.
+    volto["volto, which also imports Volto and what it ships"]
+    react["react, which also imports React, react-dom, and react-aria-components"]
+    core["core, which imports nothing else"]
     volto --> react
     volto --> core
     react --> core
-    volto --> volto_libs
-    react --> react_libs
 ```
 
 A lint rule enforces the direction.
@@ -83,6 +76,7 @@ ESLint's rule `no-restricted-imports` restricts the imports of the folders `core
 The test `src/layers.test.ts` lints sample imports and checks that the rule rejects the forbidden ones and accepts the allowed ones.
 `make lint` fails on a violation.
 The continuous integration runs it.
+One more rule has no tool behind it.
 Code in `core` and `react` must also be valid under React 19.
 
 (architecture-layers-gain)=
@@ -97,21 +91,23 @@ The registry, the trigger, and the popover can be tested with React alone, witho
 A change has an obvious place.
 How terms are found belongs to `core`.
 Which occurrences become active, and how the trigger and the popover behave, belongs to `react`.
-Everything that touches Volto's configuration, its store, its routes, or its views belongs to `volto`.
+The settings, the store, the loading of the terms, the Slate text leaf, the routes, and the views belong to `volto`.
+The registration in Volto's configuration belongs to the package entry `src/index.ts`.
+The styles belong to `src/styles/glossary.css`.
 
-Support for Plone's next frontend needs a layer of its own in place of `volto`.
-It can reuse `core` and `react`.
+The design expects Plone's next frontend to need a layer of its own in place of `volto`.
+It expects that layer to reuse `core` and `react`.
 
 (architecture-layers-cost)=
 
 ### What the layers cost
 
 The `react` layer cannot read Volto's settings or the language of the page.
-The `volto` layer hands them over.
-The loader passes `matchOnlyFirstOccurrence` and `tooltipRootSelector` to the registry.
-`GlossaryText` passes the matcher, the setting `mentionTermInTooltip`, and the registered trigger to the text component of the `react` layer.
-It also renders the text inside react-aria's `I18nProvider` with Volto's current locale.
-Without it, the popover's hidden dismiss button would take its label from the language of the browser instead of the page.
+The `volto` layer has to hand over each of them, as props, as configuration of the registry, or through react-aria's `I18nProvider`.
+
+In version 1, `core` and `react` are internal.
+Nothing outside the package can use them on their own.
+The design expects the separation to pay off once a layer for a second frontend exists.
 
 A reader of the code follows one text through two components, `GlossaryText` in `volto` and `GlossaryTextView` in `react`.
 The rule itself needs upkeep.
@@ -119,7 +115,7 @@ The lint configuration restricts the imports of each layer folder on its own.
 
 The design weighed several published packages instead of one package with layers.
 Two packages would have doubled the work of each release in version 1 without a benefit.
-With enforced boundaries, a later split, or a layer for another frontend, is a mechanical step.
+With enforced boundaries, the design expects a later split, or a layer for another frontend, to be a mechanical step.
 
 (architecture-render)=
 
@@ -162,8 +158,8 @@ The design chose the second way.
 The price is matching on every render.
 The package builds one matcher per list of terms and case setting and keeps it in a cache.
 While the terms apply, the store returns the same list.
-A change of the content that leaves the terms as they are renders no text again.
 Each text keeps its parts for as long as its matcher and its text stay the same.
+A change of the content that leaves the terms as they are builds no new matcher and matches no text again.
 
 The matcher builds at most one search expression per case rule.
 One holds the terms that match their exact spelling.
@@ -210,17 +206,13 @@ Hydration finds no mismatch.
 The old add-on rendered different markup on the server and in the browser, a bug that this test now guards against.
 
 The decision about an occurrence needs the rendered page.
-An occurrence becomes active only under these conditions:
-
-- It is inside the element that `tooltipRootSelector` selects, the `main` element by default.
-- It is not inside a link or another interactive element.
-- It is not inside content marked with `aria-hidden="true"`, `inert`, or `data-glossary="off"`.
-- With `matchOnlyFirstOccurrence`, it is the first occurrence of its term in the order of the document.
+Its conditions concern the place of the occurrence on the page, such as inside a link or inside hidden content.
+{ref}`components-activation` lists them.
 
 A text component receives only its text.
 Other components decide whether a teaser renders that text inside a link or whether a carousel hides its slide.
 Only the rendered page shows the result.
-The order of the document also fixes a bug of the old add-on.
+For `matchOnlyFirstOccurrence`, the order of the document also fixes a bug of the old add-on.
 Its first occurrence followed the order of its pass over the content data, in which the title and the description came last.
 
 The design weighed three levels of rendering on the server:
@@ -231,8 +223,10 @@ The design weighed three levels of rendering on the server:
 3. The server renders everything.
    Every page would hold the whole glossary with all definitions.
 
-The package takes the first level.
-It renders the glossary view itself on the server, described in {ref}`architecture-terms`.
+The package takes the first level for version 1.
+Tooltips add to a text that is readable without them.
+They may appear after the page has loaded.
+The glossary view is rendered on the server, described in {ref}`architecture-terms`.
 Matching when the text is rendered leaves the second level possible later.
 
 The cost is that the controls appear only after hydration and after the terms have arrived.
@@ -260,18 +254,19 @@ A carousel sets `aria-hidden` or `inert` on its inactive slides.
 A modal dialog hides the page behind it.
 Content loads later.
 Other code can move an element into a link.
-A trigger inside content hidden with `aria-hidden` can still receive the focus and fails WCAG success criterion 4.1.2.
+A trigger inside content hidden with `aria-hidden` can still receive the focus.
+It fails success criterion 4.1.2 of the Web Content Accessibility Guidelines (WCAG).
 The package itself would create that failure.
 
 The registry watches the page for such changes with one `MutationObserver` on the `body` element.
-It notices added and removed content and changes of the attributes `aria-hidden`, `inert`, `href`, `role`, and `data-glossary`.
+It notices added and removed content and the changes of attributes listed in {ref}`components-activation`.
 It decides again at most once per animation frame.
 The observer exists only while occurrences are registered.
 
 Watching costs work on pages whose content changes a lot.
-In the project's measurement, showing a region with 300 active triggers again took a median of about 50 milliseconds in Firefox and 35 in Chromium.
-The time includes waiting for up to two frames.
-The case arises only when such a region is hidden or shown as a whole, as a modal dialog does.
+A modal dialog hides or shows a whole region of the page at once.
+When that region holds many active triggers, the registry replaces all of them in one go.
+On a long page, that takes a few frames.
 The design weighed mounting the triggers in chunks over several frames and kept the simpler way.
 
 The registry does not follow every change.
@@ -284,13 +279,14 @@ It does not follow a change of `class` or `id` that the selector in `tooltipRoot
 
 The popover comes from react-aria-components.
 Volto 19 loads that library on every page.
-Plone's next frontend builds on it as well.
+Plone's component library `@plone/components` depends on it as well.
 The package adds no dependency for it.
-Both frontends can share the same popover.
+The design expects both frontends to share the same popover.
 The design weighed two alternatives.
 Keeping the Semantic UI popup of the old add-on and making it reachable with the keyboard was the smallest step.
-Plone's next frontend has no Semantic UI.
-The accessibility of that popup would stay handwork.
+The design passed over it for two reasons.
+It expects no Semantic UI in Plone's next frontend.
+The accessibility of that popup would also stay handwork.
 The native HTML popover needs no library.
 Its position depends on CSS anchor positioning.
 Opening on hover would still need JavaScript.
@@ -309,31 +305,32 @@ The backend add-on `collective.glossary` provides two endpoints.
 The package keeps each answer in a slice of its own in Volto's store, `glossaryTooltipTerms` and `glossaryTerms`.
 
 ```{mermaid}
-:alt: The loader requests the terms from the endpoint @tooltip_terms of the navigation root and puts them into the store slice glossaryTooltipTerms. GlossaryText reads them and matches its text with the matcher. Its occurrences register with the activation registry. The registry activates an occurrence, which then renders the trigger and the popover.
-:caption: The path of the terms for the tooltips, from the backend to an active occurrence.
-:config: {"flowchart": {"wrappingWidth": 400, "rankSpacing": 25}}
+:alt: The terms go from the endpoint @tooltip_terms into Volto's store. GlossaryText reads them and renders each occurrence. The activation registry decides which occurrences become active. An active occurrence renders the trigger with its popover.
+:caption: The path of the terms for the tooltips, from the backend to the trigger. The activation registry decides which occurrence becomes active.
 
 flowchart TB
     accTitle: The path of the terms for the tooltips
-    accDescr: The loader requests the terms from the endpoint @tooltip_terms of the navigation root and puts them into the store slice glossaryTooltipTerms. GlossaryText reads them and matches its text with the matcher. Its occurrences register with the activation registry. The registry activates an occurrence, which then renders the trigger and the popover.
-    endpoint["@tooltip_terms of the navigation root"]
-    store[("Store slice glossaryTooltipTerms")]
-    text["GlossaryText with the matcher"]
+    accDescr: The terms go from the endpoint @tooltip_terms into Volto's store. GlossaryText reads them and renders each occurrence. The activation registry decides which occurrences become active. An active occurrence renders the trigger with its popover.
+    endpoint["@tooltip_terms"]
+    store[("Volto's store")]
+    text["GlossaryText"]
     registry["Activation registry"]
-    trigger["Active occurrence with trigger and popover"]
-    endpoint -->|requested by the loader| store
+    occurrence["Occurrence"]
+    trigger["Trigger and popover"]
+    endpoint --> store
     store --> text
-    text -->|occurrences register| registry
-    registry -->|activates| trigger
+    text --> occurrence
+    registry --> occurrence
+    occurrence --> trigger
 ```
 
 The loader is an app extra that Volto renders on every route.
 On a path that gets tooltips, it requests the terms of the navigation root of the current content from `@tooltip_terms`.
 The answer goes into the slice `glossaryTooltipTerms`.
 Each `GlossaryText` reads the terms from there, matches its text with the matcher, and renders its occurrences as wrappers.
-Each wrapper registers with the activation registry.
-The registry activates a wrapper.
-The active occurrence then renders the trigger with its popover.
+The definitions of a term go with its occurrence.
+Each wrapper registers with the activation registry, which decides whether the occurrence becomes active.
+An active occurrence renders the trigger with its popover.
 
 The loader requests the terms again when the navigation root changes.
 It also requests them after a successful write of content through Volto's actions in the same browser tab, and when the logged-in person changes.
@@ -343,8 +340,9 @@ Terms belong to a navigation root.
 On a multilingual site, each language folder is a navigation root.
 A page gets only the terms of the glossaries below its own navigation root.
 The old add-on also loaded the terms per navigation root.
-Terms of another navigation root are never shown.
-This holds also while the terms of a new navigation root are loading.
+The package shows no terms of another navigation root, also while the terms of a new navigation root are loading.
+This holds when Volto requests the `navroot` API expander with the content, as its default configuration does.
+A project without it makes every page count as the site root and gets the terms of all languages, see {ref}`limits-navroot-expander`.
 Right after you add content, Volto shows the new content before it has loaded its navigation root.
 The loader waits for it.
 A request for the site root would show the terms of all languages until the right ones arrive.
@@ -355,6 +353,9 @@ In this package, a successful write marks the stored terms as out of date.
 The loader and the glossary view then request them again.
 While the terms of the same navigation root load again, the tooltips stay.
 If that request fails, they stay as well.
+Terms from before the write serve the reader better than no tooltips.
+A failed request leaves the page readable, as on the first load.
+There, a failed request means no tooltips and no error message.
 Changes made elsewhere reach an open page only with its next request, see {ref}`limits-other-changes`.
 
 Only the answer to the latest request counts.
@@ -375,12 +376,15 @@ The comparison also covers an expired session and a login through another add-on
 The session is the user id in the login token, which the package reads without a library.
 A renewed token keeps the same user id and the same terms.
 Terms requested without a login may stay after a login until the new terms arrive.
+A logged-in person may see every term that a reader who is not logged in sees.
 
 The terms of the glossary view take another path.
-Rendering the glossary view on the server is a goal of the design.
-The old add-on loaded the list of terms in the browser only.
+The glossary view differs from the tooltips.
+Its list of terms is the content of the page.
+In the server's HTML, the list is readable without JavaScript and without waiting for a request.
+The old add-on loaded the list in the browser only.
+The design counts that as a defect.
 On the server, the package loads the terms of a glossary together with its content, through Volto's `asyncPropsExtenders`.
-The list is part of the server's HTML.
 The acceptance tests fetch the page without JavaScript and find the terms in it.
 In the browser, the extender does nothing.
 During navigation in the browser, Volto's store still holds the content of the previous page while the route has already changed.
@@ -394,7 +398,8 @@ In the browser, the glossary view loads its terms itself when the store holds no
 The package has no `dependencies` of its own.
 Every library it imports is a peer dependency.
 Volto 19.5.1 ships each of them.
-The package is published as TypeScript source, as Volto add-ons usually are.
+The package is published as source, as Volto add-ons usually are.
+It is written in TypeScript.
 The build of the project compiles it.
 
 Few dependencies is one of the project's priorities.
@@ -408,7 +413,7 @@ Volto 19.5.1 is the floor.
 The ranges of the peer dependencies follow that version.
 The package uses only APIs that exist there.
 The continuous integration runs the unit tests and the type check against Volto 19.5.1.
-An API that is missing there fails the tests.
+An API that is missing there fails the type check or the unit tests.
 The price is that a newer API of a library waits until the floor moves.
 
 A project brings the libraries through Volto.
@@ -437,6 +442,12 @@ That mapping bypasses such a map.
 Any import path still reaches the internal modules.
 The line between public and internal is a promise of this documentation.
 
+The package promises stability only for what this documentation names as public.
+It stays free to restructure the layers in any release.
+One occasion is version 2, for which the design expects a layer for Plone's next frontend in place of `volto`.
+A project that imports a module of a layer by its path can break at such a change.
+No new major version warns it.
+
 (architecture-next)=
 
 ## Version 2 and Plone's next frontend
@@ -444,4 +455,4 @@ The line between public and internal is a promise of this documentation.
 Support for Plone's next frontend is planned for version 2 of the package.
 The layers are built for that step.
 `core` and `react` know nothing of Volto.
-The next frontend builds on react-aria-components as well.
+The `react` layer shares react-aria-components with Plone's component library `@plone/components`.
