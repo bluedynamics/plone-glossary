@@ -131,7 +131,7 @@ It does not retry in a loop.
 The package requests the terms again after a write in the same browser tab.
 It does not notice the following changes while a page is open:
 
-- a change in another tab or window, also of the same browser
+- a change in another browser, or in another tab or window of the same browser
 - a change by another person
 - a change made directly in the backend
 - a change by an add-on or a project that writes content without Volto's content actions
