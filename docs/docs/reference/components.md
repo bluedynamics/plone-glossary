@@ -71,7 +71,12 @@ The loader requests the terms for tooltips in the browser, on a path that gets t
 
 - when the page has content, for the navigation root of that content
 - when the navigation root of the content changes
-- after content was written in the same browser, on the current or the next path that gets tooltips
+- when the logged-in person changes, after a login or a logout
+- after content was written in the same browser tab, on the current or the next path that gets tooltips
+
+Right after you add content, Volto shows the new content before it has loaded its navigation root.
+The loader waits until Volto has loaded it.
+A project that does not ask Volto for the navigation root gets the terms of the site root, see {ref}`limits-navroot-expander`.
 
 A write is one of the following actions of Volto, once it has succeeded:
 
@@ -87,17 +92,27 @@ A write that fails requests nothing.
 While the terms of the same navigation root are requested again, the tooltips stay as they are.
 If that request fails, the tooltips stay as well.
 
+The terms belong to the person they were requested for.
+After a logout, the page shows no tooltips from the terms of the logged-in person.
+It hides them at once, before the terms for readers who are not logged in arrive.
+After a login, the tooltips from the terms for readers who are not logged in stay until the terms of the logged-in person arrive.
+After a login as another person, the terms of the first person are hidden at once.
+A renewal of the login token keeps the terms and requests nothing.
+
 The glossary view requests the terms of its glossary in the browser:
 
 - when the store holds no terms for this glossary
-- after content was written in the same browser
+- when the logged-in person changes
+- after content was written in the same browser tab
 
+The view hides the terms of a logged-in person at once after the logout.
 While the request runs, the view shows no terms.
 If it fails, the view shows the button "Try again" next to its error message.
 {ref}`components-views` lists the messages of the view.
 
 Without a write, navigation within one navigation root requests no terms for tooltips.
-A change made elsewhere reaches an open page when it loads again, see {ref}`limits-other-changes`.
+A change made elsewhere reaches an open page with its next request for the terms, for example when the page loads again.
+See {ref}`limits-other-changes`.
 
 (components-glossarytext)=
 
@@ -338,8 +353,8 @@ The package registers views for the content types `Glossary` and `Term` of `coll
 The glossary view shows the terms from `@glossary_terms` of the glossary.
 On the server, the package loads them together with the page.
 The list is part of the server's HTML.
-In the browser, the view loads them when the store holds none for this glossary, and again after content was written in the same browser.
-See {ref}`components-requests`.
+In the browser, the view loads them when the store holds none for this glossary.
+It loads them again when the logged-in person changes and after a write in the same browser tab, see {ref}`components-requests`.
 Each letter heading has the `id` `glossary-letter-` followed by the letter, for example `glossary-letter-K`.
 
 The glossary view shows these messages in a status region:

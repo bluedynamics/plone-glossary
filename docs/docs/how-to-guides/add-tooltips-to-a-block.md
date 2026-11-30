@@ -60,7 +60,7 @@ export default function QuoteView({ data }: QuoteViewProps): JSX.Element {
 
 The view takes the type of its `data` from Volto's `BlockViewProps` in `@plone/types`.
 A project that Cookieplone generates has `@plone/types` as a development dependency of its add-on.
-Volto types each field of the block's `data` as `unknown`.
+Apart from `@type` and `variation`, Volto types the fields of the block's `data` as `unknown`.
 The view therefore checks that a field is a string before it uses it.
 
 Keep these rules in mind:

@@ -120,7 +120,7 @@ Add-ons that append their leaf after the existing ones do not have this effect.
 
 When the terms cannot be loaded, the page shows plain text.
 When they cannot be loaded again after a write, the page keeps the tooltips that it had.
-The package requests them again at the next change of the navigation root or after the next write in the same browser.
+The package requests them again when the navigation root changes, when the logged-in person changes, or after the next write in the same browser tab.
 It does not retry in a loop.
 {ref}`components-requests` says what counts as a write.
 
@@ -128,13 +128,18 @@ It does not retry in a loop.
 
 ### Changes made elsewhere
 
-The package requests the terms again after a write in the same browser.
-It does not notice a change made in another browser, by another person, or directly in the backend.
-Such a change reaches the tooltips and the glossary view of an open page when the page loads again.
+The package requests the terms again after a write in the same browser tab.
+It does not notice the following changes while a page is open:
 
-The terms that the backend returns depend on the logged-in user.
-Volto logs you in and out without loading the page again.
-After you log in or log out, the page keeps the terms of the previous user until it loads again or until your next write.
+- a change in another tab or window, also of the same browser
+- a change by another person
+- a change made directly in the backend
+- a change by an add-on or a project that writes content without Volto's content actions
+- a term whose publication date or expiration date passes
+- a change of your own rights, such as sharing or the groups you belong to
+
+Such a change reaches an open page with the next request for the terms, see {ref}`components-requests`.
+Loading the page again always requests them.
 
 (limits-popover)=
 

@@ -92,15 +92,16 @@ A card without a title renders no link.
 A card without a link target shows its title as a heading without a link.
 
 The card takes the type of its `data` from Volto's `BlockViewProps` in `@plone/types`.
-Volto types each field of the block's `data` as `unknown`.
+Apart from `@type` and `variation`, Volto types the fields of the block's `data` as `unknown`.
 The card therefore checks that a field is a string before it uses it.
 
 Volto's `UniversalLink` renders the link.
 It turns an internal link that the backend returns as an absolute backend URL into an app URL.
-A click on the link opens the page inside the app, without loading the whole page again.
+A click on an internal link opens the page inside the app, without loading the whole page again.
+For a link target outside the site, `UniversalLink` opens a new window, as Volto's links do.
 
-With TypeScript's `strict` option, the type check also reads the source of `UniversalLink` in Volto.
-It reports that `react-router-hash-link`, which `UniversalLink` imports, has no types.
+The type check reads the source of `UniversalLink` in Volto.
+With TypeScript's `strict` option, it reports that the module `react-router-hash-link`, which `UniversalLink` imports, has no types.
 Declare that module in a declaration file of your add-on, such as {file}`src/volto-types.d.ts`:
 
 ```ts

@@ -87,7 +87,7 @@ If the term has no underline, check whether the package loaded the term:
 - The package requests the terms of the page's navigation root.
   A glossary in another navigation root, such as another language folder, gives the page no terms.
 - A reader who is not logged in gets only published terms.
-- The package requests the terms when the page loads, and again after you change content in the same browser.
-  A term that someone added in another browser or directly in the backend appears after you reload the page.
+- The package requests the terms when the page loads, and again after you change content in the same browser tab.
+  A term that someone added in another tab or window, in another browser, or directly in the backend appears after you reload the page.
 
 If the package loaded the term, check the conditions in {ref}`components-activation`.

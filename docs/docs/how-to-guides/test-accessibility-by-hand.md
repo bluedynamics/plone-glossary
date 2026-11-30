@@ -33,10 +33,8 @@ Create a page whose text holds the following:
 - enough text below the terms to scroll the page
 
 Publish the glossary, its terms, and the page.
-Open the page in a private window of the browser.
+Log out, or open the page in a private window of the browser.
 A reader who is not logged in gets only published terms.
-If you log out instead, reload the page after you log out.
-Until the page loads again, the package keeps the terms that it requested while you were logged in.
 
 Run the checks in the browsers and on the devices that your readers use.
 
