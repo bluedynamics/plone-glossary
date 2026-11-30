@@ -60,16 +60,12 @@ export function needsReload(
 }
 
 /**
- * The session of the store's token (R103): the user id in the token, or
- * `undefined` without a token. Plone renews a token with another expiry and the
- * same user id, so a renewal keeps the session. A token whose user id
- * cannot be read counts as a session of its own, the token itself.
+ * The session a token belongs to (R103): the user id in the token. Plone
+ * renews a token with another expiry and the same user id, so a renewal
+ * keeps the session. A token whose user id cannot be read counts as a
+ * session of its own, the token itself.
  */
-export function sessionOf(
-  state: { userSession?: { token?: string | null } } | undefined,
-): string | undefined {
-  const token = state?.userSession?.token;
-  if (!token) return undefined;
+export function readSession(token: string): string {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const sub: unknown = JSON.parse(atob(payload)).sub;
@@ -77,6 +73,24 @@ export function sessionOf(
   } catch {
     return token;
   }
+}
+
+// The session of the last token, so a token is decoded once and not on
+// every store update of every text.
+let lastToken: string | undefined;
+let lastSession: string | undefined;
+
+/** The session of the store's token, `undefined` without a token. */
+export function sessionOf(
+  state: { userSession?: { token?: string | null } } | undefined,
+): string | undefined {
+  const token = state?.userSession?.token;
+  if (!token) return undefined;
+  if (token !== lastToken) {
+    lastToken = token;
+    lastSession = readSession(token);
+  }
+  return lastSession;
 }
 
 /**

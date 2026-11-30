@@ -1,5 +1,5 @@
 import config from '@plone/volto/registry';
-import { getNavroot, mayShow, sessionOf } from './selectors';
+import { getNavroot, mayShow, readSession, sessionOf } from './selectors';
 import { jwt } from './test-utils';
 
 describe('getNavroot', () => {
@@ -120,5 +120,43 @@ describe('getNavroot for content whose navigation root is not expanded', () => {
     expect(
       getNavroot({ '@id': id, '@components': { navroot: { navroot: {} } } }),
     ).toBe('');
+  });
+});
+
+describe('sessionOf remembers the last token', () => {
+  const state = (token: string | null) => ({ userSession: { token } });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('decodes a token once', () => {
+    const token = jwt({ sub: 'once', exp: 42 });
+    const decode = vi.spyOn(globalThis, 'atob');
+    expect(sessionOf(state(token))).toBe('once');
+    expect(sessionOf(state(token))).toBe('once');
+    expect(sessionOf(state(token))).toBe('once');
+    expect(decode).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the same result with and without the memory', () => {
+    const admin = jwt({ sub: 'admin', exp: 1 });
+    const sequence = [
+      admin,
+      admin,
+      jwt({ sub: 'editor', exp: 1 }),
+      'not-a-token',
+      'not-a-token',
+      'a.!!!.c',
+      jwt({ exp: 1 }),
+      admin,
+      jwt({ sub: 'admin', exp: 2 }),
+      null,
+      admin,
+    ];
+    for (const token of sequence) {
+      expect(sessionOf(state(token))).toBe(
+        token ? readSession(token) : undefined,
+      );
+    }
   });
 });
