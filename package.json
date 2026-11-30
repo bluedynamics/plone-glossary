@@ -46,7 +46,8 @@
   "pnpm": {
     "overrides": {
       "@pmmmwh/react-refresh-webpack-plugin": "^0.5.15",
-      "react-refresh": "^0.14.2"
+      "react-refresh": "^0.14.2",
+      "cypress": "15.21.2"
     },
     "ignoredBuiltDependencies": [
       "@parcel/watcher"
