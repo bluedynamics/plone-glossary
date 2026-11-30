@@ -186,6 +186,38 @@ describe('glossaryAsyncPropsExtender', () => {
     );
   });
 
+  it('requests past caches for a logged-in page request, and not without a login (R107)', async () => {
+    const paths = async (token?: string) => {
+      const dispatch = vi.fn();
+      const store = {
+        dispatch,
+        getState: () => ({
+          content: { data: { '@type': 'Glossary' } },
+          userSession: { token },
+        }),
+      };
+      const [content] = glossaryAsyncPropsExtender.extend([
+        { key: 'content', promise: async () => 'content-result' },
+      ]);
+      await content.promise({ store, location: { pathname: '/en/glossary' } });
+      return dispatch.mock.calls[0][0].request.map(
+        (request: { path: string }) => request.path,
+      );
+    };
+    expect(await paths(jwt({ sub: 'admin', exp: 1 }))).toEqual([
+      expect.stringMatching(
+        /^\/en\/glossary\/@glossary_terms\?glossary-uncached=[^&]+$/,
+      ),
+      expect.stringMatching(
+        /^\/en\/glossary\/@tooltip_terms\?glossary-uncached=[^&]+$/,
+      ),
+    ]);
+    expect(await paths()).toEqual([
+      '/en/glossary/@glossary_terms',
+      '/en/glossary/@tooltip_terms',
+    ]);
+  });
+
   it.each([
     '/en/glossary/edit',
     '/en/glossary/contents',

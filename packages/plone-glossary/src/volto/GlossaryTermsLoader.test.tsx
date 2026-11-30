@@ -651,6 +651,23 @@ describe('GlossaryTermsLoader and the session (R103)', () => {
     expect(await screen.findByRole('button', { name: 'Wetter' })).toBeTruthy();
   });
 
+  it('requests past caches while logged in, and not without a login (R107)', async () => {
+    const store = loadedPage(null, [klima]);
+    await screen.findByRole('button', { name: 'Klima' });
+    setToken(store, admin);
+    answerLatest(store, [klima, wetter]);
+    setToken(store, null);
+    expect(
+      termRequests(store).map(
+        (request) => (request as { request: { path: string } }).request.path,
+      ),
+    ).toEqual([
+      '/de/@tooltip_terms',
+      expect.stringMatching(/^\/de\/@tooltip_terms\?glossary-uncached=[^&]+$/),
+      '/de/@tooltip_terms',
+    ]);
+  });
+
   it('hides the terms of one user from another user at once', async () => {
     const store = loadedPage(admin, [klima, wetter]);
     await screen.findByRole('button', { name: 'Wetter' });

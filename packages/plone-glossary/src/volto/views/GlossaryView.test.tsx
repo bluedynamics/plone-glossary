@@ -950,7 +950,10 @@ describe('GlossaryView requests through Volto’s middleware (R106)', () => {
     items: [{ term: 'Klima', definition: [`<p>${text}</p>`] }],
   });
   const count = (store: Store, path: string) =>
-    store.paths().filter((requested) => requested === path).length;
+    store.addresses().filter((requested) => requested === path).length;
+  /** Which requests carry the parameter that bypasses caches (R107). */
+  const bypassing = (store: Store) =>
+    store.paths().map((path) => /[?&]glossary-uncached=/.test(path));
 
   function page(token: string | null = null) {
     const store = makeVoltoStore(reducer);
@@ -1015,6 +1018,8 @@ describe('GlossaryView requests through Volto’s middleware (R106)', () => {
     expect(document.body.textContent).not.toContain('Admin');
     expect(count(store, TERMS)).toBe(2);
     expect(count(store, DEFINITIONS)).toBe(2);
+    // The admin's requests bypass caches, the reader's do not.
+    expect(bypassing(store)).toEqual([true, true, false, false]);
     await answerBoth(store, 'Reader');
     expect(definitionText()).toBe('Reader');
   });
@@ -1054,7 +1059,8 @@ describe('GlossaryView requests through Volto’s middleware (R106)', () => {
     act(() => {
       store.dispatch({ type: 'TOKEN', token: null });
     });
-    expect(store.paths()).toEqual([TERMS, DEFINITIONS, TERMS, DEFINITIONS]);
+    expect(store.addresses()).toEqual([TERMS, DEFINITIONS, TERMS, DEFINITIONS]);
+    expect(bypassing(store)).toEqual([true, true, false, false]);
     await act(async () => {
       store.answer(0, { result: terms });
     });

@@ -198,10 +198,13 @@ export function makeVoltoStore<S>(
       };
     },
     dispatch: (action: RequestAction): unknown => throughMiddleware(action),
-    /** The paths requested so far, in order. */
+    /** The paths requested so far, in order, with their query strings. */
     paths: () => calls.map((call) => call.path),
-    /** The index of the latest request for `path`. */
-    last: (path: string) => calls.map((call) => call.path).lastIndexOf(path),
+    /** The paths requested so far, in order, without their query strings. */
+    addresses: () => calls.map((call) => call.path.split('?')[0]),
+    /** The index of the latest request for `path`, whatever its query. */
+    last: (path: string) =>
+      calls.map((call) => call.path.split('?')[0]).lastIndexOf(path),
     answer(index: number, outcome: { result: unknown } | { error: unknown }) {
       if ('result' in outcome) calls[index].resolve(outcome.result);
       else calls[index].reject(outcome.error);
