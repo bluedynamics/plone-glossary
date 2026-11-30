@@ -1,10 +1,16 @@
 import type { JSX } from 'react';
-import { flattenToAppURL } from '@plone/volto/helpers/Url/Url';
+import type { BlockViewProps } from '@plone/types';
+import UniversalLink from '@plone/volto/components/manage/UniversalLink/UniversalLink';
 import { GlossaryText } from '@bluedynamics/plone-glossary';
 import './demo.css';
 
+/** A text field of the block's data, or an empty string. */
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
 interface DemoCardProps {
-  data: { title?: string; description?: string; href?: string };
+  data: BlockViewProps['data'];
 }
 
 /**
@@ -14,26 +20,35 @@ interface DemoCardProps {
  * description sits outside the link, above that click area.
  */
 export default function DemoCard({ data }: DemoCardProps): JSX.Element | null {
-  const description = data.description ? (
+  const title = textOf(data.title);
+  const href = textOf(data.href);
+  const text = textOf(data.description);
+  const description = text ? (
     <p className="demo-card__description">
-      <GlossaryText text={data.description} />
+      <GlossaryText text={text} />
     </p>
   ) : null;
 
   // A link without a title has no accessible name, so render no link at all.
-  if (!data.title) {
+  if (!title) {
     return (
       description && <article className="demo-card">{description}</article>
     );
   }
 
-  // The backend returns an internal link as an absolute backend URL.
+  // Without a target the title stays a heading without a link.
+  // UniversalLink turns an internal link that the backend returns as an
+  // absolute backend URL into an app URL, and follows it inside the app.
   return (
     <article className="demo-card">
       <h2 className="demo-card__title">
-        <a className="demo-card__link" href={flattenToAppURL(data.href)}>
-          {data.title}
-        </a>
+        {href ? (
+          <UniversalLink className="demo-card__link" href={href}>
+            {title}
+          </UniversalLink>
+        ) : (
+          title
+        )}
       </h2>
       {description}
     </article>

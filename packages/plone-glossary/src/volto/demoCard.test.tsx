@@ -1,5 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
+import { MemoryRouter, Route } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
 import config from '@plone/volto/registry';
 import { GlossaryTrigger } from '../react';
@@ -8,12 +10,21 @@ import { makeState } from './test-utils';
 
 const mockStore = configureStore();
 
-function show(data: object) {
+// The link of the card is a link of the app, which needs a router.
+function show(data: object, location = { pathname: '/de/page' }) {
   return render(
     <Provider store={mockStore(makeState())}>
-      <main>
-        <DemoCard data={data} />
-      </main>
+      <MemoryRouter initialEntries={['/de/page']}>
+        <main>
+          <DemoCard data={data} />
+        </main>
+        <Route
+          render={(route) => {
+            location.pathname = route.location.pathname;
+            return null;
+          }}
+        />
+      </MemoryRouter>
     </Provider>,
   );
 }
@@ -58,6 +69,22 @@ describe('demo card', () => {
     await screen.findByRole('button', { name: 'Klima' });
     expect(screen.queryByRole('link')).toBeNull();
     expect(container.textContent).toBe('Das Klima');
+  });
+
+  it('renders the title as a heading without a link when the card has no target', async () => {
+    const { container } = show({ title: 'Karte', description: 'Das Klima' });
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Karte' }),
+    ).toBeTruthy();
+    await screen.findByRole('button', { name: 'Klima' });
+    expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('follows its link inside the app', async () => {
+    const location = { pathname: '/de/page' };
+    show({ title: 'Karte', href: '/de/ziel' }, location);
+    await userEvent.click(screen.getByRole('link', { name: 'Karte' }));
+    expect(location.pathname).toBe('/de/ziel');
   });
 
   it('renders nothing with neither title nor description', () => {

@@ -6,6 +6,7 @@
 // /de/glossar   Glossary with the term Klima
 // /de/seite     Page with a German text that also holds English terms
 // /en/page      Page with a text, a grid, a link to /de/seite and a demo card
+// /en/quotes    Page with the quote block of the demo add-on
 import { ploneAuth } from '@plone/volto/cypress/support/constants';
 
 export const API_PATH =
@@ -17,6 +18,8 @@ export const PAGE_TEXT =
 // English terms of /en next to the German one: they must stay plain text.
 export const GERMAN_PAGE_TEXT =
   'Das Klima. The climate and REST are English terms.';
+
+export const QUOTE_TEXT = 'Climate Change is the topic of our time.';
 
 export const CLIMATE_DEFINITION =
   '<p>The average weather over a long time. ' +
@@ -127,6 +130,14 @@ Cypress.Commands.add('createGlossaryFixture', () => {
     documentWithBlocks('seite', 'Seite', [
       ['title', { '@type': 'title' }],
       ['text', slate(GERMAN_PAGE_TEXT)],
+    ]),
+  );
+
+  createPublished(
+    '/en',
+    documentWithBlocks('quotes', 'Quotes', [
+      ['title', { '@type': 'title' }],
+      ['quote', { '@type': 'quote', quote: QUOTE_TEXT, source: 'A reader' }],
     ]),
   );
 
