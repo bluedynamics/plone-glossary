@@ -9,7 +9,9 @@ import {
 // show the change without a reload of the page. Every step navigates inside
 // the app; the window marker proves that the page was never reloaded.
 
-const OUTLOOK_TEXT = 'The climate forecast says rain. Climate Change is slow.';
+// Klima is a term of /de: it must stay plain text on this page of /en.
+const OUTLOOK_TEXT =
+  'The climate forecast says rain. Climate Change is slow. Das Klima.';
 
 /**
  * /en/outlook, a page in the main navigation with terms of /en and a link
@@ -47,12 +49,17 @@ function createOutlook() {
 }
 
 /**
- * Counts the requests for the terms of /en as `@terms`, and for the terms
- * of its glossary as `@glossaryTerms`.
+ * Counts the requests for the terms of /en as `@terms`, for the terms of
+ * its glossary as `@glossaryTerms`, and for the terms of the site root,
+ * which hold the terms of all languages, as `@siteRootTerms`.
  */
 function countRequests() {
   cy.intercept('GET', '**/en/@tooltip_terms').as('terms');
   cy.intercept('GET', '**/en/glossary/@glossary_terms').as('glossaryTerms');
+  cy.intercept({
+    method: 'GET',
+    url: /\/plone\/(\+\+api\+\+\/)?@tooltip_terms$/,
+  }).as('siteRootTerms');
 }
 
 /** Asserts how many requests for the terms the page has made so far. */
@@ -124,14 +131,17 @@ describe('Terms written by an editor', () => {
       'contain.text',
       'What the weather will be.',
     );
+    cy.contains('p', 'Das Klima.').should('exist');
+    cy.get('main').findByRole('button', { name: 'Klima' }).should('not.exist');
     cy.windowIsMarked();
     // One request after the page load and one after the write; the glossary
     // view loaded its terms when it was first shown and after the write.
-    // Not counted: until the new term's page has loaded, Volto keeps the
-    // answer of the add form as the content, which names no navigation root,
-    // so the site root's terms are requested once in between.
     requestsWere('terms', 2);
     requestsWere('glossaryTerms', 2);
+    // Until the new term's page has loaded, Volto keeps the answer of the
+    // add form as the content, whose navigation root is not expanded: the
+    // package waits instead of taking the site root (R105).
+    requestsWere('siteRootTerms', 0);
   });
 
   it('shows the changed definition of a term in its popover', () => {
