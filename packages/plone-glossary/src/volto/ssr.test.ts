@@ -2,6 +2,7 @@ import config from '@plone/volto/registry';
 import { nonContentRoutes } from '@plone/volto/config/NonContentRoutes';
 import { getGlossaryTerms } from './actions';
 import { glossaryAsyncPropsExtender } from './ssr';
+import { jwt } from './test-utils';
 
 const globals = globalThis as { __SERVER__?: boolean };
 const original = globals.__SERVER__;
@@ -42,6 +43,24 @@ describe('glossaryAsyncPropsExtender', () => {
       getGlossaryTerms('/en/glossary'),
     );
     expect(result).toBe('content-result');
+  });
+
+  it('requests the terms for the session of the page request (R103)', async () => {
+    const dispatch = vi.fn();
+    const store = {
+      dispatch,
+      getState: () => ({
+        content: { data: { '@type': 'Glossary' } },
+        userSession: { token: jwt({ sub: 'admin', exp: 1 }) },
+      }),
+    };
+    const [content] = glossaryAsyncPropsExtender.extend([
+      { key: 'content', promise: async () => 'content-result' },
+    ]);
+    await content.promise({ store, location: { pathname: '/en/glossary' } });
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/en/glossary', session: 'admin' }),
+    );
   });
 
   it.each([

@@ -13,7 +13,7 @@ import { GET_GLOSSARY_TOOLTIP_TERMS } from './constants';
 import GlossaryTermsLoader from './GlossaryTermsLoader';
 import GlossaryText from './GlossaryText';
 import { glossaryTooltipTerms, type TooltipTermsState } from './reducers';
-import { contentWrites, makeState, makeStore } from './test-utils';
+import { contentWrites, jwt, makeState, makeStore } from './test-utils';
 
 const mockStore = configureStore();
 
@@ -476,4 +476,154 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     rerender();
     expect(termRequests(store)).toHaveLength(2);
   });
+});
+
+// R103: terms belong to the session they were requested in.
+describe('GlossaryTermsLoader and the session (R103)', () => {
+  interface State {
+    router: { location: { pathname: string } };
+    content: { data: unknown };
+    intl: { locale: string };
+    userSession: { token: string | null };
+    glossaryTooltipTerms: TooltipTermsState;
+  }
+  const admin = jwt({ sub: 'admin', exp: 1796072915, fullname: null });
+  const editor = jwt({ sub: 'editor', exp: 1796072915 });
+  const reducer = (
+    state: State | undefined,
+    action: { type: string; token?: string | null },
+  ) => ({
+    router: { location: { pathname: '/de/page' } },
+    content: { data: content('/de') },
+    intl: { locale: 'de' },
+    // Stands in for Volto's userSession reducer.
+    userSession: {
+      token:
+        action.type === 'TOKEN'
+          ? action.token ?? null
+          : state?.userSession.token ?? null,
+    },
+    glossaryTooltipTerms: glossaryTooltipTerms(
+      state?.glossaryTooltipTerms,
+      action,
+    ),
+  });
+  const klima = { term: 'Klima', definition: ['<p>öffentlich</p>'] };
+  const wetter = { term: 'Wetter', definition: ['<p>privat</p>'] };
+
+  type Store = ReturnType<typeof makeStore<State>>;
+  const termRequests = (store: Store) =>
+    store.requests.filter((r) => r.type === GET_GLOSSARY_TOOLTIP_TERMS);
+  const indexOf = (store: Store, request: object) =>
+    store.requests.indexOf(request as never);
+
+  function page(store: Store) {
+    return (
+      <Provider store={store as never}>
+        <GlossaryTermsLoader pathname="/de/page" content={content('/de')} />
+        <main>
+          <p>
+            <GlossaryText text="Das Klima und das Wetter" />
+          </p>
+        </main>
+      </Provider>
+    );
+  }
+
+  /** A page whose terms were requested with `token` and answered with `items`. */
+  function loadedPage(token: string | null, items: object[]) {
+    const store = makeStore(reducer);
+    store.dispatch({ type: 'TOKEN', token });
+    render(page(store));
+    act(() => {
+      store.answer(0, { result: { items } });
+    });
+    return store;
+  }
+
+  function setToken(store: Store, token: string | null) {
+    act(() => {
+      store.dispatch({ type: 'TOKEN', token });
+    });
+  }
+
+  function answerLatest(store: Store, items: object[]) {
+    act(() => {
+      store.answer(indexOf(store, termRequests(store).at(-1)!), {
+        result: { items },
+      });
+    });
+  }
+
+  beforeEach(() => {
+    config.registerComponent({
+      name: 'GlossaryTrigger',
+      component: GlossaryTrigger,
+    });
+  });
+
+  it('hides the terms of a logged-in user at once after the logout and requests again', async () => {
+    const store = loadedPage(admin, [klima, wetter]);
+    expect(await screen.findByRole('button', { name: 'Wetter' })).toBeTruthy();
+    setToken(store, null);
+    // Without waiting for any answer.
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(termRequests(store)).toHaveLength(2);
+    expect(termRequests(store)[1].session).toBeUndefined();
+    answerLatest(store, [klima]);
+    expect(await screen.findByRole('button', { name: 'Klima' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Wetter' })).toBeNull();
+    expect(termRequests(store)).toHaveLength(2);
+  });
+
+  it('does not accept an answer requested while logged in that arrives after the logout', async () => {
+    const store = loadedPage(admin, [klima]);
+    write(store);
+    const reload = termRequests(store).at(-1)!;
+    expect(reload).toMatchObject({ session: 'admin' });
+    setToken(store, null);
+    act(() => {
+      store.answer(indexOf(store, reload), { result: { items: [wetter] } });
+    });
+    expect(screen.queryByRole('button', { name: 'Wetter' })).toBeNull();
+    expect(store.getState().glossaryTooltipTerms.loading).toBe(true);
+  });
+
+  it('keeps the terms of a reader who was not logged in after the login and requests again', async () => {
+    const store = loadedPage(null, [klima]);
+    const trigger = await screen.findByRole('button', { name: 'Klima' });
+    setToken(store, admin);
+    expect(screen.getByRole('button', { name: 'Klima' })).toBe(trigger);
+    expect(termRequests(store)).toHaveLength(2);
+    expect(termRequests(store)[1]).toMatchObject({ session: 'admin' });
+    answerLatest(store, [klima, wetter]);
+    expect(await screen.findByRole('button', { name: 'Wetter' })).toBeTruthy();
+  });
+
+  it('hides the terms of one user from another user at once', async () => {
+    const store = loadedPage(admin, [klima, wetter]);
+    await screen.findByRole('button', { name: 'Wetter' });
+    setToken(store, editor);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(termRequests(store)).toHaveLength(2);
+    expect(termRequests(store)[1]).toMatchObject({ session: 'editor' });
+  });
+
+  it('changes nothing and requests nothing when the token of the same user is renewed', async () => {
+    const store = loadedPage(admin, [klima, wetter]);
+    const trigger = await screen.findByRole('button', { name: 'Wetter' });
+    setToken(store, jwt({ sub: 'admin', exp: 1796072917, fullname: '' }));
+    expect(screen.getByRole('button', { name: 'Wetter' })).toBe(trigger);
+    expect(termRequests(store)).toHaveLength(1);
+  });
+
+  function write(store: Store) {
+    const action = contentWrites[0][1]();
+    act(() => {
+      store.dispatch(action);
+    });
+    act(() => {
+      store.answer(indexOf(store, action), { result: {} });
+    });
+  }
 });

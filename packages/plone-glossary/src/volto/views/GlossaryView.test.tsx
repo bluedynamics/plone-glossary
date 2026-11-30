@@ -18,7 +18,7 @@ import { StrictMode } from 'react';
 import { expectNoA11yViolations } from '../../react/test-utils';
 import { getGlossaryTerms } from '../actions';
 import { glossaryTerms } from '../reducers';
-import { contentWrites, makeStore } from '../test-utils';
+import { contentWrites, jwt, makeStore } from '../test-utils';
 import GlossaryView from './GlossaryView';
 
 const mockStore = configureStore();
@@ -704,5 +704,70 @@ describe('GlossaryView after a write in this browser (R101)', () => {
     write(store);
     render(<StrictMode>{ui({}, store as never)}</StrictMode>);
     expect(termRequests(store)).toHaveLength(2);
+  });
+});
+
+// R103: terms belong to the session they were requested in.
+describe('GlossaryView and the session (R103)', () => {
+  type State = {
+    userSession: { token: string | null };
+    glossaryTerms: ReturnType<typeof glossaryTerms>;
+  };
+  const reducer = (
+    state: State | undefined,
+    action: { type: string; token?: string | null },
+  ): State => ({
+    userSession: {
+      token:
+        action.type === 'TOKEN'
+          ? action.token ?? null
+          : state?.userSession.token ?? null,
+    },
+    glossaryTerms: glossaryTerms(state?.glossaryTerms, action),
+  });
+  type Store = ReturnType<typeof makeStore<State>>;
+  const admin = jwt({ sub: 'admin', exp: 1796072915 });
+  const termRequests = (store: Store) =>
+    store.requests.filter((r) => r.type === getGlossaryTerms('').type);
+
+  /** A glossary page whose terms were requested with `token`. */
+  function loadedPage(token: string | null) {
+    const store = makeStore(reducer);
+    store.dispatch({ type: 'TOKEN', token });
+    render(ui({}, store as never));
+    act(() => {
+      store.answer(0, { result: { items: { K: [klima] } } });
+    });
+    return store;
+  }
+
+  function setToken(store: Store, token: string | null) {
+    act(() => {
+      store.dispatch({ type: 'TOKEN', token });
+    });
+  }
+
+  it('hides the terms of a logged-in user at once after the logout and loads them again', async () => {
+    const store = loadedPage(admin);
+    expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
+    setToken(store, null);
+    expect(screen.queryByRole('link', { name: 'Klima' })).toBeNull();
+    // Not taken for an empty glossary.
+    expect(screen.queryByText('This glossary has no terms yet.')).toBeNull();
+    expect(termRequests(store)).toHaveLength(2);
+    expect(termRequests(store)[1].session).toBeUndefined();
+    await act(async () => {
+      store.answer(store.requests.indexOf(termRequests(store)[1]), {
+        result: { items: { K: [klima] } },
+      });
+    });
+    expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
+  });
+
+  it('requests nothing when the token of the same user is renewed', () => {
+    const store = loadedPage(admin);
+    setToken(store, jwt({ sub: 'admin', exp: 1796072917 }));
+    expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
+    expect(termRequests(store)).toHaveLength(1);
   });
 });

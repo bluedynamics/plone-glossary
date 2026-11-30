@@ -15,6 +15,10 @@ export interface TooltipTermsState {
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
   mark?: object;
+  /** The session the items were requested for (R103). */
+  session?: string;
+  /** The session of the latest request. */
+  requested?: string;
 }
 
 export interface GlossaryEntry {
@@ -36,6 +40,8 @@ export interface GlossaryTermsState {
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
   mark?: object;
+  /** The session the items were requested for (R103). */
+  session?: string;
 }
 
 interface Action {
@@ -43,6 +49,7 @@ interface Action {
   navroot?: string;
   path?: string;
   mark?: object;
+  session?: string;
   result?: unknown;
   error?: unknown;
 }
@@ -104,8 +111,14 @@ export function glossaryTooltipTerms(
       // Loading the same navroot again keeps its tooltips until newer terms
       // arrive.
       if (isFor(action.navroot, state.navroot)) {
+        // The items keep the session they were requested for.
         const { stale, ...rest } = state;
-        return { ...rest, loading: true, mark: action.mark };
+        return {
+          ...rest,
+          loading: true,
+          mark: action.mark,
+          requested: action.session,
+        };
       }
       return {
         navroot: action.navroot ?? null,
@@ -114,6 +127,8 @@ export function glossaryTooltipTerms(
         loaded: false,
         error: null,
         mark: action.mark,
+        session: action.session,
+        requested: action.session,
       };
     }
     case `${GET_GLOSSARY_TOOLTIP_TERMS}_SUCCESS`: {
@@ -122,6 +137,7 @@ export function glossaryTooltipTerms(
       return {
         ...state,
         items: Array.isArray(items) ? (items as GlossaryTerm[]) : [],
+        session: action.session,
         loading: false,
         loaded: true,
         error: null,
@@ -155,6 +171,7 @@ export function glossaryTerms(
         loaded: false,
         error: null,
         mark: action.mark,
+        session: action.session,
       };
     case `${GET_GLOSSARY_TERMS}_SUCCESS`: {
       if (!answers(action, state)) return state;

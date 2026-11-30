@@ -10,7 +10,7 @@ import {
 
 import { getGlossaryTerms } from '../actions';
 import messages from '../messages';
-import { needsReload } from '../selectors';
+import { mayShow, needsReload, sessionOf } from '../selectors';
 import { getGlossarySettings } from '../settings';
 import type { GlossaryEntry, GlossaryTermsState } from '../reducers';
 
@@ -81,19 +81,32 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
   const state = useSelector(
     (s: { glossaryTerms?: GlossaryTermsState }) => s.glossaryTerms,
   );
-  const present = state?.path === path;
+  const session = useSelector(sessionOf);
+  // Terms of another session count as missing (R103).
+  const present =
+    !!state && state.path === path && mayShow(state.session, session);
   const reload = needsReload(state);
-  const store = useStore<{ glossaryTerms?: GlossaryTermsState }>();
+  const store = useStore<{
+    userSession?: { token?: string | null };
+    glossaryTerms?: GlossaryTermsState;
+  }>();
 
   // The store, not the value of the last render: a request started since
-  // (StrictMode runs this effect twice) has already set the path it loads
-  // and cleared the stale flag.
+  // (StrictMode runs this effect twice) has already set the path and the
+  // session it loads, and cleared the stale flag.
   useEffect(() => {
-    const terms = store.getState().glossaryTerms;
-    if (terms?.path !== path || needsReload(terms)) {
-      dispatch(getGlossaryTerms(path));
+    const current = store.getState();
+    const terms = current.glossaryTerms;
+    const forSession = sessionOf(current);
+    if (
+      !terms ||
+      terms.path !== path ||
+      terms.session !== forSession ||
+      needsReload(terms)
+    ) {
+      dispatch(getGlossaryTerms(path, forSession));
     }
-  }, [present, reload, path, dispatch, store]);
+  }, [present, session, reload, path, dispatch, store]);
 
   // The letter links stay native in-page links (hash, Back, new tab). The
   // focus follows the hash after the browser's own fragment navigation:
@@ -159,7 +172,7 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
     if (loading) return;
     setRetrying(true);
     setRetried(false);
-    dispatch(getGlossaryTerms(path));
+    dispatch(getGlossaryTerms(path, session));
   };
 
   const items = usableGroups(present && state ? state.items : {});

@@ -4,6 +4,7 @@ import {
   isCmsUi,
 } from '@plone/volto/helpers/Url/Url';
 import { getGlossaryTerms } from './actions';
+import { sessionOf } from './selectors';
 
 export interface AsyncItem {
   key: string;
@@ -47,7 +48,11 @@ export const glossaryAsyncPropsExtender = {
                     ? flattenToAppURL(content['@id'])
                     : getBaseUrl(location.pathname);
                   try {
-                    await store.dispatch(getGlossaryTerms(path));
+                    // For the session of the page request (R103); the
+                    // state that hydrates in the browser carries it.
+                    await store.dispatch(
+                      getGlossaryTerms(path, sessionOf(store.getState())),
+                    );
                   } catch {
                     // The page renders without the list.
                   }

@@ -3,7 +3,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { ActivationContext } from '../react';
 import { getTooltipTerms } from './actions';
 import { isTooltipRoute } from './routes';
-import { getNavroot, needsReload } from './selectors';
+import { getNavroot, needsReload, sessionOf } from './selectors';
 import { getGlossarySettings } from './settings';
 import type { TooltipTermsState } from './reducers';
 
@@ -12,7 +12,10 @@ export interface GlossaryTermsLoaderProps {
   pathname: string;
 }
 
-type State = { glossaryTooltipTerms?: TooltipTermsState };
+type State = {
+  userSession?: { token?: string | null };
+  glossaryTooltipTerms?: TooltipTermsState;
+};
 
 /**
  * App extra: loads the tooltip terms of the navigation root of the current
@@ -31,6 +34,7 @@ export default function GlossaryTermsLoader({
   const reload = useSelector((state: State) =>
     needsReload(state.glossaryTooltipTerms),
   );
+  const session = useSelector(sessionOf);
   const registry = useContext(ActivationContext);
   const { tooltipRoutes, matchOnlyFirstOccurrence, tooltipRootSelector } =
     getGlossarySettings();
@@ -48,16 +52,21 @@ export default function GlossaryTermsLoader({
   useEffect(() => {
     // The store, not the value of the last render: a request started since
     // (by a second loader, or by StrictMode running this effect twice) has
-    // already set the navigation root it loads and cleared the stale flag.
-    const terms = store.getState().glossaryTooltipTerms;
+    // already set the navigation root and the session it loads, and cleared
+    // the stale flag.
+    const state = store.getState();
+    const terms = state.glossaryTooltipTerms;
+    const current = sessionOf(state);
     if (
       wanted &&
       navroot !== null &&
-      (navroot !== (terms?.navroot ?? null) || needsReload(terms))
+      (navroot !== (terms?.navroot ?? null) ||
+        terms?.requested !== current ||
+        needsReload(terms))
     ) {
-      dispatch(getTooltipTerms(navroot));
+      dispatch(getTooltipTerms(navroot, current));
     }
-  }, [wanted, navroot, loadedNavroot, reload, dispatch, store]);
+  }, [wanted, navroot, loadedNavroot, session, reload, dispatch, store]);
 
   return null;
 }
