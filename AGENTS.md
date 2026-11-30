@@ -136,7 +136,7 @@ make ci-acceptance-test-caching            # both specs, with caching enabled fo
 ```
 
 The whole suite does not run against that backend: the browser keeps answers without a login from one test to the next.
-A check before each spec fails the run when the backend does not match the target.
+A check before each spec fails the run when the caching of the backend's glossary endpoints does not match the target.
 
 The root `package.json` pins Cypress to 15.21.2 with a pnpm override.
 Cypress 15.16.0, which Volto 19.8.2 brings, crashes in Chrome 158 between two specs.

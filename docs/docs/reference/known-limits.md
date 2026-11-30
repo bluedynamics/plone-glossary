@@ -149,7 +149,7 @@ For a reader who is not logged in, a cache may answer that request, see {ref}`li
 The backend can let browsers and caching proxies keep its answers.
 `collective.glossary` 3.1.0 does so when `plone.app.caching` is installed and caching is enabled.
 Its setting keeps the terms for ten seconds in the browser and for five minutes in a caching proxy.
-A reader who is not logged in then sees a changed, deleted, or unpublished term only after that time.
+After a term is changed, deleted, or unpublished, a reader who is not logged in may see it as it was for that long.
 The page shows the change only with the package's next request for the terms.
 
 Requests of a logged-in reader carry a query parameter that keeps every cache from answering them, see {ref}`components-requests`.

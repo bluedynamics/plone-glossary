@@ -17,7 +17,10 @@ import { GET_GLOSSARY_TERMS, GET_GLOSSARY_TOOLTIP_TERMS } from './constants';
  * back from a cache after the logout. Such a request therefore carries a
  * query parameter whose value changes with every request; a request without
  * a login carries none and is cached as the backend decides. A request
- * header would need a CORS preflight that Plone's default policy refuses.
+ * header would need a CORS preflight on every site whose API has an origin
+ * of its own, and each such site's policy would have to allow it; Plone has
+ * no policy of its own, and the development policy plone.volto.cors does
+ * not allow it.
  * The parameter goes into the path: for a list of requests Volto uses the
  * list's `params` and ignores those of the items.
  */

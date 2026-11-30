@@ -408,7 +408,10 @@ Caches may keep its answer as the backend decides.
 That is where a cache saves the backend work.
 A request header could bypass caches as well.
 From another origin, it needs a preflight request of cross-origin resource sharing (CORS).
-The CORS policy of `plone.volto` refuses it for any header other than `Accept`, `Authorization`, `Content-Type`, `X-Custom-Header`, and `Lock-Token`.
+Plone has no CORS policy of its own.
+Every site whose API has an origin of its own would have to allow the header in its policy.
+The development policy `plone.volto.cors`, which a site loads on purpose, does not allow it.
+It allows `Accept`, `Authorization`, `Content-Type`, `X-Custom-Header`, and `Lock-Token`.
 
 The terms of the glossary view take another path.
 The glossary view differs from the tooltips.
