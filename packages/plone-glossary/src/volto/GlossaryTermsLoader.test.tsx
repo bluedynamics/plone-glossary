@@ -653,6 +653,29 @@ describe('GlossaryTermsLoader and the session (R103)', () => {
     expect(termRequests(store)[1]).toMatchObject({ session: 'editor' });
   });
 
+  it('keeps the terms of a logged-in user hidden while the reload after the logout runs and when it fails', async () => {
+    const store = loadedPage(admin, [klima, wetter]);
+    await screen.findByRole('button', { name: 'Wetter' });
+    // Matched occurrences, active or not, have a wrapper.
+    const wrappersOf = (text: string) =>
+      [...document.querySelectorAll('.glossary-term')].filter(
+        (wrapper) => wrapper.textContent === text,
+      );
+    /** Lets the frame pass in which occurrences become active. */
+    const afterActivation = () =>
+      act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    setToken(store, null);
+    await afterActivation();
+    expect(wrappersOf('Wetter')).toHaveLength(0);
+    act(() => {
+      store.answer(indexOf(store, termRequests(store).at(-1)!), {
+        error: new Error('502'),
+      });
+    });
+    await afterActivation();
+    expect(wrappersOf('Wetter')).toHaveLength(0);
+  });
+
   it('changes nothing and requests nothing when the token of the same user is renewed', async () => {
     const store = loadedPage(admin, [klima, wetter]);
     const trigger = await screen.findByRole('button', { name: 'Wetter' });

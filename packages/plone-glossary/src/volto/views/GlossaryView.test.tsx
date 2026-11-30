@@ -770,4 +770,49 @@ describe('GlossaryView and the session (R103)', () => {
     expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
     expect(termRequests(store)).toHaveLength(1);
   });
+
+  it('shows no terms of a logged-in user to another session, before any request', () => {
+    // A store that changes nothing by itself: what the view renders comes
+    // from this state alone.
+    const store = mockStore({
+      userSession: { token: null },
+      glossaryTerms: {
+        path: '/en/glossary',
+        items: { K: [klima] },
+        loading: false,
+        loaded: true,
+        error: null,
+        session: 'admin',
+      },
+    });
+    render(ui({}, store));
+    expect(screen.queryByRole('link', { name: 'Klima' })).toBeNull();
+    expect(screen.queryByText('This glossary has no terms yet.')).toBeNull();
+  });
+
+  it('requests the terms for the session of the reader', () => {
+    const store = mockStore({ userSession: { token: admin } });
+    render(ui({}, store));
+    expect(store.getActions()).toEqual([
+      expect.objectContaining({ path: '/en/glossary', session: 'admin' }),
+    ]);
+  });
+
+  it('requests the terms of "Try again" for the current session', async () => {
+    const store = makeStore(reducer);
+    store.dispatch({ type: 'TOKEN', token: admin });
+    render(ui({}, store as never));
+    act(() => {
+      store.answer(0, { error: new Error('502') });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await act(async () => {
+      store.answer(store.requests.indexOf(termRequests(store).at(-1)!), {
+        result: { items: { K: [klima] } },
+      });
+    });
+    expect(screen.getByRole('link', { name: 'Klima' })).toBeTruthy();
+    setToken(store, null);
+    expect(screen.queryByRole('link', { name: 'Klima' })).toBeNull();
+  });
 });
