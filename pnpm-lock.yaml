@@ -1354,9 +1354,15 @@ importers:
         specifier: workspace:*
         version: link:../plone-glossary
     devDependencies:
+      '@plone/types':
+        specifier: workspace:*
+        version: link:../../core/packages/types
       '@plone/volto':
         specifier: workspace:*
         version: link:../../core/packages/volto
+      '@types/react':
+        specifier: ^18.3.1
+        version: 18.3.32
 
   packages/plone-glossary:
     dependencies:
