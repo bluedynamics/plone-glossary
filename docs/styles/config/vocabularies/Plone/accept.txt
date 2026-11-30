@@ -14,6 +14,7 @@ cacheable
 CommonJS
 Cookieplone
 doctest
+ESLint
 folderish
 fieldset
 getter

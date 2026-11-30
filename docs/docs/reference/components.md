@@ -40,6 +40,7 @@ Everything else is internal, whatever import path reaches it.
 This includes the modules under `src/core`, `src/react`, and `src/volto` with their `index.ts` files.
 It also includes the TypeScript types that the package entry does not export, and the Redux store keys `glossaryTooltipTerms` and `glossaryTerms`.
 The package makes no promise to keep them stable.
+{ref}`architecture-public` explains why the line between public and internal runs here.
 
 (components-applyconfig)=
 

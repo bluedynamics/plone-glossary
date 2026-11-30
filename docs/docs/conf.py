@@ -24,6 +24,7 @@ templates_path = ["_templates"]
 # sphinx_copybutton adds a copy button to code blocks.
 # sphinx_design provides the cards, grids, and tabs.
 # sphinx_sitemap writes sitemap.xml for search engines.
+# sphinxcontrib.mermaid renders the Mermaid diagrams of the architecture page.
 # sphinxext.opengraph writes Open Graph metadata for shared links.
 extensions = [
     "myst_parser",
@@ -31,6 +32,7 @@ extensions = [
     "sphinx_copybutton",
     "sphinx_design",
     "sphinx_sitemap",
+    "sphinxcontrib.mermaid",
     "sphinxext.opengraph",
 ]
 
@@ -151,6 +153,16 @@ myst_enable_extensions = [
     "strikethrough",  # See https://myst-parser.readthedocs.io/en/latest/syntax/optional.html#syntax-strikethrough
     "substitution",  # Use Jinja2 for substitutions. https://myst-parser.readthedocs.io/en/latest/syntax/optional.html#substitutions-with-jinja2
 ]
+
+
+# -- Mermaid configuration ----------------------------------
+
+# The browser renders the diagrams with the Mermaid script of this version.
+# A pinned version keeps the diagrams the same when the extension updates its default.
+mermaid_version = "11.12.1"
+# The diagrams are small.
+# The fullscreen viewer of the extension adds a button and a dialog that does not take the focus.
+mermaid_fullscreen = False
 
 
 # -- OpenGraph configuration ----------------------------------

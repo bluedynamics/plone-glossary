@@ -33,6 +33,7 @@ dev = [
     "sphinx-design",
     "sphinx-notfound-page",
     "sphinx-sitemap",
+    "sphinxcontrib-mermaid>=2.1.1",
     "sphinxext-opengraph",
     "vale",
 ]
