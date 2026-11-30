@@ -20,8 +20,9 @@ export interface TooltipTermsState {
   /** The mark of the latest request, see `actions.ts`. */
   mark?: object;
   /**
-   * The session the items were requested for. They are shown to no other
-   * session.
+   * The session the items were requested for, `undefined` without a login.
+   * Items of a logged-in session are shown to no other session, items
+   * requested without a login to every session.
    */
   session?: string;
   /** The session of the latest request. */
@@ -61,8 +62,9 @@ export interface GlossaryTermsState {
   /** The mark of the latest request, see `actions.ts`. */
   mark?: object;
   /**
-   * The session the items were requested for. They are shown to no other
-   * session.
+   * The session the items were requested for, `undefined` without a login.
+   * Items of a logged-in session are shown to no other session, items
+   * requested without a login to every session.
    */
   session?: string;
 }

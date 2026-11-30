@@ -83,7 +83,8 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
     (s: { glossaryTerms?: GlossaryTermsState }) => s.glossaryTerms,
   );
   const session = useSelector(sessionOf);
-  // Terms of another session count as missing: they are never shown to it.
+  // Terms of another logged-in session count as missing: they are shown to
+  // no other session. Terms requested without a login count for every one.
   const present =
     !!state && state.path === path && mayShow(state.session, session);
   const reload = needsReload(state);

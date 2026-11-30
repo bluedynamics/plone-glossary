@@ -31,8 +31,9 @@ interface State {
 /**
  * The terms the text gets tooltips from, or `null`: on a tooltip route, once
  * the terms of the content's navigation root are loaded, and only if they
- * may be shown to the current session, which terms of another session never
- * are. While they apply it returns
+ * may be shown to the current session: terms requested in a logged-in
+ * session only to that session, terms requested without a login to every
+ * session. While they apply it returns
  * the same array, so a change of the content or the route that leaves them
  * as they are re-renders no text.
  */
