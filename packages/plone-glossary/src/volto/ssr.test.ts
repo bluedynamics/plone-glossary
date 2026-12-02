@@ -5,7 +5,7 @@ import { glossaryTerms } from './reducers';
 import { glossaryAsyncPropsExtender } from './ssr';
 import { jwt, makeVoltoStore, voltoReducer } from './test-utils';
 
-const globals = globalThis as { __SERVER__?: boolean };
+const globals = globalThis as { __SERVER__?: boolean | undefined };
 const original = globals.__SERVER__;
 const originalRoutes = config.settings.nonContentRoutes;
 

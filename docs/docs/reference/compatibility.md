@@ -4,7 +4,7 @@ myst:
     "description": "The versions of Volto, React, Node.js, collective.glossary, and the browsers that plone-glossary supports and is tested with."
     "property=og:description": "The versions of Volto, React, Node.js, collective.glossary, and the browsers that plone-glossary supports and is tested with."
     "property=og:title": "Compatibility"
-    "keywords": "Plone, Volto, glossary, compatibility, React, Node.js, collective.glossary, browsers"
+    "keywords": "Plone, Volto, glossary, compatibility, React, Node.js, TypeScript, collective.glossary, browsers"
 ---
 
 # Compatibility
@@ -34,6 +34,13 @@ Volto 19.5.1 ships each of them.
 
 The continuous integration runs the unit tests and the type check against Volto 19.5.1, the lowest supported version.
 It runs the unit tests and the acceptance tests against Volto 19.8.2, the version of the development setup.
+
+(compatibility-typescript)=
+
+## TypeScript
+
+Your project's compiler checks the TypeScript source that the package ships.
+The package's own type check runs on that source with the options `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and `noPropertyAccessFromIndexSignature`.
 
 (compatibility-node)=
 

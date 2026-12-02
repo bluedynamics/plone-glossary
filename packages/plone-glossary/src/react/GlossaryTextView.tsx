@@ -10,20 +10,24 @@ import { useActivation } from './activation';
 import { GlossaryTrigger, type GlossaryTriggerProps } from './GlossaryTrigger';
 import { PlainText } from './PlainText';
 
-export interface GlossaryTextViewProps {
+/**
+ * Options that the text view passes on to the trigger of every occurrence
+ * as they are given: an option the caller leaves out stays out.
+ */
+type TriggerOptions = Pick<GlossaryTriggerProps, 'showTermHeading'>;
+
+export interface GlossaryTextViewProps extends TriggerOptions {
   text: ReactNode;
   /** `null` switches the glossary off. */
   matcher: Matcher | null;
-  showTermHeading?: boolean;
-  /** Defaults to `GlossaryTrigger`. */
-  TriggerComponent?: ComponentType<GlossaryTriggerProps>;
+  /** Defaults to `GlossaryTrigger`, also when it is `undefined`. */
+  TriggerComponent?: ComponentType<GlossaryTriggerProps> | undefined;
 }
 
-interface OccurrenceProps {
+interface OccurrenceProps extends TriggerOptions {
   text: string;
   term: string;
   definitions: string[];
-  showTermHeading?: boolean;
   TriggerComponent: ComponentType<GlossaryTriggerProps>;
 }
 
@@ -35,8 +39,8 @@ function Occurrence({
   text,
   term,
   definitions,
-  showTermHeading,
   TriggerComponent,
+  ...options
 }: OccurrenceProps): JSX.Element {
   const ref = useRef<HTMLSpanElement>(null);
   const active = useActivation(term, ref);
@@ -52,7 +56,7 @@ function Occurrence({
           text={text}
           term={term}
           definitions={definitions}
-          showTermHeading={showTermHeading}
+          {...options}
         />
       ) : (
         <PlainText text={text} />
@@ -86,8 +90,8 @@ function hasDefinitions(segment: Extract<Segment, { type: 'term' }>): boolean {
 export function GlossaryTextView({
   text,
   matcher,
-  showTermHeading,
   TriggerComponent = GlossaryTrigger,
+  ...options
 }: GlossaryTextViewProps): JSX.Element {
   const segments = useMemo(
     () => (matcher && typeof text === 'string' ? matcher.match(text) : null),
@@ -112,8 +116,8 @@ export function GlossaryTextView({
               text={segment.text}
               term={segment.key}
               definitions={segment.definitions}
-              showTermHeading={showTermHeading}
               TriggerComponent={TriggerComponent}
+              {...options}
             />
           ),
         )

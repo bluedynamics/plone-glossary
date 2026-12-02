@@ -68,7 +68,14 @@ export function needsReload(
  */
 export function readSession(token: string): string {
   try {
-    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    // The payload is the token's second part. A token without one gives an
+    // empty string here, which JSON.parse rejects below.
+    const payload = token
+      .split('.')
+      .slice(1, 2)
+      .join('')
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
     const sub: unknown = JSON.parse(atob(payload)).sub;
     return typeof sub === 'string' ? sub : token;
   } catch {

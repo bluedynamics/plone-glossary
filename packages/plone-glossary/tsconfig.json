@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
     "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "target": "es2022",
@@ -29,6 +32,7 @@
     "**/*.test.jsx",
     "**/*.test.ts",
     "**/*.test.tsx",
+    "**/test-utils.ts",
     "**/*.spec.js",
     "**/*.spec.jsx",
     "**/*.spec.ts",

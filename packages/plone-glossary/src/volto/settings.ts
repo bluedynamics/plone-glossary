@@ -29,7 +29,7 @@ export const defaultGlossarySettings: GlossarySettings = {
 
 /** The defaults merged under `config.settings.glossary`, read on every call. */
 export function getGlossarySettings(): GlossarySettings {
-  return withDefaults(config.settings?.glossary);
+  return withDefaults(config.settings?.['glossary']);
 }
 
 const BOOLEANS = [
@@ -96,12 +96,12 @@ export function withDefaults(configured?: unknown): GlossarySettings {
   const settings: Record<string, unknown> = Object.fromEntries(
     Object.entries(given).filter(([, value]) => value !== undefined),
   );
-  settings.tooltipRoutes =
-    routesOf(given.tooltipRoutes) ??
+  settings['tooltipRoutes'] =
+    routesOf(given['tooltipRoutes']) ??
     routesOf(defaultGlossarySettings.tooltipRoutes);
-  settings.tooltipRootSelector =
-    typeof given.tooltipRootSelector === 'string'
-      ? given.tooltipRootSelector
+  settings['tooltipRootSelector'] =
+    typeof given['tooltipRootSelector'] === 'string'
+      ? given['tooltipRootSelector']
       : defaultGlossarySettings.tooltipRootSelector;
   for (const key of BOOLEANS) {
     settings[key] =

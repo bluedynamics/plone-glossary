@@ -16,7 +16,7 @@ function applyConfig(config: ConfigType) {
     glossaryTooltipTerms,
     glossaryTerms,
   };
-  config.settings.glossary = withDefaults(config.settings.glossary);
+  config.settings['glossary'] = withDefaults(config.settings['glossary']);
   installSlateLeaf(config as never);
   // Applied twice, the configuration still holds one loader and one
   // extender, so the terms are requested once.

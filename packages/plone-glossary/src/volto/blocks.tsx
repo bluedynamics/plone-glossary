@@ -11,7 +11,7 @@ interface BlockViewProps {
 function TitleBlockView({ properties, metadata }: BlockViewProps): JSX.Element {
   return (
     <h1 className="documentFirstHeading">
-      <GlossaryText text={(metadata || properties).title || ''} />
+      <GlossaryText text={(metadata || properties)['title'] || ''} />
     </h1>
   );
 }
@@ -23,7 +23,7 @@ function DescriptionBlockView({
 }: BlockViewProps): JSX.Element {
   return (
     <p className="documentDescription">
-      <GlossaryText text={(metadata || properties).description || ''} />
+      <GlossaryText text={(metadata || properties)['description'] || ''} />
     </p>
   );
 }

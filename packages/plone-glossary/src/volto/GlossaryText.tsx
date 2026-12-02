@@ -50,6 +50,18 @@ function selectItems(state: State): GlossaryTerm[] | null {
 const selectLocale = (state: State) => state.intl?.locale;
 
 /**
+ * react-aria's `I18nProvider`, typed as it behaves: it takes a `locale` of
+ * `undefined` as no locale and uses its default locale then, as when the
+ * prop is left out. Its own type leaves `undefined` out under
+ * `exactOptionalPropertyTypes`. Volto's store always holds a locale; a store
+ * without one, as in tests, gets react-aria's default.
+ */
+const LocaleProvider = I18nProvider as ComponentType<{
+  locale: string | undefined;
+  children: ReactNode;
+}>;
+
+/**
  * Text with glossary tooltips. Renders plain text unless the route gets
  * tooltips and the terms of the current navigation root are loaded.
  * Without a Redux store, as in volto-slate's `serializeNodesToHtml`, there
@@ -81,13 +93,13 @@ function ConnectedGlossaryText({ text }: GlossaryTextProps): JSX.Element {
   // its wrapper when the terms arrive or go away, and changes only what lies
   // inside the wrapper.
   return (
-    <I18nProvider locale={locale}>
+    <LocaleProvider locale={locale}>
       <GlossaryTextView
         text={text}
         matcher={matcher}
         showTermHeading={settings.mentionTermInTooltip}
         TriggerComponent={TriggerComponent}
       />
-    </I18nProvider>
+    </LocaleProvider>
   );
 }

@@ -12,6 +12,11 @@ export interface ActivationOptions {
   rootSelector: string;
 }
 
+/** Options as a caller gives them: an option given as `undefined` is left out. */
+export type GivenActivationOptions = {
+  [K in keyof ActivationOptions]?: ActivationOptions[K] | undefined;
+};
+
 export const DEFAULT_ACTIVATION_OPTIONS: ActivationOptions = {
   firstOnly: false,
   rootSelector: 'main',
@@ -39,7 +44,7 @@ export interface ActivationRegistry {
   register(key: string, element: Element): () => void;
   isActive(element: Element): boolean;
   subscribe(listener: () => void): () => void;
-  configure(options: Partial<ActivationOptions>): void;
+  configure(options: GivenActivationOptions): void;
   /** Recomputes immediately, for tests. */
   flush(): void;
 }
@@ -101,16 +106,14 @@ function computeActive(
 }
 
 /** The options that are given, an option given as `undefined` is left out. */
-function given(
-  partial: Partial<ActivationOptions>,
-): Partial<ActivationOptions> {
+function given(partial: GivenActivationOptions): Partial<ActivationOptions> {
   return Object.fromEntries(
     Object.entries(partial).filter(([, value]) => value !== undefined),
   );
 }
 
 export function createActivationRegistry(
-  initial: Partial<ActivationOptions> = {},
+  initial: GivenActivationOptions = {},
 ): ActivationRegistry {
   let options: ActivationOptions = {
     ...DEFAULT_ACTIVATION_OPTIONS,

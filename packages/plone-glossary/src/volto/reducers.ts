@@ -18,15 +18,15 @@ export interface TooltipTermsState {
   /** Set when content was written since the request for these terms. */
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
-  mark?: object;
+  mark?: object | undefined;
   /**
    * The session the items were requested for, `undefined` without a login.
    * Items of a logged-in session are shown to no other session, items
    * requested without a login to every session.
    */
-  session?: string;
+  session?: string | undefined;
   /** The session of the latest request. */
-  requested?: string;
+  requested?: string | undefined;
 }
 
 /**
@@ -60,13 +60,13 @@ export interface GlossaryTermsState {
   /** Set when content was written since the request for these terms. */
   stale?: true;
   /** The mark of the latest request, see `actions.ts`. */
-  mark?: object;
+  mark?: object | undefined;
   /**
    * The session the items were requested for, `undefined` without a login.
    * Items of a logged-in session are shown to no other session, items
    * requested without a login to every session.
    */
-  session?: string;
+  session?: string | undefined;
 }
 
 interface Action {
@@ -113,7 +113,10 @@ function isFor(key: string | undefined, expected: string | null): boolean {
 }
 
 /** Whether an answer belongs to the latest request in the state. */
-function answers(action: Action, state: { mark?: object }): boolean {
+function answers(
+  action: Action,
+  state: { mark?: object | undefined },
+): boolean {
   return action.mark === state.mark;
 }
 
@@ -178,9 +181,9 @@ function joinDefinitions(
         ? entries.map((entry: unknown) => {
             if (!entry || typeof entry !== 'object') return entry;
             const joined: Record<string, unknown> = { ...entry };
-            delete joined.definition;
+            delete joined['definition'];
             // Every key is a string: a title of another type finds nothing.
-            joined.definitions = byTerm.get(joined.title as string) ?? [];
+            joined['definitions'] = byTerm.get(joined['title'] as string) ?? [];
             return joined;
           })
         : entries,

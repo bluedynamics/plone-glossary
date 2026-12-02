@@ -266,6 +266,9 @@ export function GlossaryTrigger({
     [actions],
   );
 
+  // One definition is shown as it is, several as a list.
+  const [first, ...others] = definitions;
+
   return (
     // `aria-expanded` and `aria-controls` follow every open popover, also one
     // opened by hover. The trigger's own toggle cannot tell a press during
@@ -335,7 +338,8 @@ export function GlossaryTrigger({
           onPointerLeave={actions.onPopoverLeave}
         >
           <Dialog
-            aria-label={showTermHeading ? undefined : term}
+            // Named by its heading, or by the term when it has none.
+            {...(showTermHeading ? {} : { 'aria-label': term })}
             // The dialog moves focus into itself on mount, and whenever this
             // turns false, unless it is entering. Only a pinned dialog takes
             // the focus; a preview opened by hover must leave it alone, also
@@ -347,10 +351,10 @@ export function GlossaryTrigger({
                 {term}
               </Heading>
             )}
-            {definitions.length === 1 ? (
+            {first !== undefined && others.length === 0 ? (
               <div
                 className="glossary-popover__definition"
-                dangerouslySetInnerHTML={{ __html: definitions[0] }}
+                dangerouslySetInnerHTML={{ __html: first }}
               />
             ) : (
               <ol>

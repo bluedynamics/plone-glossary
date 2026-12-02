@@ -180,7 +180,12 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
   const items = usableGroups(present && state ? state.items : {});
   const groups = Object.keys(items);
   const letters = [...ALPHABET, ...groups.filter((g) => !ALPHABET.includes(g))];
-  const sections = letters.filter((letter) => groups.includes(letter));
+  // The letters with entries, each with its entries, in the order of the
+  // letter navigation.
+  const sections = letters.flatMap((letter) => {
+    const entries = items[letter];
+    return entries ? [{ letter, entries }] : [];
+  });
   const { showAlphabetNavigation } = getGlossarySettings();
   // A failed load and an empty glossary look the same without a message.
   const loaded = present && !!state?.loaded;
@@ -261,12 +266,12 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
               {intl.formatMessage(messages.tryAgain)}
             </button>
           )}
-          {sections.map((letter) => (
+          {sections.map(({ letter, entries }) => (
             <div key={letter} className="glossary-letter">
               <h2 id={`glossary-letter-${letter}`} tabIndex={-1}>
                 {letter}
               </h2>
-              {items[letter].map((entry, index) => {
+              {entries.map((entry, index) => {
                 const id =
                   typeof entry['@id'] === 'string' ? entry['@id'] : null;
                 const variants = Array.isArray(entry.terms)

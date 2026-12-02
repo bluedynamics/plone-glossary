@@ -268,10 +268,10 @@ export function createMatcher(
       });
       last = found.index + found[0].length;
       // A search whose next match starts before `last` looks again from there.
-      for (let i = 0; i < searches.length; i += 1) {
+      for (const [i, search] of searches.entries()) {
         const next = ahead[i];
         if (next && next.index < last) {
-          ahead[i] = nextFrom(searches[i], text, last);
+          ahead[i] = nextFrom(search, text, last);
         }
       }
     }
@@ -294,8 +294,11 @@ export function createMatcher(
       const start = at;
       at += segment.text.length;
       if (segment.type === 'text') continue;
-      const begin = from[start];
-      const end = to[at - 1];
+      // The segments of `split` cover `form` from its start, and a term
+      // segment is never empty, so `start` and `at - 1` are positions in
+      // `form`. `project` gives `from` and `to` an entry for each of them.
+      const begin = from[start]!;
+      const end = to[at - 1]!;
       if (begin > last) {
         segments.push({ type: 'text', text: text.slice(last, begin) });
       }
