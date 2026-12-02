@@ -1,3 +1,0 @@
-A script that replaces the content of the element around a text, such as `shave`, which truncates text, no longer makes React fail and Volto show an error when the glossary terms arrive.
-The text that such a script writes has no tooltips.
-[Known limits](https://bluedynamics.github.io/plone-glossary/reference/known-limits.html#limits-rewritten-text) describes the cases that remain.

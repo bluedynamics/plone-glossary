@@ -1,5 +1,0 @@
-The documentation takes in what two checks of the first alpha found, one in a new Cookieplone project and one in a project that used the old add-on.
-The tutorial names the answer to Cookieplone's question "Volto Version", binds Plone and Volto to `127.0.0.1`, and describes the login button and what the focus passes on its way to the term.
-The install guide names the folder of the command for both kinds of Cookieplone projects and says how to update a prerelease.
-The migration guide asks where a text renders before you replace a call, and covers the configuration and mocks of your tests, the peer warnings, copied block views, accordions, and a review of terms and variants.
-The reference adds the wrapper of the text, text that another script rewrites, carousels, terms inside plain-text addresses, and the versions of `collective.glossary` that were checked.

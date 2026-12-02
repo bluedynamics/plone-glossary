@@ -1,6 +1,6 @@
 {
   "name": "@bluedynamics/plone-glossary",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0-alpha.1",
   "description": "Glossary tooltips and glossary views for Plone, built for Volto.",
   "main": "src/index.ts",
   "files": [
