@@ -64,7 +64,7 @@ uvx cookieplone frontend_addon
 ```
 
 Cookieplone asks several questions.
-At the question "Volto Version", type `19.8.2` and press {kbd}`Enter`.
+Type `19.8.2` at the question "Volto Version" and press {kbd}`Enter`.
 The package needs Volto 19, see {doc}`/reference/compatibility`.
 Press {kbd}`Enter` at each of the other questions to accept its default answer.
 Cookieplone creates the folder `volto-add-on`.

@@ -122,7 +122,7 @@ In an accordion, the terms of a collapsed panel get no triggers when the accordi
 A check by hand with `@eeacms/volto-accordion-block` 14 found such a mark on every collapsed panel.
 With the old add-on, its panel titles had tooltips only through a copy of `AccordionBlockViewWithTooltips`.
 The check covers no other accordion and no other version.
-{ref}`limits-hidden-content` describes panels that are hidden in other ways.
+{ref}`limits-hidden-content` describes panels that an accordion hides in other ways.
 
 If you registered your own component as `TooltipPopup`, register it as `GlossaryTrigger` instead.
 It receives other props.

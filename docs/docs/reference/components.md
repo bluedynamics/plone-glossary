@@ -154,7 +154,7 @@ You must not call it as a function.
 It behaves as follows:
 
 - A `text` that is not a string is rendered unchanged and gets no tooltips.
-- A string is rendered inside a wrapper `span.glossary-text`, see {ref}`components-text`.
+- It renders a string inside a wrapper `span.glossary-text`, see {ref}`components-text`.
 - In a string, each line break, `\n` or `\r\n`, becomes a `br` element.
   This includes a line break inside an occurrence of a term, inactive or active.
 - The text is plain when there is no Redux store, as in the function `serializeNodesToHtml` of `volto-slate`.
