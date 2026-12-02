@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { distTag, isFinal, parseVersionList } from './dist-tag.mjs';
+
+// What the registry listed for the package after 1.0.0-alpha.1: the stub
+// version it created when the package was first staged, and two alphas.
+const beforeFinal = ['0.0.0-stage', '1.0.0-alpha.0', '1.0.0-alpha.1'];
+const afterFinal = [...beforeFinal, '1.0.0-rc.0', '1.0.0'];
+
+describe('distTag', () => {
+  it('gives the first alpha of a new package latest', () => {
+    assert.equal(distTag('1.0.0-alpha.0', []), 'latest');
+  });
+
+  it('gives the first alpha latest next to the stub version', () => {
+    assert.equal(distTag('1.0.0-alpha.0', ['0.0.0-stage']), 'latest');
+  });
+
+  it('gives a later alpha latest while there is no final version', () => {
+    assert.equal(distTag('1.0.0-alpha.2', beforeFinal), 'latest');
+  });
+
+  it('gives a release candidate latest while there is no final version', () => {
+    assert.equal(distTag('1.0.0-rc.0', beforeFinal), 'latest');
+  });
+
+  it('gives 1.0.0 latest', () => {
+    assert.equal(distTag('1.0.0', beforeFinal), 'latest');
+  });
+
+  it('gives 1.0.1 latest', () => {
+    assert.equal(distTag('1.0.1', afterFinal), 'latest');
+  });
+
+  it('gives a beta after 1.0.0 its prerelease name', () => {
+    assert.equal(distTag('1.1.0-beta.0', afterFinal), 'beta');
+  });
+
+  it('gives an alpha and a release candidate after 1.0.0 their names', () => {
+    assert.equal(distTag('2.0.0-alpha.0', afterFinal), 'alpha');
+    assert.equal(distTag('1.1.0-rc.1', afterFinal), 'rc');
+  });
+
+  it('accepts a prerelease name without a number', () => {
+    assert.equal(distTag('1.1.0-beta', afterFinal), 'beta');
+  });
+
+  it('refuses a version that is not a version', () => {
+    assert.throws(() => distTag('v1.0.0', []), /not a version/);
+    assert.throws(() => distTag('1.0', []), /not a version/);
+    assert.throws(() => distTag('1.0.0+build.1', []), /not a version/);
+  });
+
+  it('refuses a prerelease name other than alpha, beta, or rc', () => {
+    assert.throws(() => distTag('1.0.0-dev.0', []), /alpha, beta, or rc/);
+    assert.throws(() => distTag('1.0.0-0', []), /alpha, beta, or rc/);
+  });
+
+  it('refuses a version in the list that is not a version', () => {
+    assert.throws(
+      () => distTag('1.1.0-beta.0', ['1.0.0', 'latest']),
+      /registry/,
+    );
+  });
+});
+
+describe('isFinal', () => {
+  it('counts a version without a prerelease part as final', () => {
+    assert.equal(isFinal('1.0.0'), true);
+  });
+
+  it('does not count the stub version 0.0.0-stage as final', () => {
+    assert.equal(isFinal('0.0.0-stage'), false);
+  });
+
+  it('does not count a prerelease as final', () => {
+    assert.equal(isFinal('1.0.0-alpha.1'), false);
+  });
+});
+
+describe('parseVersionList', () => {
+  it('reads the list that npm view prints for several versions', () => {
+    assert.deepEqual(parseVersionList('["1.0.0-alpha.0", "1.0.0"]'), [
+      '1.0.0-alpha.0',
+      '1.0.0',
+    ]);
+  });
+
+  it('reads the single string that npm view prints for one version', () => {
+    assert.deepEqual(parseVersionList('"0.0.0-stage"'), ['0.0.0-stage']);
+  });
+
+  it('reads empty input as no versions', () => {
+    assert.deepEqual(parseVersionList(' \n'), []);
+  });
+
+  it('refuses anything else', () => {
+    assert.throws(() => parseVersionList('{"error": {}}'), /npm view/);
+  });
+});
+
+describe('the command line', () => {
+  const script = fileURLToPath(new URL('./dist-tag.mjs', import.meta.url));
+  const run = (version, input) =>
+    execFileSync(process.execPath, [script, version], {
+      input,
+      encoding: 'utf8',
+    });
+
+  it('prints the dist-tag for the versions on standard input', () => {
+    assert.equal(run('1.0.0-alpha.2', JSON.stringify(beforeFinal)), 'latest\n');
+    assert.equal(run('1.1.0-beta.0', JSON.stringify(afterFinal)), 'beta\n');
+  });
+
+  it('fails with a message for a prerelease name it does not know', () => {
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [script, '1.0.0-dev.0'], {
+          input: '[]',
+          stdio: 'pipe',
+        }),
+      (error) =>
+        error.status === 1 && /alpha, beta, or rc/.test(String(error.stderr)),
+    );
+  });
+});
