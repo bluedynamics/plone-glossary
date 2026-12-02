@@ -185,7 +185,9 @@ Each one replaces the `view` of a block in `config.blocks.blocksConfig` and keep
 | `titleBlock` | `title` | `h1.documentFirstHeading` with the title through `GlossaryText` |
 | `descriptionBlock` | `description` | `p.documentDescription` with the description through `GlossaryText` |
 
-The markup and class names are the same as in Volto's own views of these blocks.
+The elements and class names are the same as in Volto's own views of these blocks.
+Unlike Volto's views, the package's views put the text into the wrapper `span.glossary-text`, see {ref}`components-text`.
+With an empty title or description, the `h1` or `p` holds the empty wrapper and is not `:empty`.
 Both views read the value from the content's metadata, and from the block's properties when there is no metadata.
 Without these configurations, the package leaves the views of both blocks as they are.
 

@@ -218,7 +218,6 @@ Tell your editors about it.
   Now each of its matches is a tab stop.
 - A term inside a link, a button, or another interactive element gets no tooltip.
   The old add-on showed tooltips inside links.
-- An element that holds `GlossaryText` with an empty text is not `:empty`, see {ref}`components-text`.
 - The start page of the site, the route `/`, gets tooltips.
   The old add-on showed none there.
   To keep the start page without tooltips, list the routes that should get them in `tooltipRoutes`.
