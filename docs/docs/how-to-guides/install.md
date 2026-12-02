@@ -19,7 +19,8 @@ The steps follow [Install an add-on in Volto](https://6.docs.plone.org/volto/dev
 Check these requirements before you start:
 
 - The project uses Volto 19.5.1 or a later version 19.
-- The project has a policy add-on, as a project that Cookieplone generates has.
+- The project has a policy add-on, as a project from Cookieplone's `project` template has.
+  In a project from Cookieplone's `frontend_addon` template, the add-on in the folder {file}`packages/` takes the place of the policy add-on.
 - The Plone site has `collective.glossary` 3.x installed and activated.
   See the [README of `collective.glossary`](https://github.com/collective/collective.glossary).
 
@@ -31,12 +32,16 @@ Check these requirements before you start:
 
 Add the package to your policy add-on.
 Run the command in the folder that holds {file}`volto.config.js`.
-In a project that Cookieplone generates, that folder is {file}`frontend/`.
+In a project from Cookieplone's `project` template, that folder is {file}`frontend/`.
+In a project from its `frontend_addon` template, it is the project's root folder.
 Replace `volto-my-project` with the name of your policy add-on.
 
 ```shell
 pnpm --filter volto-my-project add @bluedynamics/plone-glossary
 ```
+
+For a prerelease, such as `1.0.0-alpha.0`, pnpm writes the exact version into the {file}`package.json` of your policy add-on.
+To update the package, run the command again with the new version after the name, such as `@bluedynamics/plone-glossary@1.0.0-alpha.1`.
 
 (install-register)=
 
