@@ -228,6 +228,8 @@ git describe --exact-match --tags HEAD && git status --short   # the version, th
 Before you approve, check facts that a run cannot write itself.
 Anyone with write access to the repository can start a run that stages, and the trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
 Check 5 is the decisive one: it compares what npm would publish with your own pack of the tag. The others show a tampered run earlier.
+Check 5 is decisive only together with check 2: your pack runs the tag's `.pnpmfile.cjs` and `prepack`, so check 2 must show them unchanged or reviewed.
+The comparison tool and the dist-tag script must not come from the tag under review either: take them from a checkout you trust, the previous release's tag.
 
 Work in a checkout of the tag that is clean and installed as `make install` leaves it, with Volto in `core/` at the version that `mrs.developer.json` pins.
 Right after `make release` your working tree is that, if `make install` ran since `mrs.developer.json` or the lockfile last changed.
@@ -238,29 +240,38 @@ git clone https://github.com/bluedynamics/plone-glossary.git plone-glossary-<ver
 cd plone-glossary-<version> && git switch --detach refs/tags/<version> && make install
 ```
 
-Then, in that checkout:
+Then, in that checkout, with the release scripts of the previous release in a folder of their own:
 
 ```shell
 git fetch origin --tags
+trusted=$(mktemp -d) && git archive refs/tags/<previous version> scripts/release | tar -x -C "$trusted"
 git describe --exact-match --tags HEAD && git status --short   # the version, then nothing
 node -p 'require("./mrs.developer.json").core.tag + " " + require("./core/packages/volto/package.json").version'   # one version twice
 git merge-base --is-ancestor refs/tags/<version> refs/remotes/origin/main && echo "on main"
-git diff --stat refs/tags/<previous version> refs/tags/<version> -- .github/workflows/release.yml scripts/release .pnpmfile.cjs .npmrc pnpm-workspace.yaml pnpm-lock.yaml mrs.developer.json package.json packages/plone-glossary/package.json
+git diff --stat refs/tags/<previous version> refs/tags/<version> -- .github/workflows/release.yml scripts/release .pnpmfile.cjs .npmrc pnpm-workspace.yaml pnpm-lock.yaml mrs.developer.json package.json packages/plone-glossary/package.json packages/plone-glossary/.npmrc packages/plone-glossary/.npmignore packages/plone-glossary/.gitignore
 gh run list --workflow release.yml --event push --commit "$(git rev-parse 'refs/tags/<version>^{commit}')" --json headBranch,headSha,conclusion,url
 npm stage list @bluedynamics/plone-glossary
-npm view @bluedynamics/plone-glossary versions dist-tags --json | node scripts/release/dist-tag.mjs <version>
+npm view @bluedynamics/plone-glossary versions dist-tags --json | node "$trusted"/scripts/release/dist-tag.mjs <version>
 folder=$(mktemp -d) && (cd "$folder" && npm stage download <stage-id>)
 (cd packages/plone-glossary && pnpm pack --pack-destination "$folder")
-node scripts/release/compare-tarballs.mjs "$folder"/*-<stage-id>.tgz "$folder"/bluedynamics-plone-glossary-<version>.tgz
+node "$trusted"/scripts/release/compare-tarballs.mjs "$folder"/*-<stage-id>.tgz "$folder"/bluedynamics-plone-glossary-<version>.tgz
 ```
 
-The first three lines check the setup: the version and nothing, then the same version twice.
+The lines after the fetch check the setup: the version and nothing, then the same version twice.
 
-1. The tag is on `main`: the fourth line prints "on main".
-2. Nothing that the pack job runs or reads changed unnoticed. The diff covers the workflow, the release scripts, pnpm's configuration (`.pnpmfile.cjs`, `.npmrc`, `pnpm-workspace.yaml`), the lockfile, `mrs.developer.json`, and both `package.json` files. Between two releases, expect the version in both `package.json` files, and the lockfile when dependencies changed. Read every other change with `git diff refs/tags/<previous version> refs/tags/<version> -- <path>`; in `package.json` look at `scripts` (`prepack`, `postpack`), `files`, `publishConfig`, and `packageManager`.
+For `1.0.0-alpha.2`, the first release through the workflow, the previous tag has no release scripts.
+They are new in this release and were reviewed before the push, so take them from the commit of `main` that you reviewed, and check that the tag has the same ones:
+
+```shell
+trusted=$(mktemp -d) && git archive <reviewed commit> scripts/release | tar -x -C "$trusted"
+git diff --stat <reviewed commit> refs/tags/<version> -- .github/workflows/release.yml scripts/release   # nothing
+```
+
+1. The tag is on `main`: the `merge-base` line prints "on main".
+2. Nothing that the pack job or your own pack runs or reads changed unnoticed. The diff covers the workflow, the release scripts, pnpm's configuration (`.pnpmfile.cjs`, `.npmrc`, `pnpm-workspace.yaml`), the lockfile, `mrs.developer.json`, both `package.json` files, and the package's `.npmrc`, `.npmignore`, and `.gitignore`, which npm and pnpm read when they pack. The package has no `.npmrc` and no `.npmignore` today, so a line for either means that one appeared. Between two releases, expect the version in both `package.json` files, and the lockfile when dependencies changed. Read every other change with `git diff refs/tags/<previous version> refs/tags/<version> -- <path>`; in `package.json` look at `scripts` (`prepack`, `postpack`), `files`, `publishConfig`, and `packageManager`.
 3. The push of the tag started the run that staged: `gh` lists exactly one run, with `headBranch` the version, `headSha` the tagged commit, and `conclusion` success.
-4. npm lists exactly one staged version of the package. Its version is the tag, and its tag is the dist-tag that `scripts/release/dist-tag.mjs` prints.
-5. The staged tarball has the contents of your own pack of the tag: the comparison prints "The tarballs have the same contents". When it refuses the staged tarball, which a pack would not produce, reject the version. When it reports a difference, check the setup lines first.
+4. npm lists exactly one staged version of the package. Its version is the tag, and its tag is the dist-tag that the trusted `dist-tag.mjs` prints.
+5. The staged tarball has the contents of your own pack of the tag: the trusted comparison prints "The tarballs have the same contents". When it refuses the staged tarball, which a pack would not produce, reject the version. When it reports a difference, check the setup lines first.
 
 Then open the tab "Staged Packages" in the account settings on npmjs.com, approve the version, and confirm with the second factor; `npm stage approve <stage-id>` in a terminal does the same.
 The registry then needs a few minutes, for the first alpha about six; until then `npm view` shows the old state.
