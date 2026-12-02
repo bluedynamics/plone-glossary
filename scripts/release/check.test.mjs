@@ -201,6 +201,19 @@ describe('evaluate', () => {
     assert.match(result.warnings.join('\n'), /back from 1\.0\.0-alpha\.1/);
   });
 
+  it('fails a dry run of an unpublished version that would move backwards', () => {
+    // A dry run reports what a real run would do; the warning is only for a
+    // version that is published already.
+    const result = evaluate({
+      ...facts,
+      ...afterFinal,
+      ...version('1.0.5'),
+      dryRun: true,
+    });
+    assert.match(result.errors.join('\n'), /back from 1\.1\.0/);
+    assert.deepEqual(result.warnings, []);
+  });
+
   it('stops when the dist-tag on the registry is not a version', () => {
     assert.throws(
       () => evaluate({ ...facts, distTags: { latest: 'banana' } }),

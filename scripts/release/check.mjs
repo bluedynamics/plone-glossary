@@ -15,8 +15,11 @@
 //   version already,
 // - the dist-tag cannot be computed, see dist-tag.mjs, or the version is
 //   lower than the one that dist-tag points to now.
-// A dry run only warns about a version on the registry, so that it can
-// rehearse the packing of a released tag; every other failure fails it too.
+// A dry run reports what a real run would do. It only warns about a version
+// on the registry and about that version's dist-tag pointing higher, so that
+// it can rehearse the packing of a released tag; every other failure,
+// including an unpublished version that would move its dist-tag backwards,
+// fails it too.
 // It reports all failures at once. In GitHub Actions it writes the outputs
 // version, dist-tag, published, published-integrity, and published-tarball.
 import { execFileSync, spawnSync } from 'node:child_process';
