@@ -41,7 +41,8 @@ pnpm --filter volto-my-project add @bluedynamics/plone-glossary
 ```
 
 The command installs the version that carries the dist-tag `latest`.
-Until the release of version 1.0.0, that is the newest prerelease.
+Before version 1.0.0, that is the newest prerelease.
+From version 1.0.0 on, it is the newest final version.
 For a prerelease, such as `1.0.0-alpha.0`, pnpm writes the exact version into the {file}`package.json` of your policy add-on.
 
 To update the package, run the command with `@latest` after the name:
