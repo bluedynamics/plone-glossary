@@ -30,8 +30,8 @@ When goals conflict, the earlier one wins.
 | `cypress/` | Acceptance tests and their fixture |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
-| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files |
-| `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job against Volto 19.5.1 with unit tests and type check, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request |
+| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, each with tests for Node's own test runner |
+| `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job against Volto 19.5.1 with unit tests and type check, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
 | `volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
 
 ## Architecture rules
@@ -95,7 +95,7 @@ make install     # fetch Volto into core/, install, build Volto's dependencies
 make lint        # ESLint without warnings, Prettier, Stylelint, the type check (source, tests, demo, options per tsconfig),
                  # and the check that the guides show the demo's code
 make format      # fix what can be fixed automatically
-make ci-test     # unit tests with coverage thresholds
+make ci-test     # unit tests with coverage thresholds, then the tests of the release scripts
 make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs them
                  # it compares the whole working tree, so it also fails on any uncommitted change: commit first
 ```
@@ -166,38 +166,76 @@ Do not add unreachable guard branches to satisfy them.
 - A commit or a text on the forge (issue, pull request, comment, release note) that an AI model helped with ends with the trailer `Assisted-by: <model name>`. No `Co-Authored-By`, no "Generated with" footer, no email address.
 - Maintainers work directly on `main`. Do not create branches or pull requests unless the maintainer asks for one. Contributions from outside come as pull requests.
 - After the first release, every change that a user of the package can notice gets a news fragment in `packages/plone-glossary/news/`, named `<issue or +slug>.<type>` with the type `breaking`, `feature`, `bugfix`, `internal`, `documentation`, or `tests`. The fragments in the folder before the first release are that release's; until then, change them instead of adding more. The Changelog workflow requires a fragment in every pull request unless it carries the label `skip changelog`.
-- Pushing needs the maintainer's go-ahead. Tagging, creating a release, and publishing to npm need explicit approval each time.
+- Pushing needs the maintainer's go-ahead. Tagging, creating a release, and publishing to npm need explicit approval each time. For the publish, the maintainer gives it by approving the staged version on npmjs.com.
 - Do not commit working notes such as plans, specifications, and review ledgers; keep them in a folder that git ignores. Do not commit coverage or build output.
 
 ### Releasing
 
 The maintainer releases, never an agent; the steps are written down here once.
-Releases go through `make release` and `make release-dry-run` only, which refuse to run without a version on make's command line.
-The release tool does everything but the publish.
-The maintainer publishes from a terminal, where npm asks for the second factor in the way the account needs.
+A release has two halves.
+`make release` writes the version and the changelog, commits, tags, pushes, and creates the GitHub release.
+It refuses to run without a version on make's command line.
+The pushed tag starts the workflow `.github/workflows/release.yml`, which stages the package on npm through trusted publishing (OIDC), with provenance.
+It needs no npm token and no secret.
+A staged version is not public until the maintainer approves it on npmjs.com with the second factor.
+
+The workflow needs a trusted publisher on npmjs.com: the package's settings, section "Trusted publishing", publisher GitHub Actions.
+Add it on the day of the first release through the workflow.
+A new trusted publisher expires unless a publish through it succeeds within two days; delete an expired one and add it again.
+npm's documentation does not say whether staging alone counts as that publish, so approve the first staged version within the two days.
+npm does not check the values when they are saved, and they are case-sensitive.
+A trusted publisher cannot be changed, only deleted and added again.
+
+| Field | Value |
+| --- | --- |
+| Organization or user | `bluedynamics` |
+| Repository | `plone-glossary` |
+| Workflow filename | `release.yml` |
+| Environment name | empty, the workflow uses no GitHub environment |
+| Allowed actions | `npm stage publish` only, which is always allowed; leave `npm publish` and `npm dist-tag` off |
 
 ```shell
-git status --short && git tag    # both print nothing; before the first release there is no tag
-npm whoami                       # an account that may publish under @bluedynamics
-CI=true make release-dry-run VERSION=1.0.0-alpha.0 RELEASE_OPTS="--npm.allowSameVersion --no-plonePrePublish.publish"
-GITHUB_TOKEN=$(gh auth token) make release VERSION=1.0.0-alpha.0 RELEASE_OPTS="--npm.allowSameVersion --no-plonePrePublish.publish"
+git status --short && git tag    # nothing, then the tags of the earlier releases
+npm view @bluedynamics/plone-glossary versions dist-tags
+CI=true make release-dry-run VERSION=1.0.0-alpha.2 RELEASE_OPTS="--no-plonePrePublish.publish"
+GITHUB_TOKEN=$(gh auth token) make release VERSION=1.0.0-alpha.2 RELEASE_OPTS="--no-plonePrePublish.publish"
 git describe --exact-match --tags HEAD && git status --short   # the version, then nothing
-cd packages/plone-glossary && pnpm publish --tag alpha
-npm view @bluedynamics/plone-glossary dist-tags
+gh run list --workflow release.yml --limit 1                   # the run that the tag started
 ```
 
-- `CI=true` keeps the dry run from opening the browser on a prefilled GitHub release form, where a click would create the tag and a release. The dry run still writes a changed version into `packages/plone-glossary/package.json`; restore the file. `--npm.allowSameVersion` is needed only when `package.json` already has the version, as for the first alpha. `pnpm pack --dry-run` leaves copies of `README.md` and `LICENSE` in the package folder, ignored by git.
-- `make release` writes the version, builds `CHANGELOG.md` from the news fragments and deletes them, commits "Release <version>", tags `<version>`, pushes `main` with every annotated tag on it that the remote lacks, and creates the GitHub release, a prerelease for a prerelease version. It asks before each of the last four steps. `--no-plonePrePublish.publish` keeps it from publishing.
-- Publish at the tagged commit; pnpm does not check that. pnpm checks that the branch is `main` or `master` (on another branch it asks), that the tree is clean, and that the branch is not behind its upstream as of the last fetch. `prepack` copies `README.md` and `LICENSE` into the tarball. The dist-tag follows the version: `--tag alpha` for an alpha, `--tag beta` for a beta, none for a final version. npm refuses a prerelease without a tag.
-- The registry normally also points `latest` at the first version of a new package. Check it with `npm view`, and set it with `npm dist-tag add @bluedynamics/plone-glossary@<version> latest` if a plain install should get this version.
-- After the publish the registry needs time. npm prints "Your package is being processed and may take a few minutes to become available", and until then `npm view` answers 404; for the first alpha that took about six minutes. Wait and ask again. Do not publish a second time: the registry answers 409, "Cannot publish over previously staged version", which means that the first upload arrived. For the first version of the package the registry also created a stub version `0.0.0-stage` by itself.
-- With one-time codes the tool can publish instead: leave out `--no-plonePrePublish.publish`, add `--ci` to `RELEASE_OPTS`, and set `npm_config_otp=<code>`. An npm token that may bypass two-factor authentication also works.
+- `CI=true` keeps the dry run from opening the browser on a prefilled GitHub release form, where a click would create the tag and a release. The dry run still writes a changed version into `packages/plone-glossary/package.json`; restore the file.
+- `make release` writes the version, builds `CHANGELOG.md` from the news fragments and deletes them, commits "Release <version>", tags `<version>`, pushes `main` with every annotated tag on it that the remote lacks, and creates the GitHub release, a prerelease for a prerelease version. It asks before each of the last four steps. `--no-plonePrePublish.publish` keeps it from publishing; the workflow does that.
+- The workflow's job "Check and pack" fails unless the tag equals the version in both `package.json` files, the tagged commit is on `main`, and the version is not on npm yet. Its Node.js is pinned in `NODE_VERSION`; staging needs npm 11.15.0 or later, and the job checks that. It computes the dist-tag, fetches Volto into `core/`, installs the package's dependencies without their scripts, and packs with pnpm as `pnpm publish` did: the `workspace:` specifiers are replaced, and `prepack` copies `README.md` and `LICENSE` in. It checks the tarball against the file list that npm derives from the `files` field and rehearses the staging with npm's `--dry-run`.
+- The job "Stage on npm" stages exactly that tarball with `npm stage publish --provenance` under the dist-tag. It is the only job that may request an OIDC token. The run's summary lists the version, the dist-tag, the number of files, the checksums, and the stage ID.
+- To approve, sign in on npmjs.com and open the tab "Staged Packages" in the account settings. Compare name, version, dist-tag, and shasum with the run's summary, approve, and confirm with the second factor. `npm stage approve <stage-id>` in a terminal does the same.
+- Then the registry needs a few minutes, for the first alpha about six; until then `npm view` shows the old state. Check with `npm view @bluedynamics/plone-glossary dist-tags`.
+- The dist-tag is computed, never typed. A final version gets `latest`. A prerelease gets `latest` while npm has no final version of the package, and afterwards its prerelease name, `alpha`, `beta`, or `rc`; another prerelease name fails the run. The stub version `0.0.0-stage`, which the registry created at the first upload, is not a final version. `npm view @bluedynamics/plone-glossary versions --json | node scripts/release/dist-tag.mjs <version>` prints the dist-tag.
+- A prerelease dist-tag that points below `latest` is stale. `alpha` points to `1.0.0-alpha.1`, published by hand. Once `npm view` shows the first prerelease from the workflow under `latest`, remove `alpha` with `npm dist-tag rm @bluedynamics/plone-glossary alpha`, which asks for the second factor. After a final version, do the same for `alpha`, `beta`, and `rc`.
 
 If a step fails:
 
-- The push: nothing is on npm yet. The commit, the tag, and `packages/plone-glossary/.changelog.draft` stay local. If `origin/main` moved, rebase onto it and tag the release commit again. Push with `git push --follow-tags origin main`, create the GitHub release as in the next point, then publish.
-- The GitHub release, after the push: run `gh release create <version> --prerelease --title <version> --notes-file packages/plone-glossary/.changelog.draft` (without `--prerelease` for a final version), then remove the draft. Until it is gone, the tree is unclean and pnpm refuses to publish.
-- The publish, or it was forgotten: check with `npm view @bluedynamics/plone-glossary@<version> version`. Publish from the tag with `git switch --detach <version>`, `git status --short` (prints nothing), and `pnpm publish --tag <dist-tag> --no-git-checks` in the package folder, then `git switch main`. A detached HEAD fails pnpm's git checks, and the option also skips its clean-tree check. A version number on npm can never be used again.
+- The push: nothing is on npm yet. The commit, the tag, and `packages/plone-glossary/.changelog.draft` stay local. If `origin/main` moved, rebase onto it and tag the release commit again. Push with `git push --follow-tags origin main`, which starts the workflow, and create the GitHub release as in the next point.
+- The GitHub release, after the push: run `gh release create <version> --prerelease --title <version> --notes-file packages/plone-glossary/.changelog.draft` (without `--prerelease` for a final version), then remove the draft.
+- The job "Check and pack": nothing is on npm. Its annotations name the cause. If the cause is in the tagged commit, release the next version with a fix. Otherwise fix the cause and run the workflow again, with "Re-run all jobs" on the run's page or with the manual start.
+- The job "Stage on npm": nothing is on npm. The log of its step "Stage" names the reason, mostly a trusted publisher that does not match or that expired. Fix it and use "Re-run failed jobs"; the run keeps the checked tarball for 14 days.
+- The manual start: on GitHub, Actions, workflow "Release", "Run workflow", "Use workflow from" the tag (tab "Tags"), the version as `tag`, "Dry run" off. In a terminal: `gh workflow run release.yml --ref <version> -f tag=<version> -f dry_run=false`. A run that stages must start from the tag, so that the provenance names the tagged commit. A dry run, the default, may start from `main` and stages nothing. For a version on npm it checks that the tarball is byte for byte the published one.
+- Staged, but wrong: reject it in the tab "Staged Packages", or with `npm stage reject <stage-id>`; both ask for the second factor. Then the version can be staged again, with another dist-tag too. A version that was approved can never be published again.
+
+The fallback, when the workflow cannot stage, is the manual publish that published `1.0.0-alpha.0` and `1.0.0-alpha.1`.
+Reject a staged version of the same number first: the registry refuses a version that is staged.
+A publish from a terminal has no provenance.
+Right after `make release`, on `main` at the tagged commit:
+
+```shell
+npm whoami        # an account that may publish under @bluedynamics
+npm view @bluedynamics/plone-glossary versions --json | node scripts/release/dist-tag.mjs <version>   # the dist-tag
+git describe --exact-match --tags HEAD && git status --short   # the version, then nothing
+cd packages/plone-glossary && pnpm publish --tag <dist-tag>
+```
+
+- pnpm checks that the branch is `main`, that the tree is clean, and that the branch is not behind its upstream as of the last fetch. It does not check that HEAD is the tag. `prepack` copies `README.md` and `LICENSE` into the tarball. npm asks for the second factor.
+- When `main` has moved on, publish from the tag: `git switch --detach <version>`, `git status --short` (prints nothing), `pnpm publish --tag <dist-tag> --no-git-checks` in the package folder, then `git switch main`. A detached HEAD fails pnpm's git checks, and the option also skips its clean-tree check.
+- While `npm view` still answers 404, wait, and do not publish a second time: the registry answers 409, "Cannot publish over previously staged version", which means that the first upload arrived.
 
 ## Writing
 
