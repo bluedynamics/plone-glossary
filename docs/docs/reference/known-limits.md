@@ -16,7 +16,7 @@ Each limit is one of the following:
 - a behavior that comes from React, Volto, or the backend
 - a behavior whose fix would need a redesign or would cost something else
 
-None of the limits breaks the page, with one exception that {ref}`limits-rewritten-text` describes.
+None of the limits breaks the page, except in the cases that {ref}`limits-rewritten-text` describes.
 
 (limits-matching)=
 
@@ -78,21 +78,29 @@ Content hidden in other ways, such as a height of zero, stays in the tab order, 
 Content marked with `aria-hidden="true"` or `inert` gets no tooltips.
 
 A carousel that moves its inactive slides out of view hides them in another way.
-The triggers in those slides are tab stops, unless the carousel marks the slides with `aria-hidden="true"` or `inert`, or hides them with `display: none`.
+The triggers in those slides stay tab stops.
+A carousel that marks the slides with `aria-hidden="true"` or `inert` gives them no triggers.
+A carousel that hides them with `display: none`, `visibility: hidden`, or the `hidden` attribute takes their triggers out of the tab order.
 
 (limits-rewritten-text)=
 
 ### Text that another script rewrites
 
-Some scripts rewrite the text of an element after React has rendered it, for example to truncate a long text.
+Some scripts replace the content of an element after React has rendered it.
+An example is `shave`, which truncates a long text by setting the text of the element.
 Such a script also removes the package's wrapper `span.glossary-text` from that element.
 The text that the script writes has no tooltips.
 The page keeps working when the terms arrive later, when they go away, and when the text changes.
 It also keeps working when the page removes the element together with the text.
 
 If the page removes only the text and keeps the rewritten element, React cannot remove the wrapper from that element.
-React then reports an error, as it does for any node that it rendered there.
+A `text` that changes from a string to a value that `GlossaryText` passes through, such as an element, counts as removing the text.
+React then throws an error, as it does for any node that it rendered there.
 Volto shows an error message instead of the content.
+
+A script must not change the content of the wrapper `span.glossary-text`, and must not be applied to the wrapper itself.
+React owns that content.
+When the terms arrive, React then throws an error, or it writes the whole text back.
 
 (limits-page-changes)=
 

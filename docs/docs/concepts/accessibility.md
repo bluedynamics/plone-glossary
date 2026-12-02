@@ -86,7 +86,7 @@ It would have to rebuild the markup of blocks that it does not own.
 
 This choice matters most for teasers and cards.
 Volto's teaser block renders its title and description inside one link.
-A wrapper with `GlossaryText` would have no effect there.
+Rendering the description through `GlossaryText` would have no effect there.
 A card keeps its tooltips when only its title is the link and its description stands outside it.
 The whole card can still respond to a click through the link's enlarged click area.
 The acceptance tests check such a card.

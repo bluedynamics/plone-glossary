@@ -153,8 +153,9 @@ You must not call it as a function.
 
 It behaves as follows:
 
-- A `text` that is not a string is rendered unchanged and gets no tooltips.
 - It renders a string inside a wrapper `span.glossary-text`, see {ref}`components-text`.
+- A `text` of `null`, `undefined`, `true`, or `false` gets the empty wrapper, as an empty string does.
+- Any other `text` that is not a string is rendered unchanged and gets no tooltips.
 - In a string, each line break, `\n` or `\r\n`, becomes a `br` element.
   This includes a line break inside an occurrence of a term, inactive or active.
 - The text is plain when there is no Redux store, as in the function `serializeNodesToHtml` of `volto-slate`.
@@ -303,24 +304,32 @@ The package's trigger behaves as follows:
 ## Markup of a text
 
 `GlossaryText` renders a string inside a wrapper `span` with the class `glossary-text`.
-An empty string gets the wrapper as well.
-A `text` that is not a string gets no wrapper.
+An empty string gets the empty wrapper.
+So do `null`, `undefined`, `true`, and `false`, which React renders as nothing.
+An element that holds `GlossaryText` with an empty text is therefore not `:empty`.
+Any other `text`, such as an element, an array, or a number, gets no wrapper.
 
 ```html
 <span class="glossary-text">The <span class="glossary-term">climate</span> of a region changes slowly.</span>
 ```
 
 The wrapper is the same element on the server and in the browser.
-It stays the same element when the terms arrive or go away, with or without a match, and when the text changes.
-A project that must style the text, or keep another script away from it, selects this element.
+It stays the same element when the terms arrive or go away, with or without a match.
+It also stays when the text changes, as long as the text is a string or a value that React renders as nothing.
+To style the text, select this element.
 The package's stylesheet sets no rule on it.
 
 The package adds, removes, and replaces nodes only inside elements that it renders itself.
-In the element that holds `GlossaryText`, it renders the wrapper once and leaves it there until `GlossaryText` goes away.
-When another script rewrites that element, the text there loses its tooltips, see {ref}`limits-rewritten-text`.
+The exception is the popover, which react-aria-components renders in a portal at the end of `body`.
+In the element that holds `GlossaryText`, the package renders the wrapper once and leaves it there until `GlossaryText` goes away.
+A script that replaces the content of that element, such as `shave`, removes the wrapper.
+The text there then loses its tooltips.
+Apply such a script to the element that holds `GlossaryText`, never to the wrapper or to its content.
+{ref}`limits-rewritten-text` describes what happens otherwise.
 
-In a Slate text, `volto-slate` wraps the `span.glossary-text` of a text run in another `span` with an empty `class` attribute.
-An empty text run or a run of only whitespace gets neither of them.
+In a Slate text, `volto-slate` wraps the `span.glossary-text` of a text run in another `span`.
+The `class` attribute of that `span` is empty unless the run has a style.
+An empty text run or a run of only whitespace gets no `span.glossary-text`.
 That markup exists only on the page and is not stored.
 
 (components-occurrence)=
@@ -456,7 +465,7 @@ Its stylesheet sets rules only on its own classes.
 
 | Class | Element |
 | --- | --- |
-| `glossary-text` | The wrapper of every string that `GlossaryText` renders. |
+| `glossary-text` | The wrapper of a text that `GlossaryText` renders, see {ref}`components-text`. |
 | `glossary-term` | The wrapper of every occurrence. |
 | `glossary-term--active` | The wrapper of an active occurrence, in addition to `glossary-term`. |
 | `glossary-term__trigger` | The trigger inside an active wrapper. |

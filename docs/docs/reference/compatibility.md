@@ -70,12 +70,13 @@ It uses two of its REST API endpoints:
 - `@glossary_terms` for the list of terms in the glossary view
 
 The acceptance tests run with `collective.glossary` 3.1.0 on Plone 6.2.3, in the container image `plone/server-acceptance:6.2.3`.
+Their site is multilingual, with the language roots `/en`, `/de`, and `/it`.
+Its answers carry no `Cache-Control` header.
+
 The tests run against no other version of `collective.glossary`.
 A check by hand in one project used `collective.glossary` 3.0.2.
 The tooltips, the glossary view, and the term view worked there.
 That check is not part of the tests and is not repeated for new versions of the package.
-Their site is multilingual, with the language roots `/en`, `/de`, and `/it`.
-Its answers carry no `Cache-Control` header.
 
 The tests of requests after a write and after a change of the logged-in person also run against a second site.
 The continuous integration runs them there in Electron and in Firefox.

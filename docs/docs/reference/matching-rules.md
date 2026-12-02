@@ -37,7 +37,7 @@ Punctuation, symbols, spaces, and hyphens are word boundaries.
 | `Klima` with the variant `Klimas` | `des Klimas` | `des [Klimas]` |
 | `Klima` | `info@klima.at` | `info@[klima].at` |
 
-A term also matches inside an e-mail address or a web address that a text holds as plain text.
+A term also matches inside an email address or a web address that a text holds as plain text.
 The characters around it, such as `@`, `.`, and `/`, are word boundaries.
 
 An inflected form, such as a plural or a genitive, is another word.

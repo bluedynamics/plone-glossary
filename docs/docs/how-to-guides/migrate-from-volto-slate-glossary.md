@@ -73,13 +73,15 @@ Before you replace a use of `TextWithGlossaryTooltips`, look where its text rend
 - Inside a link, a button, or another control, `GlossaryText` shows no tooltip.
   Render the text as it is there.
   To keep tooltips in a card that links to another page, restructure the card as {doc}`tooltips-in-cards` shows.
-- In an element that another script rewrites, such as a script that truncates text, the text loses its tooltips when the script rewrites it.
-  {ref}`limits-rewritten-text` describes what else to expect.
+- In an element whose content a script replaces, such as `shave`, which truncates text, the text loses its tooltips when the script replaces it.
+  You can render `GlossaryText` there.
+  Apply the script to that element, never to the `span.glossary-text` inside it.
+  {ref}`limits-rewritten-text` describes the limits.
 
-Replace every other use with the component `GlossaryText`.
+Outside controls, replace each use with the component `GlossaryText`.
 Your code may call the old function or render it as an element.
 In both cases, render `GlossaryText` as an element.
-The old code called the function:
+Old code that called the function:
 
 ```jsx
 description = TextWithGlossaryTooltips({ text: description });
@@ -216,6 +218,7 @@ Tell your editors about it.
   Now each of its matches is a tab stop.
 - A term inside a link, a button, or another interactive element gets no tooltip.
   The old add-on showed tooltips inside links.
+- An element that holds `GlossaryText` with an empty text is not `:empty`, see {ref}`components-text`.
 - The start page of the site, the route `/`, gets tooltips.
   The old add-on showed none there.
   To keep the start page without tooltips, list the routes that should get them in `tooltipRoutes`.

@@ -195,11 +195,12 @@ Until they arrive, `GlossaryText` renders plain text.
 When they arrive, it renders again with the matcher.
 
 Both renders put a string into the same element, the wrapper `span.glossary-text`.
-Every later change happens inside elements that the package renders itself.
-The reason is that another script may rewrite the element around the text, for example to truncate it.
+Every later change of the text happens inside elements that the package renders itself.
+Only the popover lies elsewhere, in a portal at the end of `body`.
+The reason for the wrapper is that a script may replace the content of the element around the text, for example to truncate it.
 React cannot replace nodes that such a script has already removed.
 It can still change the wrapper, also after the script has taken it out of the page.
-{ref}`limits-rewritten-text` describes what the reader sees then.
+{ref}`limits-rewritten-text` describes what the reader sees then, and the cases the wrapper does not cover.
 
 Each occurrence first renders as a wrapper `span.glossary-term` around its text.
 After it is mounted, it registers the wrapper with the activation registry.
