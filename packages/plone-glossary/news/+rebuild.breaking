@@ -1,4 +1,0 @@
-`@bluedynamics/plone-glossary` is a new start under a new name.
-It is a rebuild of `@rohberg/volto-slate-glossary` and has no backward compatibility with it.
-Imports, settings, and the markup of the tooltips change.
-[Migrate from `volto-slate-glossary`](https://bluedynamics.github.io/plone-glossary/how-to-guides/migrate-from-volto-slate-glossary.html) describes the steps.
