@@ -5,8 +5,10 @@
 // It fails when
 // - the folder holds anything but one tarball with the name that pnpm gives
 //   the package's tarball,
-// - package.json in the tarball names another package or version, or still
-//   has a `workspace:` specifier,
+// - package.json in the tarball names another package or version, still has
+//   a `workspace:` specifier, has a field `tag` or a publishConfig other than
+//   public access (npm would take them as options), or a development
+//   dependency on another Volto than the core entry of mrs.developer.json,
 // - README.md or LICENSE is missing,
 // - the files differ from the list that `npm pack --dry-run` derives from the
 //   `files` field of packages/plone-glossary/package.json,
@@ -19,11 +21,11 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PACKAGE_DIR } from './constants.mjs';
+import { PACKAGE_DIR, PACKAGE_NAME, PUBLISH_CONFIG } from './constants.mjs';
 import { report, setOutputs } from './report.mjs';
-import { compareContents, readTarball } from './tarball.mjs';
+import { compareContents, readTarball, sameData } from './tarball.mjs';
 
 const REQUIRED = ['package.json', 'README.md', 'LICENSE'];
 const DEPENDENCY_FIELDS = [
@@ -37,7 +39,7 @@ export function tarballName(packageName, version) {
   return `${packageName.replace(/^@/, '').replace('/', '-')}-${version}.tgz`;
 }
 
-export function manifestErrors(text, { name, version }) {
+export function manifestErrors(text, { version, voltoVersion }) {
   let manifest;
   try {
     manifest = JSON.parse(text);
@@ -45,14 +47,35 @@ export function manifestErrors(text, { name, version }) {
     return ['package.json in the tarball is not JSON.'];
   }
   const errors = [];
-  if (manifest.name !== name) {
+  if (manifest.name !== PACKAGE_NAME) {
     errors.push(
-      `package.json in the tarball names ${manifest.name}, not ${name}.`,
+      `package.json in the tarball names ${manifest.name}, not ${PACKAGE_NAME}.`,
     );
   }
   if (manifest.version !== version) {
     errors.push(
       `package.json in the tarball has the version ${manifest.version}, not ${version}.`,
+    );
+  }
+  if ('tag' in manifest) {
+    errors.push(
+      `package.json in the tarball has a field tag, which npm would stage under instead of the computed dist-tag.`,
+    );
+  }
+  if (
+    !sameData(
+      JSON.stringify(manifest.publishConfig),
+      JSON.stringify(PUBLISH_CONFIG),
+    )
+  ) {
+    errors.push(
+      `package.json in the tarball has the publishConfig ${JSON.stringify(manifest.publishConfig)}, not ${JSON.stringify(PUBLISH_CONFIG)}.`,
+    );
+  }
+  const volto = manifest.devDependencies?.['@plone/volto'];
+  if (volto !== voltoVersion) {
+    errors.push(
+      `package.json in the tarball has the development dependency @plone/volto ${volto}, but mrs.developer.json pins Volto ${voltoVersion}.`,
     );
   }
   const workspace = DEPENDENCY_FIELDS.flatMap((field) =>
@@ -114,10 +137,9 @@ const run = (command, args, options = {}) =>
 
 async function check(folder, version) {
   const errors = [];
-  const { name } = JSON.parse(
-    readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8'),
-  );
-  const expectedName = tarballName(name, version);
+  const voltoVersion = JSON.parse(readFileSync('mrs.developer.json', 'utf8'))
+    .core.tag;
+  const expectedName = tarballName(PACKAGE_NAME, version);
   const found = readdirSync(folder);
   if (found.length !== 1 || found[0] !== expectedName) {
     return {
@@ -149,7 +171,7 @@ async function check(folder, version) {
   }
   if (files.includes('package.json')) {
     const manifest = contents.get('package/package.json').toString('utf8');
-    errors.push(...manifestErrors(manifest, { name, version }));
+    errors.push(...manifestErrors(manifest, { version, voltoVersion }));
   }
 
   // npm derives the list from the `files` field on its own; its prepack and

@@ -12,10 +12,13 @@ import { tarball } from './fixtures.mjs';
 
 const name = '@bluedynamics/plone-glossary';
 const version = '1.0.0-alpha.2';
+const voltoVersion = '19.8.2';
+const expected = { version, voltoVersion };
 const manifest = (fields = {}) =>
   JSON.stringify({
     name,
     version,
+    publishConfig: { access: 'public' },
     devDependencies: { '@plone/volto': '19.8.2' },
     peerDependencies: { '@plone/volto': '>=19.5.1 <20' },
     ...fields,
@@ -32,13 +35,13 @@ describe('tarballName', () => {
 
 describe('manifestErrors', () => {
   it('passes the manifest of the package and version', () => {
-    assert.deepEqual(manifestErrors(manifest(), { name, version }), []);
+    assert.deepEqual(manifestErrors(manifest(), expected), []);
   });
 
   it('reports another name or version', () => {
     const errors = manifestErrors(
       manifest({ name: '@bluedynamics/other', version: '1.0.0' }),
-      { name, version },
+      expected,
     );
     assert.equal(errors.length, 2);
     assert.match(errors[0], /@bluedynamics\/other/);
@@ -48,21 +51,50 @@ describe('manifestErrors', () => {
   it('reports a workspace: specifier that pnpm did not replace', () => {
     const errors = manifestErrors(
       manifest({ devDependencies: { '@plone/volto': 'workspace:*' } }),
-      { name, version },
+      expected,
     );
     assert.match(errors.join('\n'), /devDependencies @plone\/volto/);
   });
 
   it('reports workspace: anywhere else in the manifest', () => {
-    const errors = manifestErrors(manifest({ description: 'workspace:*' }), {
-      name,
-      version,
-    });
+    const errors = manifestErrors(
+      manifest({ description: 'workspace:*' }),
+      expected,
+    );
     assert.match(errors.join('\n'), /workspace:/);
   });
 
   it('reports a manifest that is not JSON', () => {
-    assert.match(manifestErrors('{', { name, version })[0], /not JSON/);
+    assert.match(manifestErrors('{', expected)[0], /not JSON/);
+  });
+
+  it('reports a top-level tag, which npm would stage under', () => {
+    const errors = manifestErrors(manifest({ tag: 'latest' }), expected);
+    assert.match(errors.join('\n'), /a field tag/);
+  });
+
+  it('reports a publishConfig other than public access', () => {
+    for (const publishConfig of [
+      undefined,
+      { access: 'restricted' },
+      { access: 'public', tag: 'latest' },
+      { access: 'public', registry: 'https://registry.example/' },
+    ]) {
+      const errors = manifestErrors(manifest({ publishConfig }), expected);
+      assert.match(
+        errors.join('\n'),
+        /publishConfig/,
+        JSON.stringify(publishConfig),
+      );
+    }
+  });
+
+  it('reports a Volto version other than the one the repository pins', () => {
+    const errors = manifestErrors(
+      manifest({ devDependencies: { '@plone/volto': '19.9.9' } }),
+      expected,
+    );
+    assert.match(errors.join('\n'), /@plone\/volto 19\.9\.9.*19\.8\.2/);
   });
 });
 

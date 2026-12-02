@@ -5,6 +5,8 @@
 // It fails when
 // - the tag is not a version such as 1.2.3 or 1.2.3-alpha.4,
 // - the tag does not exist or the checkout is not at the tag,
+// - packages/plone-glossary/package.json names another package or has
+//   another repository.url than this repository,
 // - packages/plone-glossary/package.json or the root package.json has
 //   another version than the tag,
 // - the tagged commit is not on main, that is not an ancestor of
@@ -20,7 +22,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { MAIN_REF, PACKAGE_DIR, REGISTRY } from './constants.mjs';
+import {
+  MAIN_REF,
+  PACKAGE_DIR,
+  PACKAGE_NAME,
+  REGISTRY,
+  REPOSITORY_URL,
+} from './constants.mjs';
 import { compareVersions, distTag, prereleaseOf } from './dist-tag.mjs';
 import { report, setOutputs } from './report.mjs';
 
@@ -44,6 +52,16 @@ export function evaluate(facts) {
   } else if (facts.headCommit !== facts.tagCommit) {
     errors.push(
       `The checkout is not at the tag: HEAD is ${facts.headCommit}, the tag ${tag} points to ${facts.tagCommit}.`,
+    );
+  }
+  if (facts.packageName !== PACKAGE_NAME) {
+    errors.push(
+      `${PACKAGE_JSON} names ${facts.packageName}, not ${PACKAGE_NAME}.`,
+    );
+  }
+  if (facts.repositoryUrl !== REPOSITORY_URL) {
+    errors.push(
+      `${PACKAGE_JSON} has the repository.url ${facts.repositoryUrl}. npm's trusted publishing needs ${REPOSITORY_URL}.`,
     );
   }
   if (facts.packageVersion !== tag) {
@@ -183,10 +201,11 @@ async function main(args) {
     tag,
     dryRun,
     packageName: pkg.name,
+    repositoryUrl: pkg.repository?.url,
     packageVersion: pkg.version,
     rootVersion: readJson('package.json').version,
     ...readGit(tag),
-    ...(await readRegistry(pkg.name, tag)),
+    ...(await readRegistry(PACKAGE_NAME, tag)),
   };
   const result = evaluate(facts);
   const versions = facts.publishedVersions.join(', ') || 'none';

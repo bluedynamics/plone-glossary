@@ -7,6 +7,7 @@ const facts = {
   tag: '1.0.0-alpha.2',
   dryRun: false,
   packageName: '@bluedynamics/plone-glossary',
+  repositoryUrl: 'git+https://github.com/bluedynamics/plone-glossary.git',
   packageVersion: '1.0.0-alpha.2',
   rootVersion: '1.0.0-alpha.2',
   headCommit: commit,
@@ -71,6 +72,19 @@ describe('evaluate', () => {
       result.errors.join('\n'),
       /root package\.json has the version 1\.0\.0-alpha\.1/,
     );
+  });
+
+  it('fails when the package has another name', () => {
+    const result = evaluate({ ...facts, packageName: '@bluedynamics/other' });
+    assert.match(result.errors.join('\n'), /names @bluedynamics\/other/);
+  });
+
+  it('fails when repository.url is not this repository', () => {
+    const result = evaluate({
+      ...facts,
+      repositoryUrl: 'git+https://github.com/someone/plone-glossary.git',
+    });
+    assert.match(result.errors.join('\n'), /repository\.url/);
   });
 
   it('fails when the tagged commit is not on main', () => {

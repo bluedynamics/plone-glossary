@@ -65,7 +65,8 @@ const canonical = (value) => {
   return value;
 };
 
-const sameData = (first, second) => {
+// Whether two JSON texts hold the same data, in any order of the keys.
+export const sameData = (first, second) => {
   try {
     return (
       JSON.stringify(canonical(JSON.parse(first))) ===
