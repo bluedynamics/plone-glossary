@@ -266,28 +266,56 @@ describe('readTarball refuses what a pack never contains', () => {
     );
   });
 
-  it('a numeric field that is not plain octal', () => {
-    const fields = { size: 124, mode: 100, uid: 108, mtime: 136 };
-    for (const [field, offset] of Object.entries(fields)) {
+  it('a number spelled other than a pack spells it', () => {
+    // A pack writes six octal digits, a space, and a NUL into the 8-byte
+    // fields, and eleven octal digits and a space into size and mtime.
+    const spellings = {
+      mode: [100, ['0000644\0', '000644\0\0', ' 000644\0', '00000644']],
+      uid: [108, ['0000000\0', '000000  ']],
+      gid: [116, ['000000\0\0', '\x80\0\0\0\0\0\0\0']],
+      size: [124, ['00000000002\0', '0000000002  ', '000000000002']],
+      mtime: [136, ['03560116604\0', ' 3560116604 ']],
+      devmajor: [329, ['0000000\0', '00000000']],
+      devminor: [337, ['000000\0\0', '       \0']],
+    };
+    for (const [field, [offset, values]] of Object.entries(spellings)) {
+      for (const value of values) {
+        refuses(
+          [
+            entry('package/a.js', '1\n', {
+              patch: (h) => h.write(value, offset, 'latin1'),
+            }),
+          ],
+          new RegExp(`has the field ${field} spelled `),
+        );
+      }
+    }
+  });
+
+  it('a checksum spelled with eight digits, which node-tar reads on into the type', () => {
+    for (const checksum of [
+      (value) => value.toString(8).padStart(8, '0'),
+      (value) => `${value.toString(8).padStart(7, '0')}\0`,
+      (value) => `${value.toString(8).padStart(6, '0')}\0 `,
+    ]) {
+      refuses(
+        [entry('package/a.js', '1\n', { checksum })],
+        /has the field checksum spelled /,
+      );
+    }
+  });
+
+  it('an owner or group name, which a pack leaves empty', () => {
+    for (const offset of [265, 297]) {
       refuses(
         [
           entry('package/a.js', '1\n', {
-            patch: (h) => {
-              h[offset] = 0x80;
-            },
+            patch: (h) => h.write('root', offset),
           }),
         ],
-        new RegExp(`field ${field} that is not plain octal`),
+        /owner or group name/,
       );
     }
-    refuses(
-      [
-        entry('package/a.js', '1\n', {
-          patch: (h) => h.write('0000644x', 100),
-        }),
-      ],
-      /field mode that is not plain octal/,
-    );
   });
 
   it('a size that runs past the archive', () => {

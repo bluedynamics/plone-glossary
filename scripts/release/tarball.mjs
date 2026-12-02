@@ -5,9 +5,9 @@
 // gzip member without optional header fields and without trailing data;
 // ustar 00 headers with a valid checksum; regular files only, with the mode
 // 644 or 755 and a plain path below package/ that occurs once (also when
-// case is ignored); plain octal numbers; empty link name, prefix, and unused
-// header bytes; zero padding; and an end of two or more zero blocks with
-// nothing after it. npm extracts with node-tar, which reads some archives
+// case is ignored); every number spelled exactly as pnpm spells it; empty
+// link name, owner and group names, prefix, and unused header bytes; zero
+// padding; and an end of two or more zero blocks with nothing after it. npm extracts with node-tar, which reads some archives
 // differently, for example past a single zero block, around a header with a
 // wrong checksum, or with a later duplicate winning. An archive that two
 // readers could read differently is refused here.
@@ -29,15 +29,28 @@ const MAX_UNPACKED = 64 * 1024 * 1024;
 const MODES = [0o644, 0o755];
 // package/ and one or more segments of these characters, none of them . or ..
 const PATH = /^package(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+)+$/;
-const OCTAL = /^[0-7]+[ \0]*$/;
+// The numbers of a header, where they are, and how pnpm spells them.
+// node-tar (header.js, `decode`) reads mode, uid, gid, and the device numbers
+// as 8 bytes, size and mtime as 12, and the checksum as 12 bytes from its
+// start: its own 8, the type byte, and 3 bytes of the link name. Each field
+// is cut at its first NUL and then trimmed. With these spellings every field
+// ends inside its own bytes, at a NUL or at the end of a 12-byte field, so
+// node-tar reads each with the same width and value as this reader. The
+// reader accepts no field whose bytes node-tar would read with another width
+// or meaning: the name (100 bytes) must end with NULs only, and the link
+// name, owner and group names, prefix, and bytes 500 to 511, which node-tar
+// reads as a prefix or as access and change times, must be zero.
+const SIX = [/^[0-7]{6} \0$/, 'six octal digits, a space, and a NUL'];
+const ELEVEN = [/^[0-7]{11} $/, 'eleven octal digits and a space'];
 const NUMBERS = {
-  mode: [100, 8],
-  uid: [108, 8],
-  gid: [116, 8],
-  size: [124, 12],
-  mtime: [136, 12],
-  devmajor: [329, 8],
-  devminor: [337, 8],
+  checksum: [148, 8, SIX],
+  mode: [100, 8, SIX],
+  uid: [108, 8, SIX],
+  gid: [116, 8, SIX],
+  size: [124, 12, ELEVEN],
+  mtime: [136, 12, ELEVEN],
+  devmajor: [329, 8, SIX],
+  devminor: [337, 8, SIX],
 };
 const TYPES = {
   '\0': 'an old-style file',
@@ -127,28 +140,40 @@ export function readTarball(gzipped) {
       }
       return files;
     }
-    const field = (start, length, what) => {
-      const bytes = block.subarray(start, start + length);
-      const end = bytes.indexOf(0);
-      if (end !== -1 && !zero(bytes.subarray(end))) {
-        throw new Error(
-          `The tarball's entry ${index} has bytes after the end of its ${what}.`,
-        );
-      }
-      return bytes.toString('latin1', 0, end === -1 ? length : end);
-    };
-    const name = field(0, 100, 'name');
+    const nameField = block.subarray(0, 100);
+    const nameEnd = nameField.indexOf(0);
+    if (nameEnd !== -1 && !zero(nameField.subarray(nameEnd))) {
+      throw new Error(
+        `The tarball's entry ${index} has bytes after the end of its name.`,
+      );
+    }
+    const name = nameField.toString(
+      'latin1',
+      0,
+      nameEnd === -1 ? 100 : nameEnd,
+    );
     const where = `The tarball's entry ${index} (${JSON.stringify(name).slice(1, -1)})`;
     const refuse = (reason) => {
       throw new Error(`${where} ${reason}.`);
     };
 
-    const checksum = block.toString('latin1', 148, 156);
+    const numbers = {};
+    for (const [key, [start, length, [spelling, words]]] of Object.entries(
+      NUMBERS,
+    )) {
+      const text = block.toString('latin1', start, start + length);
+      if (!spelling.test(text)) {
+        refuse(
+          `has the field ${key} spelled ${JSON.stringify(text)}, but a pack writes ${words}`,
+        );
+      }
+      numbers[key] = parseInt(text, 8);
+    }
     let sum = 8 * 0x20;
     for (let at = 0; at < BLOCK; at += 1) {
       sum += at >= 148 && at < 156 ? 0 : block[at];
     }
-    if (!OCTAL.test(checksum) || parseInt(checksum, 8) !== sum) {
+    if (numbers.checksum !== sum) {
       refuse('has a wrong header checksum');
     }
     if (block.toString('latin1', 257, 265) !== 'ustar\u000000') {
@@ -169,15 +194,8 @@ export function readTarball(gzipped) {
     if (!zero(block.subarray(500, BLOCK))) {
       refuse('has bytes in the unused end of its header');
     }
-    field(265, 32, 'owner name');
-    field(297, 32, 'group name');
-    const numbers = {};
-    for (const [key, [start, length]] of Object.entries(NUMBERS)) {
-      const text = block.toString('latin1', start, start + length);
-      if (!OCTAL.test(text)) {
-        refuse(`has a field ${key} that is not plain octal`);
-      }
-      numbers[key] = parseInt(text, 8);
+    if (!zero(block.subarray(265, 329))) {
+      refuse('has an owner or group name, which a pack leaves empty');
     }
     if (!MODES.includes(numbers.mode)) {
       refuse(`has the mode ${numbers.mode.toString(8)}, not 644 or 755`);

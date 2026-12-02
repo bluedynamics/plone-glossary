@@ -7,11 +7,18 @@ const octal = (value, digits, end) =>
   `${value.toString(8).padStart(digits, '0')}${end}`;
 
 // A 512-byte ustar header. `patch` changes the block before the checksum
-// is written; `checksumOffset` makes the checksum wrong.
+// is written; `checksumOffset` makes the checksum wrong; `checksum` spells
+// the checksum's value into its 8 bytes.
 export function header(
   name,
   size,
-  { type = '0', mode = 0o644, patch = () => {}, checksumOffset = 0 } = {},
+  {
+    type = '0',
+    mode = 0o644,
+    patch = () => {},
+    checksumOffset = 0,
+    checksum = (value) => octal(value, 6, ' \0'),
+  } = {},
 ) {
   const block = Buffer.alloc(512);
   block.write(name, 0, 'latin1');
@@ -27,7 +34,7 @@ export function header(
   patch(block);
   block.fill(0x20, 148, 156);
   const sum = block.reduce((total, byte) => total + byte, 0);
-  block.write(octal(sum + checksumOffset, 6, ' \0'), 148);
+  block.write(checksum(sum + checksumOffset), 148, 'latin1');
   return block;
 }
 
