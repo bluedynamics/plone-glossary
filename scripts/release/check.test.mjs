@@ -13,8 +13,19 @@ const facts = {
   tagCommit: commit,
   onMain: true,
   publishedVersions: ['0.0.0-stage', '1.0.0-alpha.0', '1.0.0-alpha.1'],
+  distTags: { latest: '1.0.0-alpha.0', alpha: '1.0.0-alpha.1' },
   publishedIntegrity: undefined,
 };
+const afterFinal = {
+  publishedVersions: [
+    ...facts.publishedVersions,
+    '1.0.0',
+    '1.1.0',
+    '1.2.0-rc.0',
+  ],
+  distTags: { latest: '1.1.0', rc: '1.2.0-rc.0' },
+};
+const version = (tag) => ({ tag, packageVersion: tag, rootVersion: tag });
 
 describe('evaluate', () => {
   it('passes a new tag on main whose version matches', () => {
@@ -121,6 +132,62 @@ describe('evaluate', () => {
     assert.match(result.errors.join('\n'), /alpha, beta, or rc/);
   });
 
+  it('fails a final version that would move latest backwards', () => {
+    const result = evaluate({ ...facts, ...afterFinal, ...version('1.0.5') });
+    assert.match(
+      result.errors.join('\n'),
+      /1\.0\.5 would move the dist-tag latest back from 1\.1\.0/,
+    );
+  });
+
+  it('fails a prerelease that would move its dist-tag backwards', () => {
+    const result = evaluate({
+      ...facts,
+      ...afterFinal,
+      ...version('1.0.6-rc.0'),
+    });
+    assert.match(result.errors.join('\n'), /back from 1\.2\.0-rc\.0/);
+  });
+
+  it('passes a version that moves its dist-tag forward', () => {
+    const result = evaluate({
+      ...facts,
+      ...afterFinal,
+      ...version('1.2.0-rc.1'),
+    });
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.outputs['dist-tag'], 'rc');
+  });
+
+  it('passes the version that its dist-tag points to already', () => {
+    const result = evaluate({
+      ...facts,
+      ...version('1.0.0-alpha.1'),
+      distTags: { latest: '1.0.0-alpha.1' },
+      dryRun: true,
+    });
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.warnings.length, 1);
+  });
+
+  it('only warns in a dry run of a published version that is behind', () => {
+    const result = evaluate({
+      ...facts,
+      ...version('1.0.0-alpha.0'),
+      distTags: { latest: '1.0.0-alpha.1' },
+      dryRun: true,
+    });
+    assert.deepEqual(result.errors, []);
+    assert.match(result.warnings.join('\n'), /back from 1\.0\.0-alpha\.1/);
+  });
+
+  it('stops when the dist-tag on the registry is not a version', () => {
+    assert.throws(
+      () => evaluate({ ...facts, distTags: { latest: 'banana' } }),
+      /banana is not a version/,
+    );
+  });
+
   it('reports all failures at once', () => {
     const result = evaluate({
       ...facts,
@@ -145,6 +212,7 @@ describe('readRegistry', () => {
       '@bluedynamics/plone-glossary',
       '1.0.0-alpha.1',
       answer(200, {
+        'dist-tags': { latest: '1.0.0-alpha.1' },
         versions: {
           '1.0.0-alpha.0': { dist: { integrity: 'sha512-a' } },
           '1.0.0-alpha.1': { dist: { integrity: 'sha512-b' } },
@@ -155,6 +223,7 @@ describe('readRegistry', () => {
       '1.0.0-alpha.0',
       '1.0.0-alpha.1',
     ]);
+    assert.deepEqual(facts.distTags, { latest: '1.0.0-alpha.1' });
     assert.equal(facts.publishedIntegrity, 'sha512-b');
   });
 

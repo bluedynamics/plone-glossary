@@ -11,7 +11,8 @@
 //   refs/remotes/origin/main,
 // - the registry cannot be read, does not know the package, or has the
 //   version already,
-// - the dist-tag cannot be computed, see dist-tag.mjs.
+// - the dist-tag cannot be computed, see dist-tag.mjs, or the version is
+//   lower than the one that dist-tag points to now.
 // A dry run only warns about a version on the registry, so that it can
 // rehearse the packing of a released tag; every other failure fails it too.
 // It reports all failures at once. In GitHub Actions it writes the outputs
@@ -20,7 +21,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { MAIN_REF, PACKAGE_DIR, REGISTRY } from './constants.mjs';
-import { distTag, prereleaseOf } from './dist-tag.mjs';
+import { compareVersions, distTag, prereleaseOf } from './dist-tag.mjs';
 import { report, setOutputs } from './report.mjs';
 
 const PACKAGE_JSON = `${PACKAGE_DIR}/package.json`;
@@ -80,6 +81,15 @@ export function evaluate(facts) {
     tagForNpm = distTag(tag, facts.publishedVersions);
   } catch (error) {
     errors.push(error.message);
+  }
+  const current = facts.distTags[tagForNpm];
+  if (current !== undefined && compareVersions(tag, current) < 0) {
+    const message = `${tag} would move the dist-tag ${tagForNpm} back from ${current}. A dist-tag never moves backwards: publish such a version by hand with another dist-tag, see AGENTS.md, section "Releasing".`;
+    if (published && facts.dryRun) {
+      warnings.push(message);
+    } else {
+      errors.push(message);
+    }
   }
   return {
     errors,
@@ -147,9 +157,10 @@ export async function readRegistry(name, version, fetchImpl = fetch) {
   if (!response.ok) {
     throw new Error(`The registry answered ${response.status} for ${url}.`);
   }
-  const { versions = {} } = await response.json();
+  const { versions = {}, 'dist-tags': distTags = {} } = await response.json();
   return {
     publishedVersions: Object.keys(versions),
+    distTags,
     publishedIntegrity: versions[version]?.dist?.integrity,
   };
 }

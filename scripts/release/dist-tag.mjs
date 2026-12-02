@@ -18,7 +18,7 @@ export const PRERELEASE_NAMES = ['alpha', 'beta', 'rc'];
 // Semantic Versioning 2.0.0 without build metadata, which npm does not keep.
 const IDENTIFIER = String.raw`(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)`;
 const VERSION = new RegExp(
-  String.raw`^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)` +
+  String.raw`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)` +
     String.raw`(?:-(${IDENTIFIER}(?:\.${IDENTIFIER})*))?$`,
 );
 
@@ -29,15 +29,61 @@ export function prereleaseOf(version) {
   if (!match) {
     return null;
   }
-  return match[1] === undefined ? [] : match[1].split('.');
+  return match[4] === undefined ? [] : match[4].split('.');
+}
+
+function parts(version) {
+  const match = VERSION.exec(version);
+  if (!match) {
+    throw new Error(`${version} is not a version such as 1.2.3.`);
+  }
+  return {
+    numbers: match.slice(1, 4).map(Number),
+    prerelease: match[4] === undefined ? [] : match[4].split('.'),
+  };
 }
 
 export function isFinal(version) {
-  const prerelease = prereleaseOf(version);
-  if (prerelease === null) {
-    throw new Error(`${version} is not a version such as 1.2.3.`);
+  return parts(version).prerelease.length === 0;
+}
+
+const NUMERIC = /^\d+$/;
+const order = (left, right) => (left < right ? -1 : 1);
+
+// -1, 0, or 1 as `a` has a lower, the same, or a higher precedence than `b`,
+// as Semantic Versioning 2.0.0 defines it.
+export function compareVersions(a, b) {
+  const left = parts(a);
+  const right = parts(b);
+  for (let index = 0; index < 3; index += 1) {
+    if (left.numbers[index] !== right.numbers[index]) {
+      return order(left.numbers[index], right.numbers[index]);
+    }
   }
-  return prerelease.length === 0;
+  // A final version is higher than its prereleases.
+  if (left.prerelease.length === 0 || right.prerelease.length === 0) {
+    return Math.sign(right.prerelease.length - left.prerelease.length);
+  }
+  const length = Math.max(left.prerelease.length, right.prerelease.length);
+  for (let index = 0; index < length; index += 1) {
+    const x = left.prerelease[index];
+    const y = right.prerelease[index];
+    if (x === undefined || y === undefined) {
+      // The shorter list of otherwise equal identifiers is lower.
+      return x === undefined ? -1 : 1;
+    }
+    if (x !== y) {
+      const xNumeric = NUMERIC.test(x);
+      const yNumeric = NUMERIC.test(y);
+      if (xNumeric && yNumeric) {
+        return order(Number(x), Number(y));
+      }
+      // Numeric identifiers are lower than alphanumeric ones, which compare
+      // in ASCII order.
+      return xNumeric !== yNumeric ? (xNumeric ? -1 : 1) : order(x, y);
+    }
+  }
+  return 0;
 }
 
 export function distTag(version, publishedVersions) {

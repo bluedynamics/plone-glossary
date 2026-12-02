@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { distTag, isFinal, parseVersionList } from './dist-tag.mjs';
+import {
+  compareVersions,
+  distTag,
+  isFinal,
+  parseVersionList,
+} from './dist-tag.mjs';
 
 // What the registry listed for the package after 1.0.0-alpha.1: the stub
 // version it created when the package was first staged, and two alphas.
@@ -79,6 +84,43 @@ describe('distTag', () => {
       () => distTag('1.1.0-beta.0', ['1.0.0', 'latest']),
       /registry/,
     );
+  });
+});
+
+describe('compareVersions', () => {
+  it('orders versions by the precedence of Semantic Versioning', () => {
+    // The example of the specification, then the numbers.
+    const ordered = [
+      '1.0.0-alpha',
+      '1.0.0-alpha.1',
+      '1.0.0-alpha.beta',
+      '1.0.0-beta',
+      '1.0.0-beta.2',
+      '1.0.0-beta.11',
+      '1.0.0-rc.1',
+      '1.0.0',
+      '1.0.1',
+      '1.1.0-alpha.0',
+      '1.1.0',
+      '1.9.0',
+      '1.10.0',
+      '2.0.0',
+    ];
+    for (let index = 1; index < ordered.length; index += 1) {
+      const lower = ordered[index - 1];
+      const higher = ordered[index];
+      assert.equal(compareVersions(lower, higher), -1, `${lower} < ${higher}`);
+      assert.equal(compareVersions(higher, lower), 1, `${higher} > ${lower}`);
+    }
+  });
+
+  it('finds two equal versions equal', () => {
+    assert.equal(compareVersions('1.0.0-alpha.2', '1.0.0-alpha.2'), 0);
+    assert.equal(compareVersions('1.0.0', '1.0.0'), 0);
+  });
+
+  it('refuses a string that is not a version', () => {
+    assert.throws(() => compareVersions('1.0.0', 'latest'), /not a version/);
   });
 });
 
