@@ -48,7 +48,6 @@ The site has activated the glossary add-on.
 Wait until the terminal shows `Ready to handle requests`.
 
 The site has a user `admin` with the password `admin`.
-Because of that password, the command publishes Plone on your own computer only, with the option `-p 127.0.0.1:8080:8080`.
 Keep this terminal open.
 The site lives inside the container.
 When you stop the container, the site and its content are gone.
@@ -108,10 +107,11 @@ Change only the list of `addons`, then save the file.
 Start Volto.
 
 ```shell
-make start
+RAZZLE_BIND_ADDRESS=127.0.0.1 make start
 ```
 
-Wait until the terminal shows `Volto started at 0.0.0.0:3000`.
+The options `-p 127.0.0.1:8080:8080` of Plone and `RAZZLE_BIND_ADDRESS=127.0.0.1` of Volto keep the site with the password `admin` on your own computer.
+Wait until the terminal shows `Volto started at 127.0.0.1:3000`.
 Open `http://localhost:3000` in your browser.
 The start page of the new site opens, with "Plone Site" as its heading.
 
