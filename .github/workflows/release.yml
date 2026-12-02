@@ -1,0 +1,324 @@
+name: "Release"
+
+# Stages a release on npm. `make release` pushes the version tag, and the
+# tag starts this workflow. It checks the tag, packs the package at the tag
+# as `pnpm publish` did, and stages exactly that tarball with
+# `npm stage publish` through npm's trusted publishing (OIDC), with
+# provenance. It needs no token and no secret. Nothing is public until a
+# maintainer approves the staged version on npmjs.com with the second
+# factor. AGENTS.md, section "Releasing", describes the whole release.
+#
+# The manual start runs the workflow for an existing tag again. It is a dry
+# run by default: it checks and packs, and stages nothing. A manual run that
+# stages must be started from the tag itself (Use workflow from: the tag),
+# so that the provenance names the tagged commit.
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The version tag, such as 1.0.0-alpha.2"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run: check and pack, stage nothing"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PACKAGE: "@bluedynamics/plone-glossary"
+  # Node.js 24.22.3 bundles npm 11.19.1. Staged publishing needs npm 11.15.0
+  # or later, and the Node.js 24 that a runner has may bundle an older npm.
+  NODE_VERSION: "24.22.3"
+  NPM_MIN_VERSION: "11.15.0"
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  pack:
+    name: "Check and pack"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      dry-run: ${{ steps.run.outputs.dry-run }}
+      version: ${{ steps.check.outputs.version }}
+      dist-tag: ${{ steps.check.outputs.dist-tag }}
+      tarball: ${{ steps.tarball.outputs.name }}
+      files: ${{ steps.tarball.outputs.files }}
+      shasum: ${{ steps.tarball.outputs.shasum }}
+      integrity: ${{ steps.tarball.outputs.integrity }}
+    steps:
+      - name: Read the tag and the mode
+        id: run
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            tag=$INPUT_TAG
+            dry_run=$INPUT_DRY_RUN
+          else
+            tag=$REF_NAME
+            dry_run=false
+          fi
+          version='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if ! [[ $tag =~ $version ]]; then
+            echo "::error::The tag is not a version such as 1.2.3 or 1.2.3-alpha.4."
+            printf 'Tag: %q\n' "$tag"
+            exit 1
+          fi
+          if [ "$dry_run" != true ] && [ "$REF" != "refs/tags/$tag" ]; then
+            echo "::error::A run that stages must run on the tag, so that the provenance names the tagged commit. Start it from the tag $tag (Use workflow from), or as a dry run."
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "dry-run=$dry_run"
+          } >> "$GITHUB_OUTPUT"
+          echo "Tag $tag, dry run: $dry_run"
+
+      # The scripts come from the workflow's own commit, so a dry run started
+      # from main can check a tag that is older than the scripts.
+      - name: Check out the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
+      - name: Check out the tag, with the history of main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.run.outputs.tag }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Check that npm can stage
+        run: |
+          npm_version=$(npm --version)
+          echo "Node.js $(node --version), npm $npm_version"
+          if [ "$(printf '%s\n' "$NPM_MIN_VERSION" "$npm_version" | sort -V | head -n 1)" != "$NPM_MIN_VERSION" ]; then
+            echo "::error::npm $npm_version cannot stage. Staged publishing needs npm $NPM_MIN_VERSION or later: raise NODE_VERSION in this workflow."
+            exit 1
+          fi
+
+      - name: Check the tag, the versions, main, and the registry
+        id: check
+        working-directory: source
+        env:
+          TAG: ${{ steps.run.outputs.tag }}
+          DRY_RUN: ${{ steps.run.outputs.dry-run }}
+        run: |
+          args=("$TAG")
+          if [ "$DRY_RUN" = true ]; then
+            args+=(--dry-run)
+          fi
+          node ../tools/scripts/release/check.mjs "${args[@]}"
+
+      # pnpm replaces the workspace: specifiers with the versions of the
+      # packages under core/. It finds them only through the links that an
+      # install creates, so packing needs Volto in core/ and an install.
+      - name: Fetch Volto into core/, as make install does
+        working-directory: source
+        run: |
+          volto_url=$(node -p 'require("./mrs.developer.json").core.https')
+          volto_tag=$(node -p 'require("./mrs.developer.json").core.tag')
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$volto_tag" "$volto_url" core
+
+      - name: Install the package's dependencies, without running scripts
+        working-directory: source
+        run: corepack pnpm install --frozen-lockfile --ignore-scripts --filter "$PACKAGE"
+
+      - name: Pack, as pnpm publish does
+        working-directory: source/packages/plone-glossary
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarball"
+          corepack pnpm pack --pack-destination "$RUNNER_TEMP/tarball"
+
+      - name: Check the tarball
+        id: tarball
+        working-directory: source
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          PUBLISHED_INTEGRITY: ${{ steps.check.outputs.published-integrity }}
+        run: node ../tools/scripts/release/check-tarball.mjs "$RUNNER_TEMP/tarball" "$VERSION"
+
+      # The staging command with npm's own dry run, in this job without an
+      # OIDC token and without credentials. npm refuses a final version that
+      # is on the registry already, which a dry run of a released final
+      # version expects.
+      - name: Rehearse the staging
+        working-directory: ${{ runner.temp }}/tarball
+        continue-on-error: ${{ steps.check.outputs.published == 'true' }}
+        env:
+          TARBALL: ${{ steps.tarball.outputs.name }}
+          DIST_TAG: ${{ steps.check.outputs.dist-tag }}
+        run: npm stage publish "./$TARBALL" --tag "$DIST_TAG" --provenance --dry-run
+
+      - name: Keep the tarball for the staging job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball
+          path: ${{ steps.tarball.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Write the summary
+        env:
+          TAG: ${{ steps.run.outputs.tag }}
+          DRY_RUN: ${{ steps.run.outputs.dry-run }}
+          VERSION: ${{ steps.check.outputs.version }}
+          DIST_TAG: ${{ steps.check.outputs.dist-tag }}
+          PUBLISHED: ${{ steps.check.outputs.published }}
+          TARBALL: ${{ steps.tarball.outputs.name }}
+          FILES: ${{ steps.tarball.outputs.files }}
+          SHASUM: ${{ steps.tarball.outputs.shasum }}
+          INTEGRITY: ${{ steps.tarball.outputs.integrity }}
+          MATCHES_PUBLISHED: ${{ steps.tarball.outputs.matches-published }}
+        run: |
+          {
+            echo "## Checked and packed: $PACKAGE $VERSION"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Tag | \`$TAG\` at \`$(git -C source rev-parse HEAD)\` |"
+            echo "| Dist-tag | \`$DIST_TAG\` |"
+            echo "| Tarball | \`$TARBALL\` |"
+            echo "| Files | $FILES |"
+            echo "| Shasum (SHA-1) | \`$SHASUM\` |"
+            echo "| Integrity (SHA-512) | \`$INTEGRITY\` |"
+            echo
+            if [ "$DRY_RUN" = true ]; then
+              echo "**Dry run: nothing was staged.**"
+              if [ "$PUBLISHED" = true ]; then
+                echo
+                echo "$VERSION is on the registry already."
+                if [ "$MATCHES_PUBLISHED" = true ]; then
+                  echo "The tarball is byte for byte the published one."
+                fi
+              fi
+            else
+              echo "The job \"Stage on npm\" stages this tarball."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  stage:
+    name: "Stage on npm"
+    needs: pack
+    if: needs.pack.outputs.dry-run != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that may request an OIDC token. It checks out nothing and
+    # runs no code of the repository.
+    permissions:
+      id-token: write
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Check that npm can stage
+        run: |
+          npm_version=$(npm --version)
+          echo "Node.js $(node --version), npm $npm_version"
+          if [ "$(printf '%s\n' "$NPM_MIN_VERSION" "$npm_version" | sort -V | head -n 1)" != "$NPM_MIN_VERSION" ]; then
+            echo "::error::npm $npm_version cannot stage. Staged publishing needs npm $NPM_MIN_VERSION or later: raise NODE_VERSION in this workflow."
+            exit 1
+          fi
+
+      - name: Fetch the tarball of the pack job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tarball
+          path: ${{ runner.temp }}/tarball
+
+      - name: Check that it is the tarball the pack job checked
+        working-directory: ${{ runner.temp }}/tarball
+        env:
+          TARBALL: ${{ needs.pack.outputs.tarball }}
+          INTEGRITY: ${{ needs.pack.outputs.integrity }}
+        run: |
+          actual="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | base64 -w 0)"
+          if [ "$actual" != "$INTEGRITY" ]; then
+            echo "::error::The downloaded tarball is not the one the pack job checked: $actual, expected $INTEGRITY."
+            exit 1
+          fi
+
+      # npm exchanges the job's OIDC token for a short-lived token that may
+      # only stage this package. The verbose log names the reason when that
+      # exchange fails. --provenance makes a missing provenance an error.
+      - name: Stage
+        id: stage
+        working-directory: ${{ runner.temp }}/tarball
+        env:
+          TARBALL: ${{ needs.pack.outputs.tarball }}
+          DIST_TAG: ${{ needs.pack.outputs.dist-tag }}
+        run: |
+          npm stage publish "./$TARBALL" --tag "$DIST_TAG" --provenance --json --loglevel verbose | tee "$RUNNER_TEMP/stage.json"
+          stage_id=$(node -e '
+            const result = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+            const staged = [result, ...Object.values(result)].find((value) => value?.stageId);
+            process.stdout.write(String(staged?.stageId ?? ""));
+          ' "$RUNNER_TEMP/stage.json")
+          if [[ $stage_id =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "stage-id=$stage_id" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write the summary
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+          DIST_TAG: ${{ needs.pack.outputs.dist-tag }}
+          FILES: ${{ needs.pack.outputs.files }}
+          SHASUM: ${{ needs.pack.outputs.shasum }}
+          INTEGRITY: ${{ needs.pack.outputs.integrity }}
+          STAGE_ID: ${{ steps.stage.outputs.stage-id }}
+        run: |
+          stage_id=${STAGE_ID:-<stage-id>}
+          {
+            echo "## Staged: $PACKAGE $VERSION"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Version | \`$VERSION\` |"
+            echo "| Dist-tag | \`$DIST_TAG\` |"
+            echo "| Files | $FILES |"
+            echo "| Shasum (SHA-1) | \`$SHASUM\` |"
+            echo "| Integrity (SHA-512) | \`$INTEGRITY\` |"
+            echo "| Stage ID | \`${STAGE_ID:-see the log of the step Stage}\` |"
+            echo
+            echo "Nothing is public yet. The maintainer publishes it:"
+            echo
+            echo "1. Sign in on npmjs.com and open the tab Staged Packages in your account settings."
+            echo "2. Check that name, version, dist-tag, and shasum match this summary."
+            echo "3. Approve it and confirm with the second factor. In a terminal, \`npm stage approve $stage_id\` does the same."
+            echo "4. After a few minutes, \`npm view $PACKAGE dist-tags\` shows $VERSION under \`$DIST_TAG\`."
+            echo
+            echo "If something is wrong, reject it there instead, or run \`npm stage reject $stage_id\`."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -137,7 +137,7 @@ define require_version
 endef
 
 .PHONY: release
-release: ## Release the add-on on npmjs.org, needs VERSION=<version>
+release: ## Tag and push a release, the Release workflow then stages it on npm, needs VERSION=<version>
 	$(call require_version,release)
 	pnpm release $(RELEASE_VERSION) $(RELEASE_OPTS)
 
