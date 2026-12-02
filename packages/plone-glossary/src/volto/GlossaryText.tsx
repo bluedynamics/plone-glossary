@@ -73,14 +73,13 @@ function ConnectedGlossaryText({ text }: GlossaryTextProps): JSX.Element {
     [items, settings.caseSensitive],
   );
 
-  if (!matcher) {
-    return <GlossaryTextView text={text} matcher={null} />;
-  }
-
   const TriggerComponent = config.getComponent('GlossaryTrigger')?.component as
     | ComponentType<GlossaryTriggerProps>
     | undefined;
 
+  // The same elements with and without terms: React keeps the text view and
+  // its wrapper when the terms arrive or go away, and changes only what lies
+  // inside the wrapper.
   return (
     <I18nProvider locale={locale}>
       <GlossaryTextView

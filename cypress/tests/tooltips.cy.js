@@ -298,7 +298,8 @@ describe('A term across a line break', () => {
       );
       const paragraph = trigger.closest('p');
       const doc = paragraph.ownerDocument;
-      // The same text without tooltips, as the text view renders it.
+      // The same text as plain text, without the tooltips and without the
+      // wrapper of the text view.
       const control = doc.createElement('p');
       control.className = paragraph.className;
       control.append(BEFORE, doc.createElement('br'), AFTER);

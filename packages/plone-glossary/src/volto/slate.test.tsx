@@ -267,6 +267,28 @@ describe('stored content (R47)', () => {
     expect(empty).toEqual([]);
   });
 
+  it('renders empty and blank text runs on a page exactly as Volto does', async () => {
+    const blank = [
+      {
+        type: 'p',
+        children: [
+          { text: '' },
+          { type: 'strong', children: [{ text: ' ' }] },
+          { text: '\n' },
+          { type: 'em', children: [{ text: '' }] },
+          { text: '  ' },
+        ],
+      },
+    ];
+    const stock = render(page(serializeNodes(blank))).container.innerHTML;
+    cleanup();
+    installSlateLeaf(config as never);
+    const { container } = render(page(serializeNodes(blank)));
+    await act(() => Promise.resolve());
+    expect(container.innerHTML).toBe(stock);
+    expect(container.querySelector('.glossary-text')).toBeNull();
+  });
+
   it('renders the same tooltips markup on the server and in the browser', async () => {
     installSlateLeaf(config as never);
     consoleError.mockImplementation(() => {});
@@ -298,6 +320,21 @@ describe('the text leaf among other leafs', () => {
     const wrapper = container.querySelector('main > p > span');
     expect(wrapper?.getAttribute('class')).toBe('');
     expect(wrapper).toContainElement(button);
+  });
+
+  it('puts the text of a run into the wrapper of the text view, inside the span of Volto (R108)', async () => {
+    installSlateLeaf(config as never);
+    const { container } = render(
+      page(serializeNodes([{ type: 'p', children: [{ text: 'Das Klima' }] }])),
+    );
+    const leaf = container.querySelector('main > p > span[class=""]')!;
+    const text = leaf.firstElementChild;
+    expect(leaf.childNodes).toHaveLength(1);
+    expect(text?.className).toBe('glossary-text');
+    expect(text).toContainElement(
+      await screen.findByRole('button', { name: 'Klima' }),
+    );
+    expect(leaf.firstElementChild).toBe(text);
   });
 
   it('leaves the string to a leaf another add-on puts before it (C16)', async () => {

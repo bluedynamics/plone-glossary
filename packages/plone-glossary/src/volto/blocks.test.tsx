@@ -49,6 +49,24 @@ describe('optional block wrappers', () => {
     expect(heading).toContainElement(screen.getByRole('button'));
   });
 
+  it('renders title and description inside the wrapper of the text (R108)', async () => {
+    const cfg = descriptionBlock(titleBlock(makeConfig()));
+    const { container } = show(cfg.blocks.blocksConfig.title.view, {
+      properties: { title: 'Das Klima' },
+    });
+    expect(container.querySelector('main')!.innerHTML).toBe(
+      '<h1 class="documentFirstHeading"><span class="glossary-text">Das <span class="glossary-term">Klima</span></span></h1>',
+    );
+    await screen.findByRole('button', { name: 'Klima' });
+    cleanup();
+    const d = show(cfg.blocks.blocksConfig.description.view, {
+      properties: { description: 'Das Wetter' },
+    });
+    expect(d.container.querySelector('main')!.innerHTML).toBe(
+      '<p class="documentDescription"><span class="glossary-text">Das Wetter</span></p>',
+    );
+  });
+
   it('titleBlock prefers metadata over properties', () => {
     const View = titleBlock(makeConfig()).blocks.blocksConfig.title.view;
     const { container } = show(View, {

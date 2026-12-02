@@ -17,9 +17,9 @@ import {
   type GlossaryTriggerProps,
 } from '../index';
 import { GlossaryTrigger } from '../react';
-import { expectNoA11yViolations } from '../react/test-utils';
+import { expectNoA11yViolations, FOREIGN_REWRITES } from '../react/test-utils';
 import GlossaryText from './GlossaryText';
-import { makeState, makeStore } from './test-utils';
+import { jwt, makeState, makeStore } from './test-utils';
 
 const mockStore = configureStore();
 
@@ -240,7 +240,108 @@ describe('GlossaryText', () => {
   it('renders plain text without a Redux store (further path)', () => {
     // volto-slate's serializeNodesToHtml renders slate text without one.
     expect(renderToStaticMarkup(<GlossaryText text="Das Klima" />)).toBe(
-      'Das Klima',
+      '<span class="glossary-text">Das Klima</span>',
+    );
+  });
+
+  describe('the wrapper of the text (R108)', () => {
+    type S = ReturnType<typeof makeState> & {
+      userSession?: { token: string | null };
+    };
+    // A store whose state the test sets, and a page that shows one text in a
+    // paragraph of the caller.
+    const setup = (initial: S, text = 'Das Klima') => {
+      const store = makeStore(
+        (state: S = initial, action: { type: string; state?: unknown }) =>
+          action.type === 'SET' ? (action.state as S) : state,
+      );
+      const page = (value: string) => (
+        <Provider store={store as never}>
+          <main>
+            <p data-testid="parent">
+              <GlossaryText text={value} />
+            </p>
+          </main>
+        </Provider>
+      );
+      const view = render(page(text));
+      const set = (state: S) => {
+        act(() => {
+          store.dispatch({ type: 'SET', state });
+        });
+      };
+      return {
+        parent: screen.getByTestId('parent'),
+        set,
+        setText: (value: string) => view.rerender(page(value)),
+        unmount: view.unmount,
+      };
+    };
+
+    it('keeps one wrapper element through terms, a session change and a change of the text', async () => {
+      const token = jwt({ sub: 'admin' });
+      const loggedIn = (state: S): S =>
+        ({
+          ...state,
+          userSession: { token },
+          glossaryTooltipTerms: {
+            ...state.glossaryTooltipTerms,
+            session: 'admin',
+          },
+        }) as S;
+      const { parent, set, setText } = setup(makeState({ loaded: false }));
+      const wrapper = parent.firstChild as HTMLElement;
+      const expectSameWrapper = () => {
+        expect([...parent.childNodes]).toEqual([wrapper]);
+        expect(wrapper.className).toBe('glossary-text');
+      };
+      expectSameWrapper();
+
+      // Terms without a match.
+      set(
+        loggedIn(
+          makeState({ items: [{ term: 'Wetter', definition: ['<p>w</p>'] }] }),
+        ),
+      );
+      await act(() => Promise.resolve());
+      expectSameWrapper();
+      expect(wrapper.querySelector('.glossary-term')).toBeNull();
+
+      // Terms with a match.
+      set(loggedIn(makeState()));
+      const button = await screen.findByRole('button', { name: 'Klima' });
+      expectSameWrapper();
+      expect(wrapper).toContainElement(button);
+
+      // Logged out: the terms of the session are shown to no other session.
+      set({ ...loggedIn(makeState()), userSession: { token: null } });
+      await act(() => Promise.resolve());
+      expectSameWrapper();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(wrapper.textContent).toBe('Das Klima');
+
+      // The text changes.
+      setText('Das Klima und mehr');
+      expectSameWrapper();
+      expect(wrapper.textContent).toBe('Das Klima und mehr');
+    });
+
+    it.each(FOREIGN_REWRITES)(
+      'leaves the page intact when a script %s before the terms arrive',
+      async (_label, rewrite) => {
+        const { parent, set, setText, unmount } = setup(
+          makeState({ loaded: false }),
+        );
+        rewrite(parent);
+        const rewritten = parent.innerHTML;
+        set(makeState());
+        await act(() => Promise.resolve());
+        setText('Das Klima und mehr');
+        await act(() => Promise.resolve());
+        expect(parent.innerHTML).toBe(rewritten);
+        expect(screen.queryByRole('button')).toBeNull();
+        unmount();
+      },
     );
   });
 

@@ -70,9 +70,18 @@ function hasDefinitions(segment: Extract<Segment, { type: 'term' }>): boolean {
 }
 
 /**
- * Renders a text with its glossary occurrences. Text that is not a string
- * and text without a matcher pass through unchanged, a term without
- * definitions is plain text.
+ * Renders a text with its glossary occurrences. A string, also an empty
+ * one, is rendered inside one wrapper, `span.glossary-text`: the same
+ * element with and without a matcher, with and without occurrences, on the
+ * server and in the browser. Every node the view adds, removes or replaces
+ * after its first render lies inside the wrapper, never among the caller's
+ * own nodes. A script that rewrites the caller's element takes the wrapper
+ * out of the page; React then updates the detached wrapper without an
+ * error, and the text the script left has no tooltips. Only when the caller
+ * removes the text and keeps that element does React fail, as it removes
+ * the wrapper from an element that no longer holds it (a documented limit).
+ * Text that is not a string passes through unchanged, without a wrapper.
+ * Without a matcher the text is plain, and so is a term without definitions.
  */
 export function GlossaryTextView({
   text,
@@ -85,28 +94,30 @@ export function GlossaryTextView({
     [matcher, text],
   );
 
-  if (segments === null) {
-    return typeof text === 'string' ? <PlainText text={text} /> : <>{text}</>;
-  }
+  if (typeof text !== 'string') return <>{text}</>;
   return (
-    <>
-      {segments.map((segment, index) =>
-        segment.type === 'text' || !hasDefinitions(segment) ? (
-          // Segments have no identity of their own and never reorder.
-          // eslint-disable-next-line react/no-array-index-key
-          <PlainText key={index} text={segment.text} />
-        ) : (
-          <Occurrence
+    <span className="glossary-text">
+      {segments === null ? (
+        <PlainText text={text} />
+      ) : (
+        segments.map((segment, index) =>
+          segment.type === 'text' || !hasDefinitions(segment) ? (
+            // Segments have no identity of their own and never reorder.
             // eslint-disable-next-line react/no-array-index-key
-            key={index}
-            text={segment.text}
-            term={segment.key}
-            definitions={segment.definitions}
-            showTermHeading={showTermHeading}
-            TriggerComponent={TriggerComponent}
-          />
-        ),
+            <PlainText key={index} text={segment.text} />
+          ) : (
+            <Occurrence
+              // eslint-disable-next-line react/no-array-index-key
+              key={index}
+              text={segment.text}
+              term={segment.key}
+              definitions={segment.definitions}
+              showTermHeading={showTermHeading}
+              TriggerComponent={TriggerComponent}
+            />
+          ),
+        )
       )}
-    </>
+    </span>
   );
 }

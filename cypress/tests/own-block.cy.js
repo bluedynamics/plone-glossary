@@ -1,4 +1,4 @@
-import { QUOTE_TEXT } from '../support/fixture';
+import { apiUrl, PAGE_TEXT, QUOTE_TEXT } from '../support/fixture';
 
 // The quote block of the guide "Show tooltips in your own block" and the
 // card of the guide "Keep tooltips in a linked card", as the demo add-on
@@ -74,6 +74,51 @@ describe('The card of the demo add-on', () => {
       'have.length',
       1,
     );
+    cy.markWindow();
+    cy.get('.demo-card').click('bottomRight');
+    cy.location('pathname').should('eq', '/en/glossary');
+    cy.findByRole('heading', { level: 1, name: 'Glossary' }).should('exist');
+    cy.windowIsMarked();
+  });
+
+  // A script that truncates text, such as shave, replaces the children of
+  // the element it truncates. The terms arrive later and must not break the
+  // page (R108); the rewritten text has no tooltips.
+  it('stays intact when a script rewrites its description before the terms arrive', () => {
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    let requested = false;
+    cy.intercept('GET', apiUrl('en/@tooltip_terms'), () => {
+      requested = true;
+      return held;
+    }).as('terms');
+    cy.visit('/en/page');
+    // The browser asks for the terms after hydration, so the page is
+    // React's from now on.
+    cy.wrap(null).should(() =>
+      expect(requested, 'terms requested').to.equal(true),
+    );
+    cy.get('.demo-card__description').then(($description) => {
+      const description = $description[0];
+      description.textContent = 'climate in';
+      const ellipsis = description.ownerDocument.createElement('span');
+      ellipsis.textContent = '…';
+      description.append(ellipsis);
+    });
+    cy.then(() => release());
+    cy.wait('@terms');
+
+    // The terms apply to the rest of the page.
+    cy.contains('p', PAGE_TEXT)
+      .findByRole('button', { name: 'Climate Change' })
+      .should('exist');
+    cy.get('.demo-card__description')
+      .should('have.text', 'climate in…')
+      .find('[role="button"]')
+      .should('not.exist');
+    // The application still works: the card's link navigates inside it.
     cy.markWindow();
     cy.get('.demo-card').click('bottomRight');
     cy.location('pathname').should('eq', '/en/glossary');

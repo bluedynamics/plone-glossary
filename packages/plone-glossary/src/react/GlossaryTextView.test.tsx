@@ -1,12 +1,13 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
+import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { createMatcher, type Matcher } from '../core';
 import { ActivationContext, createActivationRegistry } from './activation';
 import { GlossaryTextView } from './GlossaryTextView';
 import type { GlossaryTriggerProps } from './GlossaryTrigger';
-import { expectNoA11yViolations } from './test-utils';
+import { expectNoA11yViolations, FOREIGN_REWRITES } from './test-utils';
 
 const m = createMatcher([{ term: 'Klima', definition: ['<p>d</p>'] }]);
 const inMain = (ui: React.ReactElement) => render(<main>{ui}</main>);
@@ -29,11 +30,14 @@ afterEach(() => {
 const flush = () => act(() => Promise.resolve());
 
 describe('GlossaryTextView', () => {
-  it('passes non-string text through unchanged', () => {
+  it('passes non-string text through unchanged, without a wrapper', () => {
     const node = <em data-testid="x">Klima</em>;
-    inMain(<GlossaryTextView text={node} matcher={m} />);
+    const { container } = inMain(<GlossaryTextView text={node} matcher={m} />);
     expect(screen.getByTestId('x').tagName).toBe('EM');
     expect(screen.queryByRole('button')).toBeNull();
+    expect(container.querySelector('main')!.innerHTML).toBe(
+      '<em data-testid="x">Klima</em>',
+    );
   });
 
   it('renders plain text without a matcher', () => {
@@ -74,7 +78,9 @@ describe('GlossaryTextView', () => {
       const plain = render(<GlossaryTextView text={text} matcher={null} />);
       const plainHTML = plain.container.innerHTML;
       plain.unmount();
-      expect(plainHTML).toBe('Das Climate<br>Change hier');
+      expect(plainHTML).toBe(
+        '<span class="glossary-text">Das Climate<br>Change hier</span>',
+      );
 
       const { container } = inMain(
         <GlossaryTextView text={text} matcher={both} />,
@@ -122,9 +128,11 @@ describe('GlossaryTextView', () => {
     await expectNoA11yViolations(main);
   });
 
-  it('renders nothing for an empty string', () => {
+  it('renders an empty wrapper for an empty string, so a later text goes into it (R108)', () => {
     const { container } = inMain(<GlossaryTextView text="" matcher={m} />);
-    expect(container.querySelector('main')!.childNodes).toHaveLength(0);
+    expect(container.querySelector('main')!.innerHTML).toBe(
+      '<span class="glossary-text"></span>',
+    );
   });
 
   it('keeps whitespace-only text', () => {
@@ -161,13 +169,41 @@ describe('GlossaryTextView', () => {
     expect(button.classList.contains('glossary-term__trigger')).toBe(true);
   });
 
-  it('renders the same markup on the server and on the first client render (F6)', () => {
-    const html = renderToString(
-      <GlossaryTextView text="Das Klima" matcher={m} />,
+  it('renders the same markup on the server and on the first client render (F6)', async () => {
+    const ui = <GlossaryTextView text="Das Klima" matcher={m} />;
+    const html = renderToString(ui);
+    expect(html).toBe(
+      '<span class="glossary-text">Das <span class="glossary-term">Klima</span></span>',
     );
-    expect(html).toContain('<span class="glossary-term">Klima</span>');
     expect(html).not.toContain('role="button"');
     expect(html).not.toContain('glossary-term__trigger');
+
+    // The browser takes over the server's elements, wrapper included, with
+    // no hydration warning (the console spies), and then activates.
+    const main = document.createElement('main');
+    main.innerHTML = html;
+    document.body.append(main);
+    onTestFinished(() => main.remove());
+    const wrapper = main.firstChild;
+    let root: Root | undefined;
+    act(() => {
+      root = hydrateRoot(main, ui);
+    });
+    onTestFinished(() => act(() => root?.unmount()));
+    expect(main.firstChild).toBe(wrapper);
+    const button = await screen.findByRole('button', { name: 'Klima' });
+    expect(main.firstChild).toBe(wrapper);
+    expect(wrapper).toContainElement(button);
+  });
+
+  it('renders the same markup on the server and in the browser without a matcher (R108)', () => {
+    const ui = <GlossaryTextView text={'Das Klima\nhier'} matcher={null} />;
+    const html = renderToString(ui);
+    expect(html).toBe('<span class="glossary-text">Das Klima<br/>hier</span>');
+    const { container } = render(ui);
+    expect(container.innerHTML).toBe(
+      '<span class="glossary-text">Das Klima<br>hier</span>',
+    );
   });
 
   it('leaves occurrences inside a link inactive', async () => {
@@ -357,6 +393,134 @@ describe('GlossaryTextView', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     // The focus was in the popover, which is gone with its trigger.
     expect(document.activeElement).toBe(document.body);
+  });
+
+  describe('the wrapper of the text (R108)', () => {
+    const inParagraph = (text: string, matcher: Matcher | null) => (
+      <main>
+        <p data-testid="parent">
+          <GlossaryTextView text={text} matcher={matcher} />
+        </p>
+      </main>
+    );
+
+    it('keeps one wrapper element through every change of terms and text', async () => {
+      const elsewhere = createMatcher([
+        { term: 'Wetter', definition: ['<p>w</p>'] },
+      ]);
+      const view = render(inParagraph('Das Klima', null));
+      const parent = screen.getByTestId('parent');
+      const wrapper = parent.firstChild as HTMLElement;
+      // The wrapper is the only node the text view puts into the caller's
+      // element, and it stays the same element.
+      const expectSameWrapper = () => {
+        expect([...parent.childNodes]).toEqual([wrapper]);
+        expect(wrapper.tagName).toBe('SPAN');
+        expect(wrapper.className).toBe('glossary-text');
+      };
+      expectSameWrapper();
+      expect(wrapper.textContent).toBe('Das Klima');
+
+      // Terms without a match.
+      view.rerender(inParagraph('Das Klima', elsewhere));
+      await flush();
+      expectSameWrapper();
+      expect(wrapper.querySelector('.glossary-term')).toBeNull();
+
+      // Terms with a match.
+      view.rerender(inParagraph('Das Klima', m));
+      const button = await screen.findByRole('button', { name: 'Klima' });
+      expectSameWrapper();
+      expect(wrapper).toContainElement(button);
+
+      // The terms go away again, as after a change of the session.
+      view.rerender(inParagraph('Das Klima', null));
+      await flush();
+      expectSameWrapper();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(wrapper.textContent).toBe('Das Klima');
+
+      // The text changes, also to an empty text and back.
+      view.rerender(inParagraph('Das Wetter', m));
+      expectSameWrapper();
+      expect(wrapper.textContent).toBe('Das Wetter');
+      view.rerender(inParagraph('', m));
+      expectSameWrapper();
+      expect(wrapper.textContent).toBe('');
+      view.rerender(inParagraph('Das Klima', m));
+      expect(
+        await screen.findByRole('button', { name: 'Klima' }),
+      ).toBeInTheDocument();
+      expectSameWrapper();
+    });
+
+    it.each(FOREIGN_REWRITES)(
+      'leaves the page intact when a script %s before the terms arrive',
+      async (_label, rewrite) => {
+        const view = render(inParagraph('Das Klima', null));
+        const parent = screen.getByTestId('parent');
+        rewrite(parent);
+        const rewritten = parent.innerHTML;
+
+        // The terms arrive, then the text changes: React updates the
+        // wrapper the script took out, the script's text stays.
+        view.rerender(inParagraph('Das Klima', m));
+        await flush();
+        view.rerender(inParagraph('Das Klima und das Wetter', m));
+        await flush();
+        expect(parent.innerHTML).toBe(rewritten);
+        expect(screen.queryByRole('button')).toBeNull();
+
+        // No error, also when the caller's element goes away with it.
+        view.unmount();
+      },
+    );
+
+    it.each(FOREIGN_REWRITES)(
+      'leaves the page intact when a script %s after the triggers are active',
+      async (_label, rewrite) => {
+        const view = render(inParagraph('Das Klima', m));
+        await screen.findByRole('button', { name: 'Klima' });
+        const parent = screen.getByTestId('parent');
+        rewrite(parent);
+        const rewritten = parent.innerHTML;
+        // The activation registry sees the change in the next frame.
+        await act(
+          () => new Promise((resolve) => requestAnimationFrame(resolve)),
+        );
+
+        // The terms go away, then come back with another text.
+        view.rerender(inParagraph('Das Klima', null));
+        await flush();
+        view.rerender(inParagraph('Das Klima und das Wetter', m));
+        await flush();
+        expect(parent.innerHTML).toBe(rewritten);
+        expect(screen.queryByRole('button')).toBeNull();
+        view.unmount();
+      },
+    );
+
+    it('fails when the caller then removes only the text and keeps the rewritten element (documented limit)', () => {
+      // React removes the wrapper it put into the caller's element, but the
+      // script has taken it out already. React reports the error.
+      consoleError.mockImplementation(() => {});
+      const ui = (show: boolean) => (
+        <main>
+          <p data-testid="parent">
+            {show && <GlossaryTextView text="Das Klima" matcher={null} />}
+          </p>
+        </main>
+      );
+      const view = render(ui(true));
+      FOREIGN_REWRITES[0][1](screen.getByTestId('parent'));
+      expect(() => view.rerender(ui(false))).toThrow(
+        'The node to be removed is not a child of this node.',
+      );
+      expect(String(consoleError.mock.calls[0]?.[0])).toContain(
+        'The node to be removed is not a child of this node.',
+      );
+      consoleError.mockReset();
+    });
   });
 
   it('passes text, term, definitions and showTermHeading on to the trigger', async () => {
