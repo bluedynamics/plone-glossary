@@ -3,10 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  backwardsMessage,
   compareVersions,
   distTag,
   isFinal,
-  parseVersionList,
+  parseRegistryView,
 } from './dist-tag.mjs';
 
 // What the registry listed for the package after 1.0.0-alpha.1: the stub
@@ -138,24 +139,63 @@ describe('isFinal', () => {
   });
 });
 
-describe('parseVersionList', () => {
+describe('parseRegistryView', () => {
   it('reads the list that npm view prints for several versions', () => {
-    assert.deepEqual(parseVersionList('["1.0.0-alpha.0", "1.0.0"]'), [
-      '1.0.0-alpha.0',
-      '1.0.0',
-    ]);
+    assert.deepEqual(parseRegistryView('["1.0.0-alpha.0", "1.0.0"]'), {
+      versions: ['1.0.0-alpha.0', '1.0.0'],
+      distTags: undefined,
+    });
   });
 
   it('reads the single string that npm view prints for one version', () => {
-    assert.deepEqual(parseVersionList('"0.0.0-stage"'), ['0.0.0-stage']);
+    assert.deepEqual(parseRegistryView('"0.0.0-stage"').versions, [
+      '0.0.0-stage',
+    ]);
+  });
+
+  it('reads the versions and dist-tags that npm view prints together', () => {
+    const view = {
+      versions: ['1.0.0', '1.1.0'],
+      'dist-tags': { latest: '1.1.0' },
+    };
+    assert.deepEqual(parseRegistryView(JSON.stringify(view)), {
+      versions: ['1.0.0', '1.1.0'],
+      distTags: { latest: '1.1.0' },
+    });
   });
 
   it('reads empty input as no versions', () => {
-    assert.deepEqual(parseVersionList(' \n'), []);
+    assert.deepEqual(parseRegistryView(' \n').versions, []);
   });
 
   it('refuses anything else', () => {
-    assert.throws(() => parseVersionList('{"error": {}}'), /npm view/);
+    assert.throws(() => parseRegistryView('{"error": {}}'), /npm view/);
+    assert.throws(() => parseRegistryView('[1]'), /npm view/);
+  });
+});
+
+describe('backwardsMessage', () => {
+  it('names the dist-tag of the line for a version that would move back', () => {
+    assert.match(
+      backwardsMessage('1.0.5', 'latest', { latest: '1.1.0' }),
+      /1\.0\.5 would move the dist-tag latest back from 1\.1\.0.*latest-1\.0/,
+    );
+    assert.match(
+      backwardsMessage('1.0.6-rc.0', 'rc', { rc: '1.2.0-rc.0' }),
+      /rc-1\.0/,
+    );
+  });
+
+  it('says nothing for a version that moves its dist-tag forward or keeps it', () => {
+    assert.equal(
+      backwardsMessage('1.2.0', 'latest', { latest: '1.1.0' }),
+      null,
+    );
+    assert.equal(
+      backwardsMessage('1.1.0', 'latest', { latest: '1.1.0' }),
+      null,
+    );
+    assert.equal(backwardsMessage('1.0.0', 'latest', {}), null);
   });
 });
 
@@ -170,6 +210,22 @@ describe('the command line', () => {
   it('prints the dist-tag for the versions on standard input', () => {
     assert.equal(run('1.0.0-alpha.2', JSON.stringify(beforeFinal)), 'latest\n');
     assert.equal(run('1.1.0-beta.0', JSON.stringify(afterFinal)), 'beta\n');
+  });
+
+  it('refuses a backport when it gets the dist-tags too, and names its tag', () => {
+    const view = {
+      versions: [...afterFinal, '1.1.0'],
+      'dist-tags': { latest: '1.1.0' },
+    };
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [script, '1.0.5'], {
+          input: JSON.stringify(view),
+          stdio: 'pipe',
+        }),
+      (error) => error.status === 1 && /latest-1\.0/.test(String(error.stderr)),
+    );
+    assert.equal(run('1.1.1', JSON.stringify(view)), 'latest\n');
   });
 
   it('fails with a message for a prerelease name it does not know', () => {

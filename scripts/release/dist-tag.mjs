@@ -8,8 +8,10 @@
 // A version with a prerelease part is not final. That includes the stub
 // version 0.0.0-stage that the registry created when the package was first
 // staged.
-// Usage, with the registry's versions on standard input:
-//   npm view @bluedynamics/plone-glossary versions --json | node scripts/release/dist-tag.mjs <version>
+// Usage, with the registry's versions and dist-tags on standard input:
+//   npm view @bluedynamics/plone-glossary versions dist-tags --json | node scripts/release/dist-tag.mjs <version>
+// With the dist-tags it also refuses a version that would move its dist-tag
+// backwards and names the dist-tag to publish it under by hand.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -113,21 +115,44 @@ export function distTag(version, publishedVersions) {
   return finals.length === 0 ? 'latest' : name;
 }
 
-// The output of `npm view <package> versions --json`: a list, or a single
-// string when the package has one version.
-export function parseVersionList(text) {
+// The message that refuses a version whose dist-tag points to a higher
+// version now, or null. A dist-tag never moves backwards; such a version,
+// a backport, is published by hand under the dist-tag of its line, such as
+// latest-1.0 for 1.0.5.
+export function backwardsMessage(version, tag, distTags) {
+  const current = distTags[tag];
+  if (current === undefined || compareVersions(version, current) >= 0) {
+    return null;
+  }
+  const [major, minor] = version.split('.');
+  return `${version} would move the dist-tag ${tag} back from ${current}. A dist-tag never moves backwards: publish ${version} by hand under the dist-tag ${tag}-${major}.${minor}, see AGENTS.md, section "Releasing".`;
+}
+
+const isVersionList = (value) =>
+  typeof value === 'string' ||
+  (Array.isArray(value) && value.every((item) => typeof item === 'string'));
+
+// The output of `npm view <package> versions --json`, a list or a single
+// string when the package has one version, or of `npm view <package>
+// versions dist-tags --json`, an object with both.
+export function parseRegistryView(text) {
   if (text.trim() === '') {
-    return [];
+    return { versions: [], distTags: undefined };
   }
   const data = JSON.parse(text);
-  if (typeof data === 'string') {
-    return [data];
+  if (isVersionList(data)) {
+    return { versions: [data].flat(), distTags: undefined };
   }
-  if (Array.isArray(data) && data.every((item) => typeof item === 'string')) {
-    return data;
+  if (
+    data !== null &&
+    typeof data === 'object' &&
+    isVersionList(data.versions) &&
+    typeof data['dist-tags'] === 'object'
+  ) {
+    return { versions: [data.versions].flat(), distTags: data['dist-tags'] };
   }
   throw new Error(
-    'Expected the output of npm view <package> versions --json on standard input.',
+    'Expected the output of npm view <package> versions dist-tags --json on standard input.',
   );
 }
 
@@ -136,11 +161,16 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const version = process.argv[2];
     if (!version) {
       throw new Error(
-        'Usage: npm view <package> versions --json | node scripts/release/dist-tag.mjs <version>',
+        'Usage: npm view <package> versions dist-tags --json | node scripts/release/dist-tag.mjs <version>',
       );
     }
-    const published = parseVersionList(readFileSync(0, 'utf8'));
-    console.log(distTag(version, published));
+    const { versions, distTags } = parseRegistryView(readFileSync(0, 'utf8'));
+    const tag = distTag(version, versions);
+    const refusal = distTags && backwardsMessage(version, tag, distTags);
+    if (refusal) {
+      throw new Error(refusal);
+    }
+    console.log(tag);
   } catch (error) {
     console.error(error.message);
     process.exit(1);

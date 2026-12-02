@@ -32,7 +32,7 @@ import {
   REGISTRY,
   REPOSITORY_URL,
 } from './constants.mjs';
-import { compareVersions, distTag, prereleaseOf } from './dist-tag.mjs';
+import { backwardsMessage, distTag, prereleaseOf } from './dist-tag.mjs';
 import { report, setOutputs } from './report.mjs';
 
 const PACKAGE_JSON = `${PACKAGE_DIR}/package.json`;
@@ -103,9 +103,8 @@ export function evaluate(facts) {
   } catch (error) {
     errors.push(error.message);
   }
-  const current = facts.distTags[tagForNpm];
-  if (current !== undefined && compareVersions(tag, current) < 0) {
-    const message = `${tag} would move the dist-tag ${tagForNpm} back from ${current}. A dist-tag never moves backwards: publish such a version by hand with another dist-tag, see AGENTS.md, section "Releasing".`;
+  const message = backwardsMessage(tag, tagForNpm, facts.distTags);
+  if (message !== null) {
     if (published && facts.dryRun) {
       warnings.push(message);
     } else {
