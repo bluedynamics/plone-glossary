@@ -13,10 +13,10 @@ This page lists the known limits of the package.
 Each limit is one of the following:
 
 - a behavior that the package has by design
-- a behavior that comes from Volto or the backend
+- a behavior that comes from React, Volto, or the backend
 - a behavior whose fix would need a redesign or would cost something else
 
-None of the limits breaks the page.
+None of the limits breaks the page, with one exception that {ref}`limits-rewritten-text` describes.
 
 (limits-matching)=
 
@@ -76,6 +76,23 @@ Examples are a collapsed accordion panel or an inactive tab.
 Content hidden with `display: none`, `visibility: hidden`, or the `hidden` attribute is out of the tab order.
 Content hidden in other ways, such as a height of zero, stays in the tab order, and its triggers with it.
 Content marked with `aria-hidden="true"` or `inert` gets no tooltips.
+
+A carousel that moves its inactive slides out of view hides them in another way.
+The triggers in those slides are tab stops, unless the carousel marks the slides with `aria-hidden="true"` or `inert`, or hides them with `display: none`.
+
+(limits-rewritten-text)=
+
+### Text that another script rewrites
+
+Some scripts rewrite the text of an element after React has rendered it, for example to truncate a long text.
+Such a script also removes the package's wrapper `span.glossary-text` from that element.
+The text that the script writes has no tooltips.
+The page keeps working when the terms arrive later, when they go away, and when the text changes.
+It also keeps working when the page removes the element together with the text.
+
+If the page removes only the text and keeps the rewritten element, React cannot remove the wrapper from that element.
+React then reports an error, as it does for any node that it rendered there.
+Volto shows an error message instead of the content.
 
 (limits-page-changes)=
 

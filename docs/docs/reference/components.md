@@ -154,6 +154,7 @@ You must not call it as a function.
 It behaves as follows:
 
 - A `text` that is not a string is rendered unchanged and gets no tooltips.
+- A string is rendered inside a wrapper `span.glossary-text`, see {ref}`components-text`.
 - In a string, each line break, `\n` or `\r\n`, becomes a `br` element.
   This includes a line break inside an occurrence of a term, inactive or active.
 - The text is plain when there is no Redux store, as in the function `serializeNodesToHtml` of `volto-slate`.
@@ -297,6 +298,31 @@ The package's trigger behaves as follows:
 {ref}`limits-popover` lists the limits of the trigger and the popover.
 {doc}`/concepts/accessibility` explains the reasons for this behavior.
 
+(components-text)=
+
+## Markup of a text
+
+`GlossaryText` renders a string inside a wrapper `span` with the class `glossary-text`.
+An empty string gets the wrapper as well.
+A `text` that is not a string gets no wrapper.
+
+```html
+<span class="glossary-text">The <span class="glossary-term">climate</span> of a region changes slowly.</span>
+```
+
+The wrapper is the same element on the server and in the browser.
+It stays the same element when the terms arrive or go away, with or without a match, and when the text changes.
+A project that must style the text, or keep another script away from it, selects this element.
+The package's stylesheet sets no rule on it.
+
+The package adds, removes, and replaces nodes only inside elements that it renders itself.
+In the element that holds `GlossaryText`, it renders the wrapper once and leaves it there until `GlossaryText` goes away.
+When another script rewrites that element, the text there loses its tooltips, see {ref}`limits-rewritten-text`.
+
+In a Slate text, `volto-slate` wraps the `span.glossary-text` of a text run in another `span` with an empty `class` attribute.
+An empty text run or a run of only whitespace gets neither of them.
+That markup exists only on the page and is not stored.
+
 (components-occurrence)=
 
 ## Markup of an occurrence
@@ -338,9 +364,6 @@ Active:
 
 The trigger of such a term has an `aria-label`.
 Its value is the text with one space for each run of whitespace.
-
-In a Slate text, `volto-slate` wraps a text run with occurrences in another `span` with an empty `class` attribute.
-That markup exists only on the page and is not stored.
 
 (components-activation)=
 
@@ -433,6 +456,7 @@ Its stylesheet sets rules only on its own classes.
 
 | Class | Element |
 | --- | --- |
+| `glossary-text` | The wrapper of every string that `GlossaryText` renders. |
 | `glossary-term` | The wrapper of every occurrence. |
 | `glossary-term--active` | The wrapper of an active occurrence, in addition to `glossary-term`. |
 | `glossary-term__trigger` | The trigger inside an active wrapper. |

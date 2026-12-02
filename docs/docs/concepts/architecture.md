@@ -194,6 +194,13 @@ The loader requests the terms for tooltips in the browser, after the page has lo
 Until they arrive, `GlossaryText` renders plain text.
 When they arrive, it renders again with the matcher.
 
+Both renders put a string into the same element, the wrapper `span.glossary-text`.
+Every later change happens inside elements that the package renders itself.
+The reason is that another script may rewrite the element around the text, for example to truncate it.
+React cannot replace nodes that such a script has already removed.
+It can still change the wrapper, also after the script has taken it out of the page.
+{ref}`limits-rewritten-text` describes what the reader sees then.
+
 Each occurrence first renders as a wrapper `span.glossary-term` around its text.
 After it is mounted, it registers the wrapper with the activation registry.
 The registry decides which wrappers become active.
