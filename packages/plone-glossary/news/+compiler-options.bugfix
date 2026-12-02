@@ -1,0 +1,3 @@
+The TypeScript source of the package also type-checks under the compiler options `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and `noPropertyAccessFromIndexSignature`.
+A project whose compiler uses them no longer gets errors in the files of the package.
+The package's own type check runs with these options, see [Compatibility](https://bluedynamics.github.io/plone-glossary/reference/compatibility.html#compatibility-typescript).
