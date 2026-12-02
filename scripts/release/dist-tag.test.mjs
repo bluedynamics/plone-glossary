@@ -43,6 +43,11 @@ describe('distTag', () => {
     assert.equal(distTag('1.1.0-rc.1', afterFinal), 'rc');
   });
 
+  it('finds a final version anywhere in the list', () => {
+    assert.equal(distTag('1.2.0-beta.0', ['1.0.0', '1.1.0-beta.0']), 'beta');
+    assert.equal(distTag('1.2.0-beta.0', ['1.1.0-beta.0', '1.0.0']), 'beta');
+  });
+
   it('accepts a prerelease name without a number', () => {
     assert.equal(distTag('1.1.0-beta', afterFinal), 'beta');
   });
@@ -56,6 +61,17 @@ describe('distTag', () => {
   it('refuses a prerelease name other than alpha, beta, or rc', () => {
     assert.throws(() => distTag('1.0.0-dev.0', []), /alpha, beta, or rc/);
     assert.throws(() => distTag('1.0.0-0', []), /alpha, beta, or rc/);
+  });
+
+  it('refuses a prerelease name in another case', () => {
+    assert.throws(() => distTag('1.0.0-Alpha.1', []), /alpha, beta, or rc/);
+    assert.throws(() => distTag('1.0.0-RC.1', []), /alpha, beta, or rc/);
+  });
+
+  it('refuses leading zeros, which Semantic Versioning forbids', () => {
+    assert.throws(() => distTag('01.0.0', []), /not a version/);
+    assert.throws(() => distTag('1.00.0', []), /not a version/);
+    assert.throws(() => distTag('1.0.0-alpha.01', []), /not a version/);
   });
 
   it('refuses a version in the list that is not a version', () => {

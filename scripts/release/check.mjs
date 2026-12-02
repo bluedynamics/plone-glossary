@@ -88,7 +88,7 @@ export function evaluate(facts) {
       version: tag,
       'dist-tag': tagForNpm,
       published: String(published),
-      'published-integrity': (published && facts.publishedIntegrity) || '',
+      'published-integrity': facts.publishedIntegrity ?? '',
     },
   };
 }
