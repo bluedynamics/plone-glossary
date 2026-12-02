@@ -1,0 +1,6 @@
+Every string that `GlossaryText` renders sits in one wrapper, `<span class="glossary-text">`, on the server and in the browser: in Slate text, in the optional block views, and in your own views.
+An empty string gets the empty wrapper, and so do `null`, `undefined`, `true`, and `false`.
+An element that holds such a text is therefore no longer `:empty`.
+If styles of your project select the text as direct children of its element, or rely on `:empty`, adapt their selectors to the wrapper.
+Apply a script that rewrites text, such as one that truncates it, to the element that holds the text, never to the wrapper or its content.
+[Components and markup](https://bluedynamics.github.io/plone-glossary/reference/components.html#components-text) describes the wrapper.
