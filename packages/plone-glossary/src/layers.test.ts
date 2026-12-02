@@ -10,9 +10,17 @@ const srcRoot = path.resolve(__dirname);
 // of imports that no-restricted-imports does not see.
 const LAYER_RULES = ['no-restricted-imports', 'no-restricted-syntax'];
 
+// The configuration of the repository, without a rule that the test does not
+// read: `@typescript-eslint/no-unused-vars` of Volto's configuration (plugin
+// 5.x) walks the nodes of the newer parser and writes a deprecation warning
+// for each kind of import that the snippets below use.
+const eslint = new ESLint({
+  overrideConfig: { rules: { '@typescript-eslint/no-unused-vars': 'off' } },
+});
+
 /** The number of imports in `code` that the ESLint layer rules report. */
 const lint = async (file: string, code: string) => {
-  const [result] = await new ESLint().lintText(code, {
+  const [result] = await eslint.lintText(code, {
     filePath: path.join(srcRoot, file),
   });
   // One import can match more than one pattern group.
