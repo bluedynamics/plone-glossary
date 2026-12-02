@@ -61,6 +61,9 @@ Do not change them without the maintainer:
 - Terms are matched when text is rendered. Tooltips become interactive in the browser only. The glossary view is rendered on the server.
 - The matcher never throws. It builds at most one search expression per case rule, never one pass per term. Terms are escaped, whole words match, the longest term wins.
 - Every occurrence has a stable wrapper `span.glossary-term`. When active it also carries `glossary-term--active` and contains the trigger, a `span` with `role="button"` and `tabindex="0"` (class `glossary-term__trigger`), not a native `<button>`, because a button cannot wrap and be selected like text.
+- Every string that `GlossaryText` renders sits in one stable wrapper `span.glossary-text`, the same element before and after the terms arrive, on the server and in the browser; after its first render the package changes nodes only inside its own elements (the popover's portal at the end of `body` aside), because a script that rewrites the caller's element, such as `shave`, would otherwise make React fail. `GlossaryText` therefore renders the same tree with and without terms: its `I18nProvider` stays rendered without terms, and removing it remounts every text when the terms arrive.
+- `null`, `undefined`, `true`, and `false`, which React renders as nothing, get the empty wrapper like the empty string, so a text that changes between them and a string keeps its wrapper. Any other value that is not a string passes through without a wrapper. The documented limit stays: when a script has rewritten the caller's element and the caller then removes the text but keeps the element, React's own removal throws; the package does not repair the caller's element.
+- The shipped TypeScript source type-checks under `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and `noPropertyAccessFromIndexSignature`, because a consumer's compiler checks the shipped source with the consumer's options. The tests keep only `exactOptionalPropertyTypes` (the other two would change about a hundred index reads in assertions), the demo adds `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` (bracket reads would change the code that the guides show). No branch without an observable effect is added for the compiler.
 - No trigger inside links or other interactive elements, inside `aria-hidden="true"` or `inert` content, or inside `data-glossary="off"`.
 - The Slate text leaf never changes stored content.
 - No CSS rules on classes the package does not own.
@@ -89,7 +92,7 @@ Without corepack, a pnpm of the version pinned in `package.json`, in a folder of
 
 ```shell
 make install     # fetch Volto into core/, install, build Volto's dependencies
-make lint        # ESLint without warnings, Prettier, Stylelint, TypeScript in strict mode for the source, the tests, and the demo,
+make lint        # ESLint without warnings, Prettier, Stylelint, the type check (source, tests, demo, options per tsconfig),
                  # and the check that the guides show the demo's code
 make format      # fix what can be fixed automatically
 make ci-test     # unit tests with coverage thresholds
