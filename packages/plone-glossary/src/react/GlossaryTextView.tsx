@@ -88,17 +88,20 @@ function stringOf(text: ReactNode): string | null {
  * Renders a text with its glossary occurrences. A string, also an empty
  * one, and a value that React renders as nothing are rendered inside one
  * wrapper, `span.glossary-text`: the same element with and without a
- * matcher, with and without occurrences, on the server and in the browser,
- * while the text stays such a value. Every node the view adds, removes or
- * replaces after its first render then lies inside the wrapper, never among
- * the caller's own nodes; only the popover of an active occurrence is
- * rendered by react-aria-components in a portal at the end of `body`.
+ * matcher, with and without occurrences, on the server and in the browser.
+ * While the text stays such a value, every node the view adds, removes or
+ * replaces after its first render lies inside the wrapper, never among the
+ * caller's own nodes; only the popover of an active occurrence is rendered
+ * by react-aria-components in a portal at the end of `body`. A text that
+ * changes between such a value and one that passes through creates or
+ * removes the wrapper in the caller's element.
  * A script that replaces the content of the caller's element, as `shave`
  * does, takes the wrapper out of the page; React then updates the detached
  * wrapper without an error, and the text the script left has no tooltips.
- * React fails when the caller then removes the text, or changes it to a
- * value that passes through, and keeps that element: it removes the
- * wrapper from an element that no longer holds it (a documented limit).
+ * React fails when the caller then removes the text, or changes it between
+ * such a value and one that passes through in either direction, and keeps
+ * that element: it removes a node from an element that no longer holds it
+ * (a documented limit).
  * A script must not change the content of the wrapper: React owns it.
  * Other text, such as an element, passes through unchanged, without a
  * wrapper. Without a matcher the text is plain, and so is a term without

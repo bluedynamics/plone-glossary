@@ -91,10 +91,12 @@ An example is `shave`, which truncates a long text by setting the text of the el
 Such a script also removes the package's wrapper `span.glossary-text` from that element.
 The text that the script writes has no tooltips.
 The page keeps working when the terms arrive later, when they go away, and when the text changes.
+This holds while the text is a string or a value that React renders as nothing.
 It also keeps working when the page removes the element together with the text.
 
 If the page removes only the text and keeps the rewritten element, React cannot remove the wrapper from that element.
-A `text` that changes from a string to a value that `GlossaryText` passes through, such as an element, counts as removing the text.
+The same happens when the `text` changes between a string and a value that `GlossaryText` passes through, such as an element.
+This holds in either direction.
 React then throws an error, as it does for any node that it rendered there.
 Volto shows an error message instead of the content.
 
