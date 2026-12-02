@@ -45,6 +45,17 @@ describe('the command line of compare-tarballs', () => {
     assert.match(result.stdout, /package\/index\.js differs/);
   });
 
+  it('names the file and the reason when it refuses a tarball', () => {
+    const good = file('e.tgz', [['package/index.js', '1\n']]);
+    const bad = file('f.tgz', [
+      ['package/index.js', '1\n', { checksumOffset: 1 }],
+    ]);
+    const result = run(good, bad);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /f\.tgz: .*wrong header checksum/);
+    assert.doesNotMatch(result.stderr, /at readTarball/);
+  });
+
   it('explains its usage', () => {
     const result = run();
     assert.equal(result.status, 1);

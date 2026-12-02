@@ -5,6 +5,7 @@
 // It fails when
 // - the folder holds anything but one tarball with the name that pnpm gives
 //   the package's tarball,
+// - the tarball has anything that a pack does not contain (see tarball.mjs),
 // - package.json in the tarball names another package or version, still has
 //   a `workspace:` specifier, has a field `tag` or a publishConfig other than
 //   public access (npm would take them as options), or a development
@@ -153,24 +154,19 @@ async function check(folder, version) {
   const shasum = createHash('sha1').update(bytes).digest('hex');
   const integrity = integrityOf(bytes);
 
+  // readTarball refuses everything a pack does not contain, so every path
+  // is below package/.
   const contents = readTarball(bytes);
-  const entries = [...contents.keys()];
-  const outside = entries.filter((entry) => !entry.startsWith('package/'));
-  if (outside.length > 0) {
-    errors.push(
-      `The tarball has entries outside package/: ${outside.join(', ')}.`,
-    );
-  }
-  const files = entries
-    .filter((entry) => entry.startsWith('package/'))
-    .map((entry) => entry.slice('package/'.length));
+  const files = [...contents.keys()].map((entry) =>
+    entry.slice('package/'.length),
+  );
 
   const missingRequired = missingRequiredFiles(files);
   if (missingRequired.length > 0) {
     errors.push(`The tarball lacks ${missingRequired.join(', ')}.`);
   }
   if (files.includes('package.json')) {
-    const manifest = contents.get('package/package.json').toString('utf8');
+    const manifest = contents.get('package/package.json').data.toString('utf8');
     errors.push(...manifestErrors(manifest, { version, voltoVersion }));
   }
 

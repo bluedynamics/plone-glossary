@@ -1,35 +1,54 @@
-// Test fixtures of the release scripts: npm tarballs built in memory.
+// Test fixtures of the release scripts: npm tarballs built in memory, with
+// the headers that pnpm 10 writes for this package, and hooks to break one
+// thing at a time.
 import { gzipSync } from 'node:zlib';
 
-// A gzipped ustar archive of [name, content, type] entries.
-export function tarball(entries) {
-  const blocks = [];
-  for (const [name, content, type = '0'] of entries) {
-    const data = Buffer.from(content);
-    const header = Buffer.alloc(512);
-    header.write(name.slice(0, 100), 0);
-    header.write('0000644\0', 100);
-    header.write('0000000\0', 108);
-    header.write('0000000\0', 116);
-    header.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124);
-    header.write('00000000000\0', 136);
-    header.write('        ', 148);
-    header.write(type, 156);
-    header.write('ustar\u000000', 257);
-    const sum = header.reduce((total, byte) => total + byte, 0);
-    header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148);
-    blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
-  }
-  blocks.push(Buffer.alloc(1024));
-  return gzipSync(Buffer.concat(blocks));
+const octal = (value, digits, end) =>
+  `${value.toString(8).padStart(digits, '0')}${end}`;
+
+// A 512-byte ustar header. `patch` changes the block before the checksum
+// is written; `checksumOffset` makes the checksum wrong.
+export function header(
+  name,
+  size,
+  { type = '0', mode = 0o644, patch = () => {}, checksumOffset = 0 } = {},
+) {
+  const block = Buffer.alloc(512);
+  block.write(name, 0, 'latin1');
+  block.write(octal(mode, 6, ' \0'), 100);
+  block.write('000000 \0', 108);
+  block.write('000000 \0', 116);
+  block.write(octal(size, 11, ' '), 124);
+  block.write('03560116604 ', 136);
+  block.write(type, 156);
+  block.write('ustar\u000000', 257);
+  block.write('000000 \0', 329);
+  block.write('000000 \0', 337);
+  patch(block);
+  block.fill(0x20, 148, 156);
+  const sum = block.reduce((total, byte) => total + byte, 0);
+  block.write(octal(sum + checksumOffset, 6, ' \0'), 148);
+  return block;
 }
 
-// A pax header that gives the next entry a path longer than 100 bytes.
-export function paxPath(path) {
-  const record = ` path=${path}\n`;
-  let length = record.length + String(record.length).length;
-  if (String(length).length !== String(record.length).length) {
-    length += 1;
-  }
-  return ['PaxHeader', `${length}${record}`, 'x'];
+// A header, the content, and the zero padding to the next block.
+export function entry(name, content, options = {}) {
+  const data = Buffer.from(content);
+  return Buffer.concat([
+    header(name, data.length, options),
+    data,
+    Buffer.alloc((512 - (data.length % 512)) % 512),
+  ]);
 }
+
+// An uncompressed archive of entries, ended by two zero blocks.
+export const archive = (entries, end = Buffer.alloc(1024)) =>
+  Buffer.concat([...entries, end]);
+
+// A gzipped archive of [name, content, options] entries.
+export const tarball = (entries) =>
+  gzipSync(
+    archive(
+      entries.map(([name, content, options]) => entry(name, content, options)),
+    ),
+  );
