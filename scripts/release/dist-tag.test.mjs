@@ -140,19 +140,6 @@ describe('isFinal', () => {
 });
 
 describe('parseRegistryView', () => {
-  it('reads the list that npm view prints for several versions', () => {
-    assert.deepEqual(parseRegistryView('["1.0.0-alpha.0", "1.0.0"]'), {
-      versions: ['1.0.0-alpha.0', '1.0.0'],
-      distTags: undefined,
-    });
-  });
-
-  it('reads the single string that npm view prints for one version', () => {
-    assert.deepEqual(parseRegistryView('"0.0.0-stage"').versions, [
-      '0.0.0-stage',
-    ]);
-  });
-
   it('reads the versions and dist-tags that npm view prints together', () => {
     const view = {
       versions: ['1.0.0', '1.1.0'],
@@ -164,13 +151,28 @@ describe('parseRegistryView', () => {
     });
   });
 
-  it('reads empty input as no versions', () => {
-    assert.deepEqual(parseRegistryView(' \n').versions, []);
+  it('reads the single string that npm view prints for one version', () => {
+    const view = { versions: '0.0.0-stage', 'dist-tags': {} };
+    assert.deepEqual(parseRegistryView(JSON.stringify(view)).versions, [
+      '0.0.0-stage',
+    ]);
   });
 
-  it('refuses anything else', () => {
-    assert.throws(() => parseRegistryView('{"error": {}}'), /npm view/);
-    assert.throws(() => parseRegistryView('[1]'), /npm view/);
+  it('refuses the versions without the dist-tags, and anything else', () => {
+    for (const input of [
+      '["1.0.0-alpha.0", "1.0.0"]',
+      '"0.0.0-stage"',
+      ' \n',
+      '{"versions": ["1.0.0"]}',
+      '{"error": {}}',
+      '[1]',
+    ]) {
+      assert.throws(
+        () => parseRegistryView(input),
+        /npm view <package> versions dist-tags --json/,
+        input,
+      );
+    }
   });
 });
 
@@ -207,12 +209,36 @@ describe('the command line', () => {
       encoding: 'utf8',
     });
 
-  it('prints the dist-tag for the versions on standard input', () => {
-    assert.equal(run('1.0.0-alpha.2', JSON.stringify(beforeFinal)), 'latest\n');
-    assert.equal(run('1.1.0-beta.0', JSON.stringify(afterFinal)), 'beta\n');
+  const view = (versions, distTags) =>
+    JSON.stringify({ versions, 'dist-tags': distTags });
+
+  it('prints the dist-tag for the versions and dist-tags on standard input', () => {
+    assert.equal(
+      run('1.0.0-alpha.2', view(beforeFinal, { latest: '1.0.0-alpha.1' })),
+      'latest\n',
+    );
+    assert.equal(
+      run('1.1.0-beta.0', view(afterFinal, { latest: '1.0.0' })),
+      'beta\n',
+    );
   });
 
-  it('refuses a backport when it gets the dist-tags too, and names its tag', () => {
+  it('refuses the versions alone with its usage', () => {
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [script, '1.0.5'], {
+          input: JSON.stringify([...afterFinal, '1.1.0']),
+          stdio: 'pipe',
+        }),
+      (error) =>
+        error.status === 1 &&
+        /versions dist-tags --json \| node scripts\/release\/dist-tag\.mjs/.test(
+          String(error.stderr),
+        ),
+    );
+  });
+
+  it('refuses a backport and names its dist-tag', () => {
     const view = {
       versions: [...afterFinal, '1.1.0'],
       'dist-tags': { latest: '1.1.0' },
@@ -232,7 +258,7 @@ describe('the command line', () => {
     assert.throws(
       () =>
         execFileSync(process.execPath, [script, '1.0.0-dev.0'], {
-          input: '[]',
+          input: view([], {}),
           stdio: 'pipe',
         }),
       (error) =>
