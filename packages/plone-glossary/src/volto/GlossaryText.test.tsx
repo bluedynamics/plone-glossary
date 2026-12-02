@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import config from '@plone/volto/registry';
 import {
   GlossaryTrigger as EntryTrigger,
@@ -250,12 +250,12 @@ describe('GlossaryText', () => {
     };
     // A store whose state the test sets, and a page that shows one text in a
     // paragraph of the caller.
-    const setup = (initial: S, text = 'Das Klima') => {
+    const setup = (initial: S, text: ReactNode = 'Das Klima') => {
       const store = makeStore(
         (state: S = initial, action: { type: string; state?: unknown }) =>
           action.type === 'SET' ? (action.state as S) : state,
       );
-      const page = (value: string) => (
+      const page = (value: ReactNode) => (
         <Provider store={store as never}>
           <main>
             <p data-testid="parent">
@@ -273,7 +273,7 @@ describe('GlossaryText', () => {
       return {
         parent: screen.getByTestId('parent'),
         set,
-        setText: (value: string) => view.rerender(page(value)),
+        setText: (value: ReactNode) => view.rerender(page(value)),
         unmount: view.unmount,
       };
     };
@@ -292,7 +292,8 @@ describe('GlossaryText', () => {
       const { parent, set, setText } = setup(makeState({ loaded: false }));
       const wrapper = parent.firstChild as HTMLElement;
       const expectSameWrapper = () => {
-        expect([...parent.childNodes]).toEqual([wrapper]);
+        expect(parent.childNodes).toHaveLength(1);
+        expect(parent.firstChild).toBe(wrapper);
         expect(wrapper.className).toBe('glossary-text');
       };
       expectSameWrapper();
@@ -324,6 +325,19 @@ describe('GlossaryText', () => {
       setText('Das Klima und mehr');
       expectSameWrapper();
       expect(wrapper.textContent).toBe('Das Klima und mehr');
+    });
+
+    it('keeps one wrapper element when the text becomes undefined and a string again (R110)', async () => {
+      const { parent, set, setText } = setup(makeState({ loaded: false }));
+      const wrapper = parent.firstChild;
+      setText(undefined);
+      expect(parent.innerHTML).toBe('<span class="glossary-text"></span>');
+      expect(parent.firstChild).toBe(wrapper);
+      setText('Das Klima');
+      set(makeState());
+      await screen.findByRole('button', { name: 'Klima' });
+      expect(parent.childNodes).toHaveLength(1);
+      expect(parent.firstChild).toBe(wrapper);
     });
 
     it.each(FOREIGN_REWRITES)(

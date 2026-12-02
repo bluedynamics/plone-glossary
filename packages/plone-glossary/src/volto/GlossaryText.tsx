@@ -17,6 +17,12 @@ import type { GlossaryTerm } from '../core';
 import type { TooltipTermsState } from './reducers';
 
 export interface GlossaryTextProps {
+  /**
+   * The text. A string gets tooltips, inside the wrapper
+   * `span.glossary-text`. `null`, `undefined`, `true` and `false`, which
+   * React renders as nothing, get the empty wrapper, as the empty string
+   * does. Any other value passes through unchanged, without a wrapper.
+   */
   text: ReactNode;
 }
 

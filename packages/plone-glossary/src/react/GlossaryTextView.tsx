@@ -74,18 +74,35 @@ function hasDefinitions(segment: Extract<Segment, { type: 'term' }>): boolean {
 }
 
 /**
+ * The text as a string: a string as it is, and a value that React renders
+ * as nothing (`null`, `undefined`, `true`, `false`) as the empty string, so
+ * that it gets the wrapper as well. Any other value, such as an element, an
+ * array or a number, gives `null` and passes through.
+ */
+function stringOf(text: ReactNode): string | null {
+  if (typeof text === 'string') return text;
+  return text == null || typeof text === 'boolean' ? '' : null;
+}
+
+/**
  * Renders a text with its glossary occurrences. A string, also an empty
- * one, is rendered inside one wrapper, `span.glossary-text`: the same
- * element with and without a matcher, with and without occurrences, on the
- * server and in the browser. Every node the view adds, removes or replaces
- * after its first render lies inside the wrapper, never among the caller's
- * own nodes. A script that rewrites the caller's element takes the wrapper
- * out of the page; React then updates the detached wrapper without an
- * error, and the text the script left has no tooltips. Only when the caller
- * removes the text and keeps that element does React fail, as it removes
- * the wrapper from an element that no longer holds it (a documented limit).
- * Text that is not a string passes through unchanged, without a wrapper.
- * Without a matcher the text is plain, and so is a term without definitions.
+ * one, and a value that React renders as nothing are rendered inside one
+ * wrapper, `span.glossary-text`: the same element with and without a
+ * matcher, with and without occurrences, on the server and in the browser,
+ * while the text stays such a value. Every node the view adds, removes or
+ * replaces after its first render then lies inside the wrapper, never among
+ * the caller's own nodes; only the popover of an active occurrence is
+ * rendered by react-aria-components in a portal at the end of `body`.
+ * A script that replaces the content of the caller's element, as `shave`
+ * does, takes the wrapper out of the page; React then updates the detached
+ * wrapper without an error, and the text the script left has no tooltips.
+ * React fails when the caller then removes the text, or changes it to a
+ * value that passes through, and keeps that element: it removes the
+ * wrapper from an element that no longer holds it (a documented limit).
+ * A script must not change the content of the wrapper: React owns it.
+ * Other text, such as an element, passes through unchanged, without a
+ * wrapper. Without a matcher the text is plain, and so is a term without
+ * definitions.
  */
 export function GlossaryTextView({
   text,
@@ -93,16 +110,17 @@ export function GlossaryTextView({
   TriggerComponent = GlossaryTrigger,
   ...options
 }: GlossaryTextViewProps): JSX.Element {
+  const value = stringOf(text);
   const segments = useMemo(
-    () => (matcher && typeof text === 'string' ? matcher.match(text) : null),
-    [matcher, text],
+    () => (matcher && value !== null ? matcher.match(value) : null),
+    [matcher, value],
   );
 
-  if (typeof text !== 'string') return <>{text}</>;
+  if (value === null) return <>{text}</>;
   return (
     <span className="glossary-text">
       {segments === null ? (
-        <PlainText text={text} />
+        <PlainText text={value} />
       ) : (
         segments.map((segment, index) =>
           segment.type === 'text' || !hasDefinitions(segment) ? (

@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { createMatcher, type Matcher } from '../core';
@@ -39,6 +39,36 @@ describe('GlossaryTextView', () => {
       '<em data-testid="x">Klima</em>',
     );
   });
+
+  it.each([
+    ['an array', ['Das ', 'Klima'], 'Das Klima'],
+    ['a number', 42, '42'],
+  ])(
+    'passes %s through unchanged, without a wrapper (R110)',
+    (_label, text, html) => {
+      const { container } = inMain(
+        <GlossaryTextView text={text} matcher={m} />,
+      );
+      expect(container.querySelector('main')!.innerHTML).toBe(html);
+    },
+  );
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['true', true],
+    ['false', false],
+  ])(
+    'renders the empty wrapper for %s, which React renders as nothing (R110)',
+    (_label, text) => {
+      const { container } = inMain(
+        <GlossaryTextView text={text} matcher={m} />,
+      );
+      expect(container.querySelector('main')!.innerHTML).toBe(
+        '<span class="glossary-text"></span>',
+      );
+    },
+  );
 
   it('renders plain text without a matcher', () => {
     const { container } = inMain(
@@ -396,10 +426,15 @@ describe('GlossaryTextView', () => {
   });
 
   describe('the wrapper of the text (R108)', () => {
-    const inParagraph = (text: string, matcher: Matcher | null) => (
+    const inParagraph = (
+      text: ReactNode,
+      matcher: Matcher | null,
+      after?: string,
+    ) => (
       <main>
         <p data-testid="parent">
           <GlossaryTextView text={text} matcher={matcher} />
+          {after}
         </p>
       </main>
     );
@@ -414,7 +449,8 @@ describe('GlossaryTextView', () => {
       // The wrapper is the only node the text view puts into the caller's
       // element, and it stays the same element.
       const expectSameWrapper = () => {
-        expect([...parent.childNodes]).toEqual([wrapper]);
+        expect(parent.childNodes).toHaveLength(1);
+        expect(parent.firstChild).toBe(wrapper);
         expect(wrapper.tagName).toBe('SPAN');
         expect(wrapper.className).toBe('glossary-text');
       };
@@ -500,27 +536,89 @@ describe('GlossaryTextView', () => {
       },
     );
 
-    it('fails when the caller then removes only the text and keeps the rewritten element (documented limit)', () => {
-      // React removes the wrapper it put into the caller's element, but the
-      // script has taken it out already. React reports the error.
-      consoleError.mockImplementation(() => {});
-      const ui = (show: boolean) => (
-        <main>
-          <p data-testid="parent">
-            {show && <GlossaryTextView text="Das Klima" matcher={null} />}
-          </p>
-        </main>
-      );
-      const view = render(ui(true));
-      FOREIGN_REWRITES[0][1](screen.getByTestId('parent'));
-      expect(() => view.rerender(ui(false))).toThrow(
-        'The node to be removed is not a child of this node.',
-      );
-      expect(String(consoleError.mock.calls[0]?.[0])).toContain(
-        'The node to be removed is not a child of this node.',
-      );
-      consoleError.mockReset();
+    it('keeps one wrapper element when the text changes between a string and nothing (R110)', async () => {
+      const view = render(inParagraph('Das Klima', m));
+      const parent = screen.getByTestId('parent');
+      const wrapper = parent.firstChild;
+      await screen.findByRole('button', { name: 'Klima' });
+      const steps: [ReactNode, string][] = [
+        [undefined, ''],
+        ['Das Klima', 'Das Klima'],
+        [null, ''],
+        [false, ''],
+        [true, ''],
+        ['Das Wetter', 'Das Wetter'],
+      ];
+      for (const [text, shown] of steps) {
+        view.rerender(inParagraph(text, m));
+        await flush();
+        expect(parent.childNodes).toHaveLength(1);
+        expect(parent.firstChild).toBe(wrapper);
+        expect(wrapper?.textContent).toBe(shown);
+      }
     });
+
+    // The cases the review found before R110: a text of `undefined` rendered
+    // nothing, so its first string inserted the wrapper into the caller's
+    // element, and a string that became `undefined` removed it.
+    describe.each(FOREIGN_REWRITES)(
+      'leaves the page intact when a script %s and the text then',
+      (_label, rewrite) => {
+        it.each([
+          ['becomes a string', undefined, 'Das Klima', undefined],
+          [
+            'becomes a string before a sibling',
+            undefined,
+            'Das Klima',
+            ' danach',
+          ],
+          ['becomes undefined', 'Das Klima', undefined, undefined],
+        ])('%s', async (_case, before, after, sibling) => {
+          const view = render(inParagraph(before, null, sibling));
+          const parent = screen.getByTestId('parent');
+          rewrite(parent);
+          const rewritten = parent.innerHTML;
+          view.rerender(inParagraph(after, m, sibling));
+          await flush();
+          expect(parent.innerHTML).toBe(rewritten);
+          view.unmount();
+        });
+      },
+    );
+
+    it.each([
+      ['removes only the text', null],
+      ['changes the text to an element', <em key="em">Klima</em>],
+    ])(
+      'fails when the caller then %s and keeps the rewritten element (documented limit)',
+      (_label, replacement) => {
+        // React removes the wrapper it put into the caller's element, but
+        // the script has taken it out already. React throws.
+        consoleError.mockImplementation(() => {});
+        const ui = (replaced: boolean) => (
+          <main>
+            <p data-testid="parent">
+              {replaced ? (
+                replacement && (
+                  <GlossaryTextView text={replacement} matcher={null} />
+                )
+              ) : (
+                <GlossaryTextView text="Das Klima" matcher={null} />
+              )}
+            </p>
+          </main>
+        );
+        const view = render(ui(false));
+        FOREIGN_REWRITES[0][1](screen.getByTestId('parent'));
+        expect(() => view.rerender(ui(true))).toThrow(
+          'The node to be removed is not a child of this node.',
+        );
+        expect(String(consoleError.mock.calls[0]?.[0])).toContain(
+          'The node to be removed is not a child of this node.',
+        );
+        consoleError.mockReset();
+      },
+    );
   });
 
   it('passes text, term, definitions and showTermHeading on to the trigger', async () => {
