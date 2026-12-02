@@ -120,10 +120,11 @@ lint: ## Lint, or catch and remove problems, in code base
 
 # The version to release, given on make's command line only, such as
 # `make release VERSION=1.0.0-alpha.1`. A VERSION from the environment does
-# not count. Without a version release-it would pick the increment itself,
-# in CI mode a patch release under `latest`. RELEASE_OPTS passes further
-# options to release-it, such as --npm.allowSameVersion when the version is
-# already in package.json.
+# not count. Without a version release-it would pick the increment itself.
+# release-it tags and pushes but never publishes; the Release workflow
+# stages the version on npm under the dist-tag it computes. RELEASE_OPTS
+# passes further options to release-it, such as --npm.allowSameVersion when
+# the version is already in package.json.
 RELEASE_VERSION := $(if $(filter command line,$(origin VERSION)),$(VERSION))
 RELEASE_OPTS ?=
 
