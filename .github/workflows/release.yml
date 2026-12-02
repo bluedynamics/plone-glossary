@@ -6,7 +6,8 @@ name: "Release"
 # `npm stage publish` through npm's trusted publishing (OIDC), with
 # provenance. It needs no token and no secret. Nothing is public until a
 # maintainer approves the staged version on npmjs.com with the second
-# factor. AGENTS.md, section "Releasing", describes the whole release.
+# factor, after the checklist in AGENTS.md, section "Releasing", which
+# describes the whole release.
 #
 # The manual start runs the workflow for an existing tag again. It is a dry
 # run by default: it checks and packs, and stages nothing. A manual run that
@@ -33,9 +34,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
+# No concurrency group: runs for two tags stage two versions independently,
+# and a second run for the same version fails at the registry. With a group,
+# GitHub cancels a waiting run when another one is queued.
 
 defaults:
   run:
@@ -175,10 +176,14 @@ jobs:
         run: node ../tools/scripts/release/check-tarball.mjs "$RUNNER_TEMP/tarball" "$VERSION"
 
       # The staging command with npm's own dry run, in this job without an
-      # OIDC token and without credentials. npm refuses a final version that
-      # is on the registry already, which a dry run of a released final
-      # version expects.
+      # OIDC token and without credentials. npm reads the tarball and its
+      # manifest, refuses an invalid dist-tag, and refuses a final version
+      # that is on the registry already; for a prerelease it checks nothing
+      # against the registry. It skips the OIDC exchange, the provenance, and
+      # the upload. In a dry run of a published version the run goes on after
+      # a failure, which npm gives a final version, and the summary says so.
       - name: Rehearse the staging
+        id: rehearse
         working-directory: ${{ runner.temp }}/tarball
         continue-on-error: ${{ steps.check.outputs.published == 'true' }}
         env:
@@ -206,6 +211,7 @@ jobs:
           SHASUM: ${{ steps.tarball.outputs.shasum }}
           INTEGRITY: ${{ steps.tarball.outputs.integrity }}
           MATCHES_PUBLISHED: ${{ steps.tarball.outputs.matches-published }}
+          REHEARSAL: ${{ steps.rehearse.outcome }}
         run: |
           {
             echo "## Checked and packed: $PACKAGE $VERSION"
@@ -218,6 +224,11 @@ jobs:
             echo "| Files | $FILES |"
             echo "| Shasum (SHA-1) | \`$SHASUM\` |"
             echo "| Integrity (SHA-512) | \`$INTEGRITY\` |"
+            if [ "$REHEARSAL" = success ]; then
+              echo "| Rehearsal of the staging | passed |"
+            else
+              echo "| Rehearsal of the staging | $REHEARSAL, see the log of the step; npm refuses a final version that is on the registry |"
+            fi
             echo
             if [ "$DRY_RUN" = true ]; then
               echo "**Dry run: nothing was staged.**"
@@ -241,7 +252,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job that may request an OIDC token. It checks out nothing and
-    # runs no code of the repository.
+    # runs no code of the repository. The trusted publisher on npmjs.com names
+    # the environment npm, whose rule lets only tags that look like versions
+    # deploy: a run started from a branch gets no token that npm accepts.
+    environment: npm
     permissions:
       id-token: write
     steps:
@@ -289,13 +303,17 @@ jobs:
           DIST_TAG: ${{ needs.pack.outputs.dist-tag }}
         run: |
           npm stage publish "./$TARBALL" --tag "$DIST_TAG" --provenance --json --loglevel verbose | tee "$RUNNER_TEMP/stage.json"
+          # The version is staged now. Without a stage ID only the summary
+          # lacks it, so reading it cannot fail the step.
           stage_id=$(node -e '
             const result = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
             const staged = [result, ...Object.values(result)].find((value) => value?.stageId);
             process.stdout.write(String(staged?.stageId ?? ""));
-          ' "$RUNNER_TEMP/stage.json")
+          ' "$RUNNER_TEMP/stage.json" 2>/dev/null || true)
           if [[ $stage_id =~ ^[A-Za-z0-9._-]+$ ]]; then
             echo "stage-id=$stage_id" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The version is staged, but its stage ID could not be read. npm stage list $PACKAGE shows it."
           fi
 
       - name: Write the summary
@@ -320,12 +338,11 @@ jobs:
             echo "| Integrity (SHA-512) | \`$INTEGRITY\` |"
             echo "| Stage ID | \`${STAGE_ID:-see the log of the step Stage}\` |"
             echo
-            echo "Nothing is public yet. The maintainer publishes it:"
+            echo "Nothing is public yet."
+            echo "Before the maintainer approves it, the checklist in AGENTS.md, section \"Releasing\", checks facts from git, GitHub, and npm."
+            echo "This summary is not one of them: the run writes it itself."
             echo
-            echo "1. Sign in on npmjs.com and open the tab Staged Packages in your account settings."
-            echo "2. Check that name, version, dist-tag, and shasum match this summary."
-            echo "3. Approve it and confirm with the second factor. In a terminal, \`npm stage approve $stage_id\` does the same."
-            echo "4. After a few minutes, \`npm view $PACKAGE dist-tags\` shows $VERSION under \`$DIST_TAG\`."
-            echo
-            echo "If something is wrong, reject it there instead, or run \`npm stage reject $stage_id\`."
+            echo "- Approve: tab Staged Packages on npmjs.com, or \`npm stage approve $stage_id\`, with the second factor."
+            echo "- Reject: the same tab, or \`npm stage reject $stage_id\`."
+            echo "- After an approval, \`npm view $PACKAGE dist-tags\` shows $VERSION under \`$DIST_TAG\` within a few minutes."
           } >> "$GITHUB_STEP_SUMMARY"
