@@ -220,31 +220,47 @@ git describe --exact-match --tags HEAD && git status --short   # the version, th
 - The job then fetches Volto into `core/`, installs the package's dependencies without their scripts, and packs with pnpm as `pnpm publish` did: the `workspace:` specifiers are replaced, and `prepack` copies `README.md` and `LICENSE` in. It checks the tarball against the file list that npm derives from the `files` field, and its manifest: no `workspace:` left, no field `tag`, `publishConfig` exactly `{ "access": "public" }`, and the Volto of `mrs.developer.json` as development dependency. npm would take a `tag` or another `publishConfig` key as an option.
 - It rehearses the staging with npm's `--dry-run`, without a token. npm then reads the tarball, refuses an invalid dist-tag, and refuses a final version that is on npm already; it checks a prerelease against nothing, and it skips the OIDC exchange, the provenance, and the upload.
 - The job "Stage on npm" runs in the environment `npm` and is the only job that may request an OIDC token. It stages exactly that tarball with `npm stage publish --provenance` under the dist-tag. The run's summary lists the version, the dist-tag, the number of files, the checksums, and the stage ID.
-- The shasum of a `pnpm pack` on your own machine may differ from the run's, because pnpm writes the replaced `workspace:` entries of `devDependencies` in a random order. `node scripts/release/compare-tarballs.mjs <first.tgz> <second.tgz>` compares contents: the same files, the same bytes, and `package.json` as the same data in any key order.
-- The dist-tag is computed, never typed. A final version gets `latest`. A prerelease gets `latest` while npm has no final version of the package, and afterwards its prerelease name, `alpha`, `beta`, or `rc`; another prerelease name fails the run. The stub version `0.0.0-stage`, which the registry created at the first upload, is not a final version. `npm view @bluedynamics/plone-glossary versions --json | node scripts/release/dist-tag.mjs <version>` prints the dist-tag.
-- A dist-tag never moves backwards. When it points to a higher version, as for a final `1.0.5` after `1.1.0`, the run fails; publish such a version by hand under another dist-tag.
+- The shasum of a `pnpm pack` on your own machine may differ from the run's, because pnpm writes the replaced `workspace:` entries of `devDependencies` in a random order. `node scripts/release/compare-tarballs.mjs <first.tgz> <second.tgz>` compares contents: the same files with the same modes, the same bytes, and `package.json` as the same data in any key order. It reads only what a pack of this package contains and refuses anything else with the entry and the reason, such as a header with a wrong checksum, an entry that is not a regular file with the mode 644 or 755 below `package/`, a path that occurs twice, or anything after the end of the archive: npm's own reader would read such a tarball differently. The workflow's tarball check reads it the same way.
+- The dist-tag is computed, never typed. A final version gets `latest`. A prerelease gets `latest` while npm has no final version of the package, and afterwards its prerelease name, `alpha`, `beta`, or `rc`; another prerelease name fails the run. The stub version `0.0.0-stage`, which the registry created at the first upload, is not a final version. `npm view @bluedynamics/plone-glossary versions dist-tags --json | node scripts/release/dist-tag.mjs <version>` prints the dist-tag.
+- A dist-tag never moves backwards. When it points to a higher version, as for a final `1.0.5` after `1.1.0`, the run fails, and so does the command above. Its message names the dist-tag of the version's line, `latest-1.0` for `1.0.5`; publish such a backport with the manual fallback under that dist-tag.
 - A prerelease dist-tag that points below `latest` is stale. `alpha` points to `1.0.0-alpha.1`, published by hand. Once `npm view` shows the first prerelease from the workflow under `latest`, remove `alpha` with `npm dist-tag rm @bluedynamics/plone-glossary alpha`, which asks for the second factor. After a final version, do the same for `alpha`, `beta`, and `rc`.
 
 Before you approve, check facts that a run cannot write itself.
 Anyone with write access to the repository can start a run that stages, and the trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
-Right after `make release`, HEAD is the tagged commit.
+Check 5 is the decisive one: it compares what npm would publish with your own pack of the tag. The others show a tampered run earlier.
+
+Work in a checkout of the tag that is clean and installed as `make install` leaves it, with Volto in `core/` at the version that `mrs.developer.json` pins.
+Right after `make release` your working tree is that, if `make install` ran since `mrs.developer.json` or the lockfile last changed.
+Otherwise, or when `main` has moved on, use a fresh clone, so that a difference in check 5 cannot come from your own setup:
+
+```shell
+git clone https://github.com/bluedynamics/plone-glossary.git plone-glossary-<version>
+cd plone-glossary-<version> && git switch --detach refs/tags/<version> && make install
+```
+
+Then, in that checkout:
 
 ```shell
 git fetch origin --tags
+git describe --exact-match --tags HEAD && git status --short   # the version, then nothing
+node -p 'require("./mrs.developer.json").core.tag + " " + require("./core/packages/volto/package.json").version'   # one version twice
 git merge-base --is-ancestor refs/tags/<version> refs/remotes/origin/main && echo "on main"
-git diff --stat refs/tags/<previous version> refs/tags/<version> -- .github/workflows/release.yml scripts/release
+git diff --stat refs/tags/<previous version> refs/tags/<version> -- .github/workflows/release.yml scripts/release .pnpmfile.cjs .npmrc pnpm-workspace.yaml pnpm-lock.yaml mrs.developer.json package.json packages/plone-glossary/package.json
 gh run list --workflow release.yml --event push --commit "$(git rev-parse 'refs/tags/<version>^{commit}')" --json headBranch,headSha,conclusion,url
 npm stage list @bluedynamics/plone-glossary
+npm view @bluedynamics/plone-glossary versions dist-tags --json | node scripts/release/dist-tag.mjs <version>
 folder=$(mktemp -d) && (cd "$folder" && npm stage download <stage-id>)
 (cd packages/plone-glossary && pnpm pack --pack-destination "$folder")
 node scripts/release/compare-tarballs.mjs "$folder"/*-<stage-id>.tgz "$folder"/bluedynamics-plone-glossary-<version>.tgz
 ```
 
-1. The tag is on `main`: the second line prints "on main".
-2. The workflow and the release scripts at the tag are the ones you know: the diff against the previous release prints nothing, or only changes that you reviewed.
+The first three lines check the setup: the version and nothing, then the same version twice.
+
+1. The tag is on `main`: the fourth line prints "on main".
+2. Nothing that the pack job runs or reads changed unnoticed. The diff covers the workflow, the release scripts, pnpm's configuration (`.pnpmfile.cjs`, `.npmrc`, `pnpm-workspace.yaml`), the lockfile, `mrs.developer.json`, and both `package.json` files. Between two releases, expect the version in both `package.json` files, and the lockfile when dependencies changed. Read every other change with `git diff refs/tags/<previous version> refs/tags/<version> -- <path>`; in `package.json` look at `scripts` (`prepack`, `postpack`), `files`, `publishConfig`, and `packageManager`.
 3. The push of the tag started the run that staged: `gh` lists exactly one run, with `headBranch` the version, `headSha` the tagged commit, and `conclusion` success.
 4. npm lists exactly one staged version of the package. Its version is the tag, and its tag is the dist-tag that `scripts/release/dist-tag.mjs` prints.
-5. The staged tarball has the contents of your own pack of the tag: the comparison prints "The tarballs have the same contents".
+5. The staged tarball has the contents of your own pack of the tag: the comparison prints "The tarballs have the same contents". When it refuses the staged tarball, which a pack would not produce, reject the version. When it reports a difference, check the setup lines first.
 
 Then open the tab "Staged Packages" in the account settings on npmjs.com, approve the version, and confirm with the second factor; `npm stage approve <stage-id>` in a terminal does the same.
 The registry then needs a few minutes, for the first alpha about six; until then `npm view` shows the old state.
@@ -266,11 +282,12 @@ Right after `make release`, on `main` at the tagged commit:
 
 ```shell
 npm whoami        # an account that may publish under @bluedynamics
-npm view @bluedynamics/plone-glossary versions --json | node scripts/release/dist-tag.mjs <version>   # the dist-tag
+npm view @bluedynamics/plone-glossary versions dist-tags --json | node scripts/release/dist-tag.mjs <version>   # the dist-tag
 git describe --exact-match --tags HEAD && git status --short   # the version, then nothing
 cd packages/plone-glossary && pnpm publish --tag <dist-tag>
 ```
 
+- For a backport, the dist-tag command refuses the version and names the dist-tag of its line instead, such as `latest-1.0`; use that one.
 - pnpm checks that the branch is `main`, that the tree is clean, and that the branch is not behind its upstream as of the last fetch. It does not check that HEAD is the tag. `prepack` copies `README.md` and `LICENSE` into the tarball. npm asks for the second factor.
 - When `main` has moved on, publish from the tag: `git switch --detach <version>`, `git status --short` (prints nothing), `pnpm publish --tag <dist-tag> --no-git-checks` in the package folder, then `git switch main`. A detached HEAD fails pnpm's git checks, and the option also skips its clean-tree check.
 - While `npm view` still answers 404, wait, and do not publish a second time: the registry answers 409, "Cannot publish over previously staged version", which means that the first upload arrived.
