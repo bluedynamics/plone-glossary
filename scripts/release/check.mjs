@@ -9,7 +9,8 @@
 //   another version than the tag,
 // - the tagged commit is not on main, that is not an ancestor of
 //   refs/remotes/origin/main,
-// - the version is on the registry already,
+// - the registry cannot be read, does not know the package, or has the
+//   version already,
 // - the dist-tag cannot be computed, see dist-tag.mjs.
 // A dry run only warns about a version on the registry, so that it can
 // rehearse the packing of a released tag; every other failure fails it too.
@@ -132,14 +133,16 @@ export function readGit(tag, cwd = process.cwd()) {
 }
 
 // The abbreviated metadata of the package, as npm itself reads it.
-async function readRegistry(name, version) {
+export async function readRegistry(name, version, fetchImpl = fetch) {
   const url = new URL(name.replace('/', '%2f'), REGISTRY);
-  const response = await fetch(url, {
+  const response = await fetchImpl(url, {
     headers: { accept: 'application/vnd.npm.install-v1+json' },
     signal: AbortSignal.timeout(30_000),
   });
+  // The package exists. A 404 means a wrong name or a broken registry, and
+  // a list without versions would give a later prerelease `latest`.
   if (response.status === 404) {
-    return { publishedVersions: [], publishedIntegrity: undefined };
+    throw new Error(`The registry does not know ${name} (404 for ${url}).`);
   }
   if (!response.ok) {
     throw new Error(`The registry answered ${response.status} for ${url}.`);

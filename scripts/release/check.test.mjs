@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { evaluate } from './check.mjs';
+import { evaluate, readRegistry } from './check.mjs';
 
 const commit = '86c78716d3bd6d0e3c2f5c6f9ad7d0f4f0c0a8b1';
 const facts = {
@@ -128,5 +128,47 @@ describe('evaluate', () => {
       onMain: false,
     });
     assert.equal(result.errors.length, 2);
+  });
+});
+
+describe('readRegistry', () => {
+  const answer =
+    (status, body = {}) =>
+    async () => ({
+      status,
+      ok: status >= 200 && status < 300,
+      json: async () => body,
+    });
+
+  it('reads the versions and the integrity of a published version', async () => {
+    const facts = await readRegistry(
+      '@bluedynamics/plone-glossary',
+      '1.0.0-alpha.1',
+      answer(200, {
+        versions: {
+          '1.0.0-alpha.0': { dist: { integrity: 'sha512-a' } },
+          '1.0.0-alpha.1': { dist: { integrity: 'sha512-b' } },
+        },
+      }),
+    );
+    assert.deepEqual(facts.publishedVersions, [
+      '1.0.0-alpha.0',
+      '1.0.0-alpha.1',
+    ]);
+    assert.equal(facts.publishedIntegrity, 'sha512-b');
+  });
+
+  it('fails when the registry does not know the package', async () => {
+    await assert.rejects(
+      readRegistry('@bluedynamics/plone-glossary', '1.0.0', answer(404)),
+      /does not know @bluedynamics\/plone-glossary/,
+    );
+  });
+
+  it('fails on any other answer that is not a success', async () => {
+    await assert.rejects(
+      readRegistry('@bluedynamics/plone-glossary', '1.0.0', answer(503)),
+      /answered 503/,
+    );
   });
 });
