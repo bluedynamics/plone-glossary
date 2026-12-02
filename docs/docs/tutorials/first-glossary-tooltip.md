@@ -111,6 +111,7 @@ RAZZLE_BIND_ADDRESS=127.0.0.1 make start
 ```
 
 The options `-p 127.0.0.1:8080:8080` of Plone and `RAZZLE_BIND_ADDRESS=127.0.0.1` of Volto keep the site with the password `admin` on your own computer.
+This holds with Docker Engine 28 or later.
 Wait until the terminal shows `Volto started at 127.0.0.1:3000`.
 Open `http://localhost:3000` in your browser.
 The start page of the new site opens, with "Plone Site" as its heading.
