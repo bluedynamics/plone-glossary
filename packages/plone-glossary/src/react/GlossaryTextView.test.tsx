@@ -7,7 +7,7 @@ import { createMatcher, type Matcher } from '../core';
 import { ActivationContext, createActivationRegistry } from './activation';
 import { GlossaryTextView } from './GlossaryTextView';
 import type { GlossaryTriggerProps } from './GlossaryTrigger';
-import { expectNoA11yViolations, FOREIGN_REWRITES } from './test-utils';
+import { expectNoA11yViolations, FOREIGN_REWRITES, shave } from './test-utils';
 
 const m = createMatcher([{ term: 'Klima', definition: ['<p>d</p>'] }]);
 const inMain = (ui: React.ReactElement) => render(<main>{ui}</main>);
@@ -585,6 +585,26 @@ describe('GlossaryTextView', () => {
         });
       },
     );
+
+    it('fails when a script is applied to the wrapper itself and the terms arrive (documented limit)', () => {
+      // React owns the content of the wrapper; the script removed its nodes.
+      consoleError.mockImplementation(() => {});
+      const view = render(inParagraph('Das Klima und mehr', null));
+      shave(screen.getByTestId('parent').firstElementChild!, 1);
+      expect(() => view.rerender(inParagraph('Das Klima und mehr', m))).toThrow(
+        'The node to be removed is not a child of this node.',
+      );
+      consoleError.mockReset();
+    });
+
+    it('writes the whole text back when a script edits the text inside the wrapper (documented limit)', async () => {
+      const view = render(inParagraph('Das Klima und mehr', null));
+      const wrapper = screen.getByTestId('parent').firstElementChild!;
+      wrapper.firstChild!.nodeValue = 'Das Kl…';
+      view.rerender(inParagraph('Das Klima und mehr', m));
+      await screen.findByRole('button', { name: 'Klima' });
+      expect(wrapper.textContent).toBe('Das Klima und mehr');
+    });
 
     it.each([
       ['removes only the text', null],
