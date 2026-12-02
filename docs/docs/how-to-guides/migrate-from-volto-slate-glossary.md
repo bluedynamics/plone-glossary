@@ -41,7 +41,17 @@ If your project checked out the old add-on with `mrs-developer`, remove the chec
   Without an `output` on the entry, the folder is `src/develop/<entry name>`.
   If `mrs-developer` runs with the option `--output=<folder>`, `develop` is replaced by that folder.
 
+If your tests know the old add-on, change them as well:
+
+- Remove the alias for the old add-on from the configuration of your tests, such as `resolve.alias` of Vitest or `moduleNameMapper` of Jest.
+- Replace each mock of an import path of the old add-on, such as `vi.mock('@rohberg/volto-slate-glossary/utils')`.
+  Mock `@bluedynamics/plone-glossary` instead, with its named export `GlossaryText`.
+
 Then run `pnpm install`.
+
+The two filtered commands resolve only your policy add-on.
+They can report missing peer dependencies, such as `react`, that `pnpm install` then resolves.
+Judge the warnings about peer dependencies after `pnpm install`.
 
 The package needs `collective.glossary` 3.x in the backend.
 Upgrade the backend first if it runs an older version.
@@ -58,8 +68,17 @@ The old store keys `glossaryterms` and `glossarytooltipterms` have no public suc
 The package has functions and store keys of its own for this, which are internal.
 See {ref}`components-public-api`.
 
-Replace each call of the function `TextWithGlossaryTooltips` with the component `GlossaryText`.
-Render it as an element.
+Before you replace a use of `TextWithGlossaryTooltips`, look where its text renders:
+
+- Inside a link, a button, or another control, `GlossaryText` shows no tooltip.
+  Render the text as it is there.
+  To keep tooltips in a card that links to another page, restructure the card as {doc}`tooltips-in-cards` shows.
+- In an element that another script rewrites, such as a script that truncates text, the text loses its tooltips when the script rewrites it.
+  {ref}`limits-rewritten-text` describes what else to expect.
+
+Replace every other use with the component `GlossaryText`.
+Your code may call the old function or render it as an element.
+In both cases, render `GlossaryText` as an element.
 The old code called the function:
 
 ```jsx
@@ -85,6 +104,9 @@ If you copied the example views of the old add-on, replace them as follows:
 
 - Remove your copies of `TitleBlockViewWithTooltips` and `DescriptionBlockViewWithTooltips`.
   Switch on the package's own views as {ref}`settings-block-views` describes.
+  A copy may have another name.
+  It renders `h1.documentFirstHeading` or `p.documentDescription` through `TextWithGlossaryTooltips`.
+  Your configuration sets it as `config.blocks.blocksConfig.title.view` or `config.blocks.blocksConfig.description.view`.
 - Remove your copy of `AccordionBlockViewWithTooltips`.
   Slate text inside the panels gets tooltips through the package's text leaf.
   The tests cover nested blocks in the grid block only.
@@ -95,6 +117,12 @@ If you copied the example views of the old add-on, replace them as follows:
 - Remove your copy of `TeaserViewWithTooltips`.
   Volto's teaser renders its description inside a link, where the package renders no tooltip.
   For a card with tooltips, follow {doc}`tooltips-in-cards`.
+
+In an accordion, the terms of a collapsed panel get no triggers when the accordion marks the panel with `aria-hidden="true"` or `inert`.
+A check by hand with `@eeacms/volto-accordion-block` 14 found such a mark on every collapsed panel.
+With the old add-on, its panel titles had tooltips only through a copy of `AccordionBlockViewWithTooltips`.
+The check covers no other accordion and no other version.
+{ref}`limits-hidden-content` describes panels that are hidden in other ways.
 
 If you registered your own component as `TooltipPopup`, register it as `GlossaryTrigger` instead.
 It receives other props.
@@ -183,11 +211,16 @@ Tell your editors about it.
 - Every term with a tooltip is a tab stop.
   A long text with frequent terms gets many of them.
   {ref}`accessibility-tab-stops` explains the trade-off and the setting `matchOnlyFirstOccurrence`.
+  Review the terms and their variants before the switch.
+  A variant that matches a frequent word or a name was a hover target in the old add-on.
+  Now each of its matches is a tab stop.
 - A term inside a link, a button, or another interactive element gets no tooltip.
   The old add-on showed tooltips inside links.
 - The start page of the site, the route `/`, gets tooltips.
   The old add-on showed none there.
   To keep the start page without tooltips, list the routes that should get them in `tooltipRoutes`.
+  This concerns only the route `/` itself.
+  On a multilingual site whose `/` redirects to a language folder, nothing changes.
 - With `showAlphabetNavigation: false`, the glossary view shows no letter navigation.
   In the old add-on, the value had no effect.
   The navigation always showed.
