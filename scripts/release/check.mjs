@@ -7,7 +7,8 @@
 // - the tag does not exist or the checkout is not at the tag,
 // - packages/plone-glossary/package.json or the root package.json has
 //   another version than the tag,
-// - the tagged commit is not on main, that is not an ancestor of origin/main,
+// - the tagged commit is not on main, that is not an ancestor of
+//   refs/remotes/origin/main,
 // - the version is on the registry already,
 // - the dist-tag cannot be computed, see dist-tag.mjs.
 // A dry run only warns about a version on the registry, so that it can
@@ -17,12 +18,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { MAIN_REF, PACKAGE_DIR, REGISTRY } from './constants.mjs';
 import { distTag, prereleaseOf } from './dist-tag.mjs';
 import { report, setOutputs } from './report.mjs';
 
-const REGISTRY = 'https://registry.npmjs.org/';
-const PACKAGE_JSON = 'packages/plone-glossary/package.json';
-const MAIN = 'origin/main';
+const PACKAGE_JSON = `${PACKAGE_DIR}/package.json`;
 
 export function evaluate(facts) {
   const { tag } = facts;
@@ -56,11 +56,11 @@ export function evaluate(facts) {
   }
   if (facts.onMain === false) {
     errors.push(
-      `The tagged commit ${facts.tagCommit} is not on main: it is not an ancestor of ${MAIN}. Release from main only.`,
+      `The tagged commit ${facts.tagCommit} is not on main: it is not an ancestor of ${MAIN_REF}. Release from main only.`,
     );
   } else if (facts.onMain === null) {
     errors.push(
-      `Cannot tell whether the tagged commit is on main: ${facts.onMainError}. The check needs ${MAIN} with its history.`,
+      `Cannot tell whether the tagged commit is on main: ${facts.onMainError}. The check needs ${MAIN_REF} with its history.`,
     );
   }
   const published = facts.publishedVersions.includes(tag);
@@ -92,13 +92,16 @@ export function evaluate(facts) {
   };
 }
 
-const git = (...args) =>
-  execFileSync('git', args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
-
-function readGit(tag) {
+// The commit of HEAD and of the tag, and whether the tag's commit is on main,
+// in the repository at `cwd`. Every name given to git is fully qualified or
+// a commit hash, and none starts with a dash: the tag is a version.
+export function readGit(tag, cwd = process.cwd()) {
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
   const headCommit = git('rev-parse', 'HEAD');
   let tagCommit = null;
   try {
@@ -114,8 +117,8 @@ function readGit(tag) {
   }
   const ancestor = spawnSync(
     'git',
-    ['merge-base', '--is-ancestor', tagCommit, MAIN],
-    { encoding: 'utf8' },
+    ['merge-base', '--is-ancestor', tagCommit, MAIN_REF],
+    { cwd, encoding: 'utf8' },
   );
   if (ancestor.status === 0 || ancestor.status === 1) {
     return { headCommit, tagCommit, onMain: ancestor.status === 0 };

@@ -143,12 +143,17 @@ jobs:
       # pnpm replaces the workspace: specifiers with the versions of the
       # packages under core/. It finds them only through the links that an
       # install creates, so packing needs Volto in core/ and an install.
+      # The tag from mrs.developer.json, fetched as refs/tags/<tag>, so that a
+      # branch of the same name cannot stand in for it; `--` keeps the URL
+      # from being read as an option.
       - name: Fetch Volto into core/, as make install does
         working-directory: source
         run: |
           volto_url=$(node -p 'require("./mrs.developer.json").core.https')
           volto_tag=$(node -p 'require("./mrs.developer.json").core.tag')
-          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$volto_tag" "$volto_url" core
+          git init --quiet core
+          git -C core fetch --quiet --depth 1 -- "$volto_url" "+refs/tags/$volto_tag:refs/tags/$volto_tag"
+          git -C core -c advice.detachedHead=false checkout --quiet --detach "refs/tags/$volto_tag^{commit}"
 
       - name: Install the package's dependencies, without running scripts
         working-directory: source
