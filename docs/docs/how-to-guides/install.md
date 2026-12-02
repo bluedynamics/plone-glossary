@@ -40,8 +40,17 @@ Replace `volto-my-project` with the name of your policy add-on.
 pnpm --filter volto-my-project add @bluedynamics/plone-glossary
 ```
 
+The command installs the version that carries the dist-tag `latest`.
+Until the release of version 1.0.0, that is the newest prerelease.
 For a prerelease, such as `1.0.0-alpha.0`, pnpm writes the exact version into the {file}`package.json` of your policy add-on.
-To update the package, run the command again with the new version after the name, such as `@bluedynamics/plone-glossary@1.0.0-alpha.1`.
+
+To update the package, run the command with `@latest` after the name:
+
+```shell
+pnpm --filter volto-my-project add @bluedynamics/plone-glossary@latest
+```
+
+Without `@latest`, pnpm keeps the version that is in the {file}`package.json` of your policy add-on.
 
 (install-register)=
 
