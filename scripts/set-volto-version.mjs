@@ -11,7 +11,11 @@ if (!tag) {
   process.exit(1);
 }
 
-const file = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'mrs.developer.json');
+const file = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'mrs.developer.json',
+);
 const config = JSON.parse(readFileSync(file, 'utf8'));
 config.core.tag = tag;
 writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);

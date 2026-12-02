@@ -95,6 +95,13 @@ module.exports = {
         'no-restricted-syntax': staticImportsOnly('react'),
       },
     },
+    {
+      // Command line scripts report on the console.
+      files: ['scripts/**/*.mjs'],
+      rules: {
+        'no-console': 'off',
+      },
+    },
   ],
   settings: {
     // Volto's configuration detects the version, but eslint runs from the
