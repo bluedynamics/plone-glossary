@@ -30,7 +30,7 @@ You will work in two terminals and a web browser.
 Open a terminal and run the following command.
 
 ```shell
-docker run --rm --name plone-glossary-backend -p 8080:8080 \
+docker run --rm --name plone-glossary-backend -p 127.0.0.1:8080:8080 \
   -e SITE=Plone \
   -e ADDONS="collective.glossary==3.1.0 horse-with-no-namespace==20260202.0" \
   -e PROFILES="collective.glossary:default" \
@@ -48,6 +48,7 @@ The site has activated the glossary add-on.
 Wait until the terminal shows `Ready to handle requests`.
 
 The site has a user `admin` with the password `admin`.
+Because of that password, the command publishes Plone on your own computer only, with the option `-p 127.0.0.1:8080:8080`.
 Keep this terminal open.
 The site lives inside the container.
 When you stop the container, the site and its content are gone.
@@ -63,7 +64,9 @@ uvx cookieplone frontend_addon
 ```
 
 Cookieplone asks several questions.
-Press {kbd}`Enter` at each question to accept its default answer.
+At the question "Volto Version", type `19.8.2` and press {kbd}`Enter`.
+The package needs Volto 19, see {doc}`/reference/compatibility`.
+Press {kbd}`Enter` at each of the other questions to accept its default answer.
 Cookieplone creates the folder `volto-add-on`.
 
 Change into the folder and install the project.
@@ -85,6 +88,9 @@ Add the package to the project's add-on `volto-add-on`.
 ```shell
 pnpm --filter volto-add-on add @bluedynamics/plone-glossary
 ```
+
+pnpm prints warnings about peer dependencies of Volto's own libraries, such as `react-intl` and `react-router-dom`.
+You can ignore these warnings.
 
 Open the file {file}`packages/volto-add-on/package.json` in an editor.
 Find the key `addons`, which holds an empty list.
@@ -111,7 +117,7 @@ The start page of the new site opens, with "Plone Site" as its heading.
 
 Click {guilabel}`Log in` in the page header.
 Enter `admin` as {guilabel}`Login Name` and `admin` as {guilabel}`Password`.
-Click {guilabel}`Log in`.
+Click {guilabel}`Log in`, the arrow in a circle at the lower right of the form.
 Notice the toolbar that appears on the left side of the page.
 
 (tutorial-glossary)=
@@ -159,7 +165,7 @@ Notice that the word "climate" has a dotted underline.
 ## Open the tooltip with the keyboard
 
 Press {kbd}`Tab` repeatedly until "climate" shows a focus outline.
-The focus passes the toolbar and the links of the page header first.
+The focus first passes the toolbar, the skip links, the logo, the navigation, the search, and the breadcrumbs.
 
 Press {kbd}`Enter`.
 A popover opens below the word and shows the definition "The average weather over a long time."
