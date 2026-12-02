@@ -171,6 +171,7 @@ jobs:
         env:
           VERSION: ${{ steps.check.outputs.version }}
           PUBLISHED_INTEGRITY: ${{ steps.check.outputs.published-integrity }}
+          PUBLISHED_TARBALL: ${{ steps.check.outputs.published-tarball }}
         run: node ../tools/scripts/release/check-tarball.mjs "$RUNNER_TEMP/tarball" "$VERSION"
 
       # The staging command with npm's own dry run, in this job without an
@@ -224,7 +225,8 @@ jobs:
                 echo
                 echo "$VERSION is on the registry already."
                 if [ "$MATCHES_PUBLISHED" = true ]; then
-                  echo "The tarball is byte for byte the published one."
+                  echo "The tarball has the contents of the published one."
+                  echo "Its shasum may differ: pnpm writes the replaced \`workspace:\` entries of \`devDependencies\` in a random order."
                 fi
               fi
             else

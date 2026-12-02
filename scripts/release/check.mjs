@@ -16,7 +16,7 @@
 // A dry run only warns about a version on the registry, so that it can
 // rehearse the packing of a released tag; every other failure fails it too.
 // It reports all failures at once. In GitHub Actions it writes the outputs
-// version, dist-tag, published, and published-integrity.
+// version, dist-tag, published, published-integrity, and published-tarball.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -99,6 +99,7 @@ export function evaluate(facts) {
       'dist-tag': tagForNpm,
       published: String(published),
       'published-integrity': facts.publishedIntegrity ?? '',
+      'published-tarball': facts.publishedTarball ?? '',
     },
   };
 }
@@ -162,6 +163,7 @@ export async function readRegistry(name, version, fetchImpl = fetch) {
     publishedVersions: Object.keys(versions),
     distTags,
     publishedIntegrity: versions[version]?.dist?.integrity,
+    publishedTarball: versions[version]?.dist?.tarball,
   };
 }
 

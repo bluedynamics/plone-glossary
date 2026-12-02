@@ -10,8 +10,9 @@
 // - README.md or LICENSE is missing,
 // - the files differ from the list that `npm pack --dry-run` derives from the
 //   `files` field of packages/plone-glossary/package.json,
-// - PUBLISHED_INTEGRITY is set, as for a dry run of a version on the
-//   registry, and the tarball differs from the published one.
+// - PUBLISHED_TARBALL and PUBLISHED_INTEGRITY are set, as for a dry run of a
+//   version on the registry, and the tarball does not have the contents of
+//   the published one (see tarball.mjs; the bytes may differ).
 // It prints the checksums and the number of files. In GitHub Actions it
 // writes the outputs name, path, files, shasum, integrity, and
 // matches-published.
@@ -20,9 +21,10 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { PACKAGE_DIR } from './constants.mjs';
 import { report, setOutputs } from './report.mjs';
+import { compareContents, readTarball } from './tarball.mjs';
 
-const PACKAGE_DIR = 'packages/plone-glossary';
 const REQUIRED = ['package.json', 'README.md', 'LICENSE'];
 const DEPENDENCY_FIELDS = [
   'dependencies',
@@ -81,6 +83,27 @@ export function compareFiles(expected, actual) {
   };
 }
 
+const integrityOf = (bytes) =>
+  `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+
+// The files of the published tarball, downloaded from the registry and
+// checked against the integrity that the registry lists for it.
+export async function readPublished(url, integrity, fetchImpl = fetch) {
+  const response = await fetchImpl(url, {
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    throw new Error(`The registry answered ${response.status} for ${url}.`);
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (integrityOf(bytes) !== integrity) {
+    throw new Error(
+      `The tarball from ${url} does not have the integrity that the registry lists, ${integrity}.`,
+    );
+  }
+  return readTarball(bytes);
+}
+
 const run = (command, args, options = {}) =>
   execFileSync(command, args, {
     encoding: 'utf8',
@@ -89,7 +112,7 @@ const run = (command, args, options = {}) =>
     ...options,
   });
 
-function check(folder, version) {
+async function check(folder, version) {
   const errors = [];
   const { name } = JSON.parse(
     readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8'),
@@ -106,11 +129,10 @@ function check(folder, version) {
   const path = resolve(folder, expectedName);
   const bytes = readFileSync(path);
   const shasum = createHash('sha1').update(bytes).digest('hex');
-  const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+  const integrity = integrityOf(bytes);
 
-  const entries = run('tar', ['-tzf', path])
-    .split('\n')
-    .filter((entry) => entry !== '' && !entry.endsWith('/'));
+  const contents = readTarball(bytes);
+  const entries = [...contents.keys()];
   const outside = entries.filter((entry) => !entry.startsWith('package/'));
   if (outside.length > 0) {
     errors.push(
@@ -126,7 +148,7 @@ function check(folder, version) {
     errors.push(`The tarball lacks ${missingRequired.join(', ')}.`);
   }
   if (files.includes('package.json')) {
-    const manifest = run('tar', ['-xzOf', path, 'package/package.json']);
+    const manifest = contents.get('package/package.json').toString('utf8');
     errors.push(...manifestErrors(manifest, { name, version }));
   }
 
@@ -148,12 +170,21 @@ function check(folder, version) {
     );
   }
 
-  const published = process.env.PUBLISHED_INTEGRITY ?? '';
-  const matchesPublished = published !== '' && published === integrity;
-  if (published !== '' && !matchesPublished) {
-    errors.push(
-      `The tarball differs from the published one of ${version}: ${integrity}, published ${published}.`,
+  const publishedUrl = process.env.PUBLISHED_TARBALL ?? '';
+  let matchesPublished = false;
+  if (publishedUrl !== '') {
+    const published = await readPublished(
+      publishedUrl,
+      process.env.PUBLISHED_INTEGRITY ?? '',
     );
+    const differences = compareContents(published, contents);
+    if (differences.length > 0) {
+      errors.push(
+        `The tarball does not have the contents of the published ${version} (first: published, second: packed): ${differences.join(', ')}.`,
+      );
+    } else {
+      matchesPublished = true;
+    }
   }
   return {
     errors,
@@ -166,7 +197,7 @@ function check(folder, version) {
       'matches-published': String(matchesPublished),
     },
     expectedCount: expected.length,
-    publishedCompared: published !== '',
+    publishedCompared: publishedUrl !== '',
   };
 }
 
@@ -178,7 +209,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         'Usage: node scripts/release/check-tarball.mjs <folder> <version>',
       );
     }
-    const result = check(folder, version);
+    const result = await check(folder, version);
     for (const error of result.errors) {
       report('error', error);
     }
@@ -194,7 +225,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     report('info', `Shasum: ${outputs.shasum}`);
     report('info', `Integrity: ${outputs.integrity}`);
     if (result.publishedCompared) {
-      report('notice', 'The tarball is byte for byte the published one.');
+      report(
+        'notice',
+        'The tarball has the contents of the published one. Its shasum may differ: pnpm writes the replaced workspace: entries in a random order.',
+      );
     }
     setOutputs(outputs);
   } catch (error) {

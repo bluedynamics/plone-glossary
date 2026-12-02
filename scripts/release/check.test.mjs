@@ -37,6 +37,7 @@ describe('evaluate', () => {
       'dist-tag': 'latest',
       published: 'false',
       'published-integrity': '',
+      'published-tarball': '',
     });
   });
 
@@ -99,11 +100,16 @@ describe('evaluate', () => {
       rootVersion: '1.0.0-alpha.1',
       dryRun: true,
       publishedIntegrity: 'sha512-abc',
+      publishedTarball: 'https://registry.example/a.tgz',
     });
     assert.deepEqual(result.errors, []);
     assert.match(result.warnings.join('\n'), /a run that stages would stop/);
     assert.equal(result.outputs.published, 'true');
     assert.equal(result.outputs['published-integrity'], 'sha512-abc');
+    assert.equal(
+      result.outputs['published-tarball'],
+      'https://registry.example/a.tgz',
+    );
   });
 
   it('fails a dry run for every other reason as a real run does', () => {
@@ -215,7 +221,9 @@ describe('readRegistry', () => {
         'dist-tags': { latest: '1.0.0-alpha.1' },
         versions: {
           '1.0.0-alpha.0': { dist: { integrity: 'sha512-a' } },
-          '1.0.0-alpha.1': { dist: { integrity: 'sha512-b' } },
+          '1.0.0-alpha.1': {
+            dist: { integrity: 'sha512-b', tarball: 'https://r.example/b.tgz' },
+          },
         },
       }),
     );
@@ -225,6 +233,7 @@ describe('readRegistry', () => {
     ]);
     assert.deepEqual(facts.distTags, { latest: '1.0.0-alpha.1' });
     assert.equal(facts.publishedIntegrity, 'sha512-b');
+    assert.equal(facts.publishedTarball, 'https://r.example/b.tgz');
   });
 
   it('fails when the registry does not know the package', async () => {

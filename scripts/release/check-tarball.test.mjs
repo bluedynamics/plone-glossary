@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createHash } from 'node:crypto';
 import {
   compareFiles,
   manifestErrors,
   missingRequiredFiles,
+  readPublished,
   tarballName,
 } from './check-tarball.mjs';
+import { tarball } from './fixtures.mjs';
 
 const name = '@bluedynamics/plone-glossary';
 const version = '1.0.0-alpha.2';
@@ -90,5 +93,35 @@ describe('compareFiles', () => {
       missing: ['c'],
       extra: ['d', 'e'],
     });
+  });
+});
+
+describe('readPublished', () => {
+  const bytes = tarball([['package/package.json', '{}']]);
+  const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+  const answer = (status, body) => async () => ({
+    status,
+    ok: status === 200,
+    arrayBuffer: async () => body,
+  });
+  const url = 'https://registry.example/plone-glossary-1.0.0.tgz';
+
+  it('reads the published tarball when its integrity matches', async () => {
+    const files = await readPublished(url, integrity, answer(200, bytes));
+    assert.deepEqual([...files.keys()], ['package/package.json']);
+  });
+
+  it('refuses a tarball whose integrity does not match', async () => {
+    await assert.rejects(
+      readPublished(url, 'sha512-other', answer(200, bytes)),
+      /does not have the integrity/,
+    );
+  });
+
+  it('fails when the registry does not answer with the tarball', async () => {
+    await assert.rejects(
+      readPublished(url, integrity, answer(404, Buffer.alloc(0))),
+      /answered 404/,
+    );
   });
 });
