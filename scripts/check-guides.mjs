@@ -7,12 +7,13 @@
 // - "part": the block's lines appear in the file as one run of lines;
 // - "excerpt": every line of the block appears in the file, in the same
 //   order, with other lines of the file allowed between them.
-// Each guide must have exactly the number of fenced code blocks given in
-// `blockCounts`, so a block added later does not go unchecked.
+// Each guide must have exactly the number of code blocks given in
+// `blockCounts`, so a block added later does not go unchecked. The blocks
+// are counted as MyST reads them, see `codeBlocks`.
 // Usage: node scripts/check-guides.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const guides = 'docs/docs/how-to-guides';
@@ -84,21 +85,120 @@ function read(path) {
   }
 }
 
-/** The fenced code blocks of a Markdown file, with their language and first line. */
-function codeBlocks(text) {
+/** The directives whose content is a code block. */
+const CODE_DIRECTIVES = new Set(['code-block', 'code', 'sourcecode']);
+
+/** The directives whose content is MyST Markdown, which may hold code blocks. */
+const MARKDOWN_DIRECTIVES = new Set([
+  'admonition',
+  'attention',
+  'caution',
+  'danger',
+  'deprecated',
+  'error',
+  'hint',
+  'important',
+  'note',
+  'seealso',
+  'tip',
+  'versionadded',
+  'versionchanged',
+  'versionremoved',
+  'warning',
+]);
+
+/**
+ * The opening of a fence in `line`, or null: a run of at least three
+ * backticks or tildes, or of three colons (MyST's colon fence), after any
+ * indentation, so a fence inside a list item or a directive counts too. The
+ * info string of a backtick fence holds no backtick, as in CommonMark.
+ */
+function fenceOpening(line) {
+  const match = /^([ \t]*)(`{3,}|~{3,}|:{3,})(.*)$/.exec(line);
+  if (!match) return null;
+  const [, indent, marker, rest] = match;
+  const info = rest.trim();
+  if (marker[0] === '`' && info.includes('`')) return null;
+  return { indent: indent.length, marker, info };
+}
+
+/** Whether `line` closes a fence opened with `marker`. */
+function closes(line, marker) {
+  const match = /^[ \t]*(`{3,}|~{3,}|:{3,})[ \t]*$/.exec(line);
+  return (
+    !!match && match[1][0] === marker[0] && match[1].length >= marker.length
+  );
+}
+
+/** The lines of a fence's content, without the indentation of its opening. */
+function dedent(lines, indent) {
+  return lines.map((line) => {
+    let cut = 0;
+    while (cut < indent && line[cut] === ' ') cut += 1;
+    return line.slice(cut);
+  });
+}
+
+/**
+ * The code blocks of a MyST Markdown text, in the order of the page, with
+ * their language, first line (counted from 1) and lines:
+ * - a fence of three or more backticks or tildes, at any indentation; only a
+ *   line of the same character, at least as long, closes it, so a longer
+ *   fence may show a shorter one;
+ * - a directive `code-block`, `code` or `sourcecode`, whose argument is the
+ *   language; its options (`:name: value`) are not part of the block.
+ * The content of an admonition or a version directive, in a fence of
+ * backticks, tildes or colons, is MyST Markdown, and its code blocks count.
+ * It throws, with the line, for a fence that does not close, a colon fence
+ * without a directive, and any other directive: the check cannot tell
+ * whether such a directive holds a code block. Indented code without a
+ * fence is not counted; the Plone documentation style names the lexer of
+ * every code block, which takes a fence.
+ */
+export function codeBlocks(text, first = 1) {
   const blocks = [];
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i += 1) {
-    const open = /^```([\w-]*)\s*$/.exec(lines[i]);
+    const open = fenceOpening(lines[i]);
     if (!open) continue;
-    const start = i + 1;
-    let end = start;
-    while (end < lines.length && lines[end] !== '```') end += 1;
-    blocks.push({
-      lang: open[1],
-      line: start + 1,
-      lines: lines.slice(start, end),
-    });
+    const at = first + i;
+    let end = i + 1;
+    while (end < lines.length && !closes(lines[end], open.marker)) end += 1;
+    if (end === lines.length) {
+      throw new Error(
+        `line ${at}: the fence ${open.marker} does not close; close it with a line of at least ${open.marker.length} ${open.marker[0]}`,
+      );
+    }
+    const content = dedent(lines.slice(i + 1, end), open.indent);
+    const directive = /^\{([\w-]+)\}\s*(.*)$/.exec(open.info);
+    if (!directive) {
+      if (open.marker[0] === ':') {
+        throw new Error(
+          `line ${at}: a colon fence without a directive; the check knows colon fences only for directives`,
+        );
+      }
+      blocks.push({
+        lang: open.info.split(/\s+/)[0],
+        line: at + 1,
+        lines: content,
+      });
+    } else if (CODE_DIRECTIVES.has(directive[1])) {
+      let options = 0;
+      while (options < content.length && /^:[\w-]+:/.test(content[options])) {
+        options += 1;
+      }
+      blocks.push({
+        lang: directive[2].split(/\s+/)[0],
+        line: at + 1 + options,
+        lines: content.slice(options),
+      });
+    } else if (MARKDOWN_DIRECTIVES.has(directive[1])) {
+      blocks.push(...codeBlocks(content.join('\n'), at + 1));
+    } else {
+      throw new Error(
+        `line ${at}: the check does not know whether the directive {${directive[1]}} holds code blocks; add it to scripts/check-guides.mjs`,
+      );
+    }
     i = end;
   }
   return blocks;
@@ -156,59 +256,76 @@ function excerpt(wanted, file) {
 }
 
 const compare = { equal, part, excerpt };
-const problems = [];
 
-for (const [guide, count] of Object.entries(blockCounts)) {
-  const path = relative(root, resolve(root, guides, guide));
-  const text = read(resolve(root, guides, guide));
-  if (text === null) {
-    problems.push(`${path} does not exist.`);
-    continue;
+/** The problems of the guides, each a message for the console. */
+function check() {
+  const problems = [];
+  // The code blocks of each guide that could be read and counted.
+  const blocksOf = {};
+
+  for (const [guide, count] of Object.entries(blockCounts)) {
+    const path = relative(root, resolve(root, guides, guide));
+    const text = read(resolve(root, guides, guide));
+    if (text === null) {
+      problems.push(`${path} does not exist.`);
+      continue;
+    }
+    let blocks;
+    try {
+      blocks = codeBlocks(text);
+    } catch (error) {
+      problems.push(`${path}, ${error.message}.`);
+      continue;
+    }
+    blocksOf[guide] = blocks;
+    if (blocks.length !== count) {
+      problems.push(
+        `${path} has ${blocks.length} code blocks, the check expects ${count}. Add the new block to the checks of scripts/check-guides.mjs, or remove the old one.`,
+      );
+    }
   }
-  const found = codeBlocks(text).length;
-  if (found !== count) {
-    problems.push(
-      `${path} has ${found} code blocks, the check expects ${count}. Add the new block to the checks of scripts/check-guides.mjs, or remove the old one.`,
+
+  for (const check of checks) {
+    const guidePath = resolve(root, guides, check.guide);
+    const filePath = resolve(root, demo, check.file);
+    const blocks = blocksOf[check.guide];
+    if (!blocks) continue; // reported above
+    const block = blocks[check.block];
+    const where = `${relative(root, guidePath)}, code block ${check.block + 1}`;
+    const at = block ? ` (starts at line ${block.line})` : '';
+    const fileText = read(filePath);
+    let problem;
+    if (!block) {
+      problem = 'the guide has no such code block';
+    } else if (block.lang !== check.lang) {
+      problem = `the block is "${block.lang}", expected "${check.lang}"; did the guide's blocks move?`;
+    } else if (fileText === null) {
+      problem = 'the demo file does not exist';
+    } else {
+      problem = compare[check.mode](block.lines, linesOf(fileText));
+    }
+    if (problem) {
+      problems.push(
+        `${where}${at} does not show ${relative(root, filePath)}: ${problem}`,
+      );
+    }
+  }
+  return problems;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const problems = check();
+  if (problems.length) {
+    problems.forEach((problem) => console.error(problem));
+    console.error(
+      `\n${problems.length} problem(s): the guides differ from the demo add-on.`,
     );
-  }
-}
-
-for (const check of checks) {
-  const guidePath = resolve(root, guides, check.guide);
-  const filePath = resolve(root, demo, check.file);
-  const guideText = read(guidePath);
-  if (guideText === null) continue; // reported above
-  const block = codeBlocks(guideText)[check.block];
-  const where = `${relative(root, guidePath)}, code block ${check.block + 1}`;
-  const at = block ? ` (starts at line ${block.line})` : '';
-  const fileText = read(filePath);
-  let problem;
-  if (!block) {
-    problem = 'the guide has no such code block';
-  } else if (block.lang !== check.lang) {
-    problem = `the block is "${block.lang}", expected "${check.lang}"; did the guide's blocks move?`;
-  } else if (fileText === null) {
-    problem = 'the demo file does not exist';
-  } else {
-    problem = compare[check.mode](block.lines, linesOf(fileText));
-  }
-  if (problem) {
-    problems.push(
-      `${where}${at} does not show ${relative(root, filePath)}: ${problem}`,
+    console.error(
+      'Change the guide and the demo file together, so the guide shows tested code.',
     );
+    process.exit(1);
   }
-}
-
-if (problems.length) {
-  problems.forEach((problem) => console.error(problem));
-  console.error(
-    `\n${problems.length} problem(s): the guides differ from the demo add-on.`,
+  console.log(
+    `The guides show the demo's code: ${checks.length} code blocks checked.`,
   );
-  console.error(
-    'Change the guide and the demo file together, so the guide shows tested code.',
-  );
-  process.exit(1);
 }
-console.log(
-  `The guides show the demo's code: ${checks.length} code blocks checked.`,
-);
