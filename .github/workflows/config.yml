@@ -14,9 +14,6 @@ on:
       node-version:
         description: "Node version to be used"
         value: ${{ inputs.node-version }}
-      storybook-deploy:
-        description: "Whether to deploy storybook or not"
-        value: ${{ jobs.config.outputs.storybook-deploy }}
       path-frontend:
         description: "Path to the frontend package"
         value: ${{ jobs.config.outputs.path-frontend }}
@@ -27,7 +24,6 @@ jobs:
     outputs:
       base-tag: ${{ steps.vars.outputs.base-tag }}
       node-version: ${{ inputs.node-version }}
-      storybook-deploy: ${{ steps.vars.outputs.storybook-deploy }}
       path-frontend: ${{ steps.vars.outputs.path-frontend }}
 
     steps:
@@ -38,7 +34,6 @@ jobs:
         id: vars
         run: |
           echo "base-tag=sha-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-          echo "storybook-deploy=${{ github.event.repository.private == false }}" >> $GITHUB_OUTPUT
           echo "path-frontend=packages/plone-glossary" >> $GITHUB_OUTPUT
 
       - name: Test vars
@@ -46,4 +41,3 @@ jobs:
           echo "base-tag: ${{ steps.vars.outputs.base-tag }}"
           echo 'node-version: ${{ inputs.node-version }}'
           echo 'event-name: ${{ github.event_name }}'
-          echo 'storybook-deploy: ${{ steps.vars.outputs.storybook-deploy }}'

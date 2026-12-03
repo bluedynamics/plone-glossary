@@ -36,10 +36,6 @@
     "**/*.spec.js",
     "**/*.spec.jsx",
     "**/*.spec.ts",
-    "**/*.spec.tsx",
-    "**/*.stories.js",
-    "**/*.stories.jsx",
-    "**/*.stories.ts",
-    "**/*.stories.tsx"
+    "**/*.spec.tsx"
   ]
 }
