@@ -45,17 +45,28 @@ function cookieToken(): string | undefined {
   }
 }
 
+// The cookie's token for the latest state of the store. Every text asks for
+// the session at every store update, and one read of the cookies takes
+// about ten microseconds in Chrome: they are read once per state.
+const UNREAD = {};
+let cookieState: unknown = UNREAD;
+let cookieOfState: string | undefined;
+
 /**
  * The session of the requests made now, `undefined` without a login. In the
  * browser, Volto's API client sends the token of the cookie `auth_token`,
  * and a login or a logout in another tab changes that cookie and not this
  * tab's store: the cookie decides while it exists, the store's token
  * otherwise. On the server, the store holds the token of the page request's
- * cookie. Read at every store update, so a change of the cookie counts from
- * the next one, for example a navigation.
+ * cookie. Read once per state of the store, so a change of the cookie counts
+ * from the next store update, for example a navigation.
  */
 export function sessionOf(state: StoreState | undefined): string | undefined {
-  const token = cookieToken() ?? state?.userSession?.token;
+  if (state !== cookieState) {
+    cookieState = state;
+    cookieOfState = cookieToken();
+  }
+  const token = cookieOfState ?? state?.userSession?.token;
   if (!token) return undefined;
   if (token !== lastToken) {
     lastToken = token;

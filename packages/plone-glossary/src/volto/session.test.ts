@@ -124,6 +124,20 @@ describe('sessionOf and the cookie auth_token', () => {
     expect(sessionOf(state(null))).toBe('editor');
   });
 
+  it('reads the cookies once per state of the store', () => {
+    setCookie(`auth_token=${jwt({ sub: 'editor', exp: 1 })}`);
+    const read = vi.spyOn(document, 'cookie', 'get');
+    const first = state(null);
+    expect(sessionOf(first)).toBe('editor');
+    expect(sessionOf(first)).toBe('editor');
+    expect(read).toHaveBeenCalledTimes(1);
+    // A change of the cookie counts from the next state.
+    setCookie(`auth_token=${jwt({ sub: 'admin', exp: 1 })}`);
+    expect(sessionOf(first)).toBe('editor');
+    expect(sessionOf(state(null))).toBe('admin');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("is the store's token when reading the cookies throws", () => {
     vi.spyOn(document, 'cookie', 'get').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
