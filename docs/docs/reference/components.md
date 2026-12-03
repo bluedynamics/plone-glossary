@@ -187,18 +187,7 @@ It behaves as follows:
 The package registers its own trigger under this name.
 A project replaces it by registering its own component under the same name after the package's configuration.
 For that order, the project's add-on must come after `@bluedynamics/plone-glossary` in the list of add-ons, or name it in its own `addons` list.
-
-```js
-import MyTrigger from './components/MyTrigger';
-
-export default function applyConfig(config) {
-  config.registerComponent({
-    name: 'GlossaryTrigger',
-    component: MyTrigger,
-  });
-  return config;
-}
-```
+{doc}`/how-to-guides/replace-or-wrap-the-trigger` shows the registration.
 
 Volto's registry types the component as `ComponentType` from `react`, without props.
 With TypeScript's `strict` option, a component with required props therefore needs a cast, `component: MyTrigger as ComponentType`.
@@ -230,47 +219,25 @@ A replacement must know these facts:
 - The component gets none of the behavior of the package's trigger.
   This includes hover, focus handling, Escape, and the rule that at most one popover is open.
 - The tests check that a registered replacement is rendered with these props.
-  The tests check the behavior and accessibility of the package's own trigger, also when the wrapper `MarkedTrigger` below renders it.
+  The tests check the behavior and accessibility of the package's own trigger, also when a wrapper renders it.
   They do not check the behavior and accessibility of a replacement that renders its own control.
 
 (components-wrap-trigger)=
 
-### Wrapping the package's trigger
+### The exported trigger
 
-A project that only adds to the trigger renders the exported `GlossaryTrigger` in its own component.
-It passes all props on.
-Such a wrapper keeps the package's trigger.
-It therefore keeps the tested behavior of that trigger, described in {ref}`components-default-trigger`.
-The following component `MarkedTrigger` adds a decorative marker after the trigger.
+The package entry exports the package's trigger as `GlossaryTrigger`.
+It is the package's component itself.
+The package entry does not look it up in the registry.
+A component that renders it and passes all props on keeps its behavior, described in {ref}`components-default-trigger`.
+Such a wrapper can be registered under the name `GlossaryTrigger` without rendering itself.
 
-```tsx
-import {
-  GlossaryTrigger,
-  type GlossaryTriggerProps,
-} from '@bluedynamics/plone-glossary';
-
-export default function MarkedTrigger(props: GlossaryTriggerProps) {
-  return (
-    <>
-      <GlossaryTrigger {...props} />
-      <span className="my-glossary-marker" aria-hidden="true" />
-    </>
-  );
-}
-```
-
-Register `MarkedTrigger` under the name `GlossaryTrigger` as in the previous example.
-The exported `GlossaryTrigger` is the package's component itself.
-It is not looked up in the registry.
-`MarkedTrigger` therefore does not render itself.
-
-The marker is inside the wrapper `span.glossary-term`, after the trigger.
-It is hidden from assistive technology.
-The tests register `MarkedTrigger` and check its keyboard use and its accessibility.
-The trigger gets the focus with {kbd}`Tab`.
+The tests register a wrapper that renders the exported trigger and a decorative element with `aria-hidden="true"` after it.
+They check that the trigger in the wrapper gets the focus with {kbd}`Tab`.
 {kbd}`Enter` opens the popover and moves the focus into the dialog.
 {kbd}`Escape` closes it and returns the focus to the trigger.
 The check with axe-core finds no violation of the WCAG A and AA rules while the popover is closed or open.
+{doc}`/how-to-guides/replace-or-wrap-the-trigger` shows such a wrapper.
 
 (components-default-trigger)=
 

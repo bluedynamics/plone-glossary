@@ -26,6 +26,7 @@ const demo = 'packages/demo/src';
 const blockCounts = {
   'add-tooltips-to-a-block.md': 3,
   'tooltips-in-cards.md': 4,
+  'replace-or-wrap-the-trigger.md': 2,
 };
 
 const checks = [
@@ -77,6 +78,20 @@ const checks = [
     lang: 'css',
     file: 'demo.css',
     mode: 'part',
+  },
+  {
+    guide: 'replace-or-wrap-the-trigger.md',
+    block: 0,
+    lang: 'tsx',
+    file: 'MarkedTrigger.tsx',
+    mode: 'equal',
+  },
+  {
+    guide: 'replace-or-wrap-the-trigger.md',
+    block: 1,
+    lang: 'ts',
+    file: 'trigger.ts',
+    mode: 'equal',
   },
 ];
 

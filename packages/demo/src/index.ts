@@ -1,10 +1,17 @@
 import type { ConfigType } from '@plone/registry';
 import DemoCard from './DemoCard';
 import QuoteView from './QuoteView';
+import markedTrigger from './trigger';
+
+// Named configuration of the guide "Replace or wrap the trigger". The
+// development setup does not apply it; list it in volto.config.js as
+// 'plone-glossary-demo:markedTrigger' to try it.
+export { markedTrigger };
 
 declare global {
   interface Window {
     __PLONE_GLOSSARY_SETTINGS__?: unknown;
+    __PLONE_GLOSSARY_DEMO__?: { markedTrigger: () => void };
   }
 }
 
@@ -60,9 +67,15 @@ export default function applyConfig(config: ConfigType) {
     sidebarTab: 1,
   };
 
-  // Test hook: the object the package reads at render time.
+  // Test hooks: the object the package reads at render time, and the
+  // registration of the wrapped trigger, which a test applies in the page.
   if (typeof window !== 'undefined') {
     window.__PLONE_GLOSSARY_SETTINGS__ = config.settings.glossary;
+    window.__PLONE_GLOSSARY_DEMO__ = {
+      markedTrigger: () => {
+        markedTrigger(config);
+      },
+    };
   }
   return config;
 }

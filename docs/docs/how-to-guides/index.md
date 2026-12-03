@@ -15,6 +15,7 @@ They assume that you know how to work with Volto and Plone.
 - {doc}`limit-tooltips-to-routes` shows tooltips on selected routes only.
 - {doc}`add-tooltips-to-a-block` shows tooltips in the text of your own block.
 - {doc}`tooltips-in-cards` keeps tooltips accessible in a card that links to another page.
+- {doc}`replace-or-wrap-the-trigger` adds to the trigger or replaces it with a component of your own.
 - {doc}`migrate-from-volto-slate-glossary` moves a project from `@rohberg/volto-slate-glossary` to this package.
 - {doc}`test-accessibility-by-hand` checks the tooltips with a keyboard, screen readers, voice control, and a phone.
 
@@ -26,6 +27,7 @@ install
 limit-tooltips-to-routes
 add-tooltips-to-a-block
 tooltips-in-cards
+replace-or-wrap-the-trigger
 migrate-from-volto-slate-glossary
 test-accessibility-by-hand
 ```

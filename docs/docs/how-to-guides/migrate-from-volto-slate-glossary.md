@@ -128,7 +128,8 @@ The check covers no other accordion and no other version.
 
 If you registered your own component as `TooltipPopup`, register it as `GlossaryTrigger` instead.
 It receives other props.
-{ref}`components-trigger` lists them and shows the registration.
+{ref}`components-trigger` lists them.
+{doc}`replace-or-wrap-the-trigger` shows the registration and what a replacement must keep.
 
 (migrate-settings)=
 
