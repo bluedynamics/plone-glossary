@@ -1,6 +1,7 @@
 import { useContext, type ReactNode } from 'react';
 import { ReactReduxContext } from 'react-redux';
 import GlossaryText from './GlossaryText';
+import type { StoreState } from './selectors';
 
 /**
  * The Slate text leaf. On a routed page it returns `GlossaryText` for the
@@ -20,9 +21,7 @@ import GlossaryText from './GlossaryText';
  */
 function useGlossaryLeaf({ children }: { children: ReactNode }): ReactNode {
   const redux = useContext(ReactReduxContext);
-  const state = redux?.store.getState() as
-    | { router?: { location?: unknown } }
-    | undefined;
+  const state = redux?.store.getState() as StoreState | undefined;
   if (!state?.router?.location) return children;
   if (typeof children !== 'string' || children.trim() === '') return children;
   return <GlossaryText text={children} />;

@@ -11,10 +11,10 @@ import config from '@plone/volto/registry';
 import { GlossaryTextView, type GlossaryTriggerProps } from '../react';
 import { getMatcher } from './matcherCache';
 import { isTooltipRoute } from './routes';
-import { getNavroot, mayShow, sessionOf } from './selectors';
+import { getNavroot, type StoreState } from './selectors';
+import { mayShow, sessionOf } from './session';
 import { getGlossarySettings } from './settings';
 import type { GlossaryTerm } from '../core';
-import type { TooltipTermsState } from './reducers';
 
 export interface GlossaryTextProps {
   /**
@@ -26,14 +26,6 @@ export interface GlossaryTextProps {
   text: ReactNode;
 }
 
-interface State {
-  router?: { location?: { pathname?: string } };
-  content?: { data?: unknown };
-  intl?: { locale?: string };
-  userSession?: { token?: string | null };
-  glossaryTooltipTerms?: TooltipTermsState;
-}
-
 /**
  * The terms the text gets tooltips from, or `null`: on a tooltip route, once
  * the terms of the content's navigation root are loaded, and only if they
@@ -43,7 +35,7 @@ interface State {
  * the same array, so a change of the content or the route that leaves them
  * as they are re-renders no text.
  */
-function selectItems(state: State): GlossaryTerm[] | null {
+function selectItems(state: StoreState): GlossaryTerm[] | null {
   const terms = state.glossaryTooltipTerms;
   if (!terms?.loaded || !mayShow(terms.session, sessionOf(state))) return null;
   const pathname = state.router?.location?.pathname ?? '';
@@ -53,7 +45,7 @@ function selectItems(state: State): GlossaryTerm[] | null {
     : null;
 }
 
-const selectLocale = (state: State) => state.intl?.locale;
+const selectLocale = (state: StoreState) => state.intl?.locale;
 
 /**
  * react-aria's `I18nProvider`, typed as it behaves: it takes a `locale` of
@@ -103,6 +95,8 @@ function ConnectedGlossaryText({ text }: GlossaryTextProps): JSX.Element {
       <GlossaryTextView
         text={text}
         matcher={matcher}
+        // The setting `mentionTermInTooltip` becomes the trigger's public
+        // prop `showTermHeading`, named for what the trigger does with it.
         showTermHeading={settings.mentionTermInTooltip}
         TriggerComponent={TriggerComponent}
       />

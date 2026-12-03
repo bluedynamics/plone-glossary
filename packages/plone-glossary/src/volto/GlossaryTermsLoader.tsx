@@ -3,19 +3,14 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { ActivationContext } from '../react';
 import { getTooltipTerms } from './actions';
 import { isTooltipRoute } from './routes';
-import { getNavroot, needsReload, sessionOf } from './selectors';
+import { getNavroot, needsReload, type StoreState } from './selectors';
+import { sessionOf } from './session';
 import { getGlossarySettings } from './settings';
-import type { TooltipTermsState } from './reducers';
 
 interface GlossaryTermsLoaderProps {
   content?: unknown;
   pathname: string;
 }
-
-type State = {
-  userSession?: { token?: string | null };
-  glossaryTooltipTerms?: TooltipTermsState;
-};
 
 /**
  * App extra: loads the tooltip terms of the navigation root of the current
@@ -27,11 +22,11 @@ export default function GlossaryTermsLoader({
   pathname,
 }: GlossaryTermsLoaderProps): null {
   const dispatch = useDispatch();
-  const store = useStore<State>();
+  const store = useStore<StoreState>();
   const loadedNavroot = useSelector(
-    (state: State) => state.glossaryTooltipTerms?.navroot ?? null,
+    (state: StoreState) => state.glossaryTooltipTerms?.navroot ?? null,
   );
-  const reload = useSelector((state: State) =>
+  const reload = useSelector((state: StoreState) =>
     needsReload(state.glossaryTooltipTerms),
   );
   const session = useSelector(sessionOf);

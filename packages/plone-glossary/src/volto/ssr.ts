@@ -1,10 +1,7 @@
-import {
-  flattenToAppURL,
-  getBaseUrl,
-  isCmsUi,
-} from '@plone/volto/helpers/Url/Url';
+import { isCmsUi } from '@plone/volto/helpers/Url/Url';
 import { getGlossaryTerms } from './actions';
-import { sessionOf } from './selectors';
+import { glossaryPath } from './selectors';
+import { sessionOf } from './session';
 
 interface AsyncItem {
   key: string;
@@ -44,9 +41,7 @@ export const glossaryAsyncPropsExtender = {
                   content?.['@type'] === 'Glossary' &&
                   !isCmsUi(location.pathname)
                 ) {
-                  const path = content['@id']
-                    ? flattenToAppURL(content['@id'])
-                    : getBaseUrl(location.pathname);
+                  const path = glossaryPath(content, location.pathname);
                   try {
                     // For the session of the page request: terms requested
                     // in a logged-in session are shown to no other session.

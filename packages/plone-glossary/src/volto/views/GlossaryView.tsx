@@ -5,14 +5,14 @@ import { useIntl } from 'react-intl';
 import {
   flattenHTMLToAppURL,
   flattenToAppURL,
-  getBaseUrl,
 } from '@plone/volto/helpers/Url/Url';
 
 import { getGlossaryTerms } from '../actions';
 import messages from '../messages';
-import { mayShow, needsReload, sessionOf } from '../selectors';
+import { glossaryPath, needsReload, type StoreState } from '../selectors';
+import { mayShow, sessionOf } from '../session';
 import { getGlossarySettings } from '../settings';
-import type { GlossaryEntry, GlossaryTermsState } from '../reducers';
+import type { GlossaryEntry } from '../reducers';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -74,24 +74,15 @@ function usableGroups(items: Record<string, unknown>) {
 export default function GlossaryView({ content, location }: GlossaryViewProps) {
   const intl = useIntl();
   const dispatch = useDispatch();
-  // Keyed on the content shown, not on the location: during navigation the
-  // location is already the next page while the old content is still shown.
-  const path = content['@id']
-    ? flattenToAppURL(content['@id'])
-    : getBaseUrl(location.pathname);
-  const state = useSelector(
-    (s: { glossaryTerms?: GlossaryTermsState }) => s.glossaryTerms,
-  );
+  const path = glossaryPath(content, location.pathname);
+  const state = useSelector((s: StoreState) => s.glossaryTerms);
   const session = useSelector(sessionOf);
   // Terms of another logged-in session count as missing: they are shown to
   // no other session. Terms requested without a login count for every one.
   const present =
     !!state && state.path === path && mayShow(state.session, session);
   const reload = needsReload(state);
-  const store = useStore<{
-    userSession?: { token?: string | null };
-    glossaryTerms?: GlossaryTermsState;
-  }>();
+  const store = useStore<StoreState>();
 
   // The store, not the value of the last render: a request started since
   // (StrictMode runs this effect twice) has already set the path and the
