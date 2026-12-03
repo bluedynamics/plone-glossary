@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { tarball } from './fixtures.mjs';
 import {
   PACK_INPUTS,
+  PACK_JOB,
   UsageError,
   evaluateRuns,
   evaluateStaged,
@@ -53,6 +54,14 @@ const REPOSITORY = 'https://github.com/bluedynamics/plone-glossary';
 const VOLTO = '19.8.2';
 const SLSA = 'https://slsa.dev/provenance/v1';
 const ATTESTATIONS = 'https://registry.npmjs.org/-/npm/v1/attestations/';
+const GIT_OPTIONS = [
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-c',
+  'core.fsmonitor=false',
+  '--no-replace-objects',
+  '--no-optional-locks',
+];
 
 function write(root, path, content) {
   mkdirSync(join(root, path, '..'), { recursive: true });
@@ -143,7 +152,7 @@ function attestationsOf(version, commit, changes = {}) {
 // The git subcommand of an argument list, after git's own options.
 function subcommand(args) {
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '-c') {
+    if (args[index] === '-c' || args[index] === '-C') {
       index += 1;
     } else if (!args[index].startsWith('-')) {
       return args[index];
@@ -155,16 +164,26 @@ function subcommand(args) {
 describe('verify-staged', () => {
   let root;
   let origin;
+  let volto;
   const commits = {};
 
-  // origin's main: alpha.1 without release scripts; two commits that add
-  // them and change them; alpha.2, the first release through the workflow;
-  // alpha.3 with a changed release script. Beside main: alpha.4 on a side
-  // branch, a commit with alpha.2's scripts that is not on main, and a
-  // writer's tag 1.0.0-alpha.2.1, never released, on a commit with the pack
-  // inputs of alpha.3.
+  // Volto, at the tag that mrs.developer.json pins. origin's main: alpha.1
+  // without release scripts; two commits that add them and change them;
+  // alpha.2, the first release through the workflow; alpha.3 with a changed
+  // release script. Beside main: alpha.4 on a side branch, a commit with
+  // alpha.2's files that is not on main, and a writer's tag 1.0.0-alpha.2.1,
+  // never released, on a commit with the pack inputs of alpha.3.
   before(() => {
     root = mkdtempSync(join(tmpdir(), 'verify-staged-test-'));
+    volto = join(root, 'volto');
+    git(root, 'init', '--quiet', '--initial-branch=main', volto);
+    write(
+      volto,
+      'packages/volto/package.json',
+      JSON.stringify({ name: '@plone/volto', version: VOLTO }),
+    );
+    commitAll(volto, 'Volto');
+    git(volto, 'tag', '-a', '-m', VOLTO, VOLTO);
     origin = join(root, 'origin');
     git(root, 'init', '--quiet', '--initial-branch=main', origin);
     mkdirSync(join(origin, 'packages', 'plone-glossary'), { recursive: true });
@@ -174,7 +193,9 @@ describe('verify-staged', () => {
     );
     commits.alpha1 = release(origin, '1.0.0-alpha.1', {
       '.gitignore': '/core\n',
-      'mrs.developer.json': JSON.stringify({ core: { tag: VOLTO } }),
+      'mrs.developer.json': JSON.stringify({
+        core: { tag: VOLTO, https: volto },
+      }),
       'packages/plone-glossary/src/index.js': 'export default 1;\n',
     });
     write(origin, 'scripts/release/check.mjs', '// zero\n');
@@ -203,34 +224,20 @@ describe('verify-staged', () => {
   });
 
   let clones = 0;
-  /**
-   * A clone of `from` (origin), detached at `ref`, with Volto in core/ as
-   * make install leaves it.
-   */
-  function checkout(ref, { volto = VOLTO, from = origin } = {}) {
+  /** The release scripts of a separate clone of `from` (origin) at `ref`. */
+  function toolsAt(ref, { from = origin } = {}) {
     clones += 1;
     const directory = join(root, `clone-${clones}`);
     git(root, 'clone', '--quiet', from, directory);
     git(directory, 'checkout', '--quiet', '--detach', ref);
-    if (volto) {
-      write(
-        directory,
-        'core/packages/volto/package.json',
-        JSON.stringify({ version: volto }),
-      );
-    }
-    return directory;
+    return join(directory, 'scripts', 'release');
   }
-
-  /** The release scripts of a separate clone at `ref`. */
-  const toolsAt = (ref, options) =>
-    join(checkout(ref, { volto: null, ...options }), 'scripts', 'release');
 
   /**
    * Runs git for real, except `git remote get-url`, which answers with
    * GitHub's address while origin is the fixture, and what `world.git`
-   * answers. gh, npm, pnpm, and the registry's attestations are fakes that
-   * answer from `world`; any other command fails the test.
+   * answers. gh, npm, corepack's pnpm, and the registry's attestations are
+   * fakes that answer from `world`; any other command fails the test.
    */
   function fakeExec(world) {
     const calls = [];
@@ -240,7 +247,7 @@ describe('verify-staged', () => {
       calls.push({ command, args, cwd: options.cwd });
       const line = [command, ...args].join(' ');
       if (command === 'git') {
-        const answer = world.git?.(subcommand(args), args, options);
+        const answer = await world.git?.(subcommand(args), args, options);
         if (answer) return answer;
         if (subcommand(args) === 'remote') return ok(`${world.origin}\n`);
         return run(command, args, options);
@@ -273,9 +280,13 @@ describe('verify-staged', () => {
         );
         return ok();
       }
-      if (line.startsWith('pnpm pack --pack-destination ')) {
+      if (line.startsWith('corepack pnpm install ')) {
+        world.checkout = options.cwd;
+        return world.install?.(options.cwd, world) ?? ok();
+      }
+      if (line.startsWith('corepack pnpm pack --pack-destination ')) {
         writeFileSync(
-          join(args[2], `bluedynamics-plone-glossary-${world.version}.tgz`),
+          join(args[3], `bluedynamics-plone-glossary-${world.version}.tgz`),
           world.localTarball,
         );
         world.afterPack?.(options.cwd, world);
@@ -358,16 +369,16 @@ describe('verify-staged', () => {
   async function verify(options = {}) {
     const version = options.version ?? '1.0.0-alpha.3';
     const tagCommit = commits[`alpha${version.at(-1)}`];
-    const cwd = options.cwd ?? checkout(version);
-    const tools = options.tools ?? toolsAt('refs/tags/1.0.0-alpha.2');
+    const tools = options.tools ?? toolsAt(commits.alpha2);
     const world = worldOf(version, tagCommit, options.world);
+    world.tools = tools;
     const { exec, calls, fetchJson, fetched } = fakeExec(world);
     const folders = [];
     const result = await verifyStaged({
       version,
       stageId: STAGE,
+      commit: options.commit ?? tagCommit,
       anchor: options.anchor,
-      cwd,
       toolsDir: tools,
       exec,
       fetchJson,
@@ -389,17 +400,16 @@ describe('verify-staged', () => {
     );
     statuses.setup = byCheck('setup').map((entry) => entry.status);
     const text = format(result, { version, stageId: STAGE });
-    const ran = (command, sub) =>
+    const ran = (command, start) =>
       calls.some(
         (call) =>
           call.command === command &&
-          (sub === undefined || call.args.join(' ').startsWith(sub)),
+          (start === undefined || call.args.join(' ').startsWith(start)),
       );
     return {
       result,
       calls,
       fetched,
-      cwd,
       tools,
       folders,
       statuses,
@@ -411,18 +421,15 @@ describe('verify-staged', () => {
     };
   }
 
-  /** Asserts that the command stopped in its setup: no check, no pack. */
+  /** Asserts that the command stopped in its setup with this one failure. */
   function stoppedInSetup(outcome) {
     assert.equal(outcome.result.passed, false);
-    assert.deepEqual(
-      outcome.result.results.filter((entry) => entry.check !== 'setup'),
-      [],
-      outcome.text,
-    );
-    assert.equal(outcome.ran('pnpm'), false);
+    assert.equal(outcome.result.results.length, 1, outcome.text);
+    assert.equal(outcome.result.results[0].status, 'fail');
+    assert.equal(outcome.ran('corepack'), false);
     assert.equal(outcome.ran('npm', 'stage'), false);
     assert.equal(outcome.ran('gh'), false);
-    assert.doesNotMatch(outcome.text, /^PASS {2}Check/m);
+    assert.doesNotMatch(outcome.text, /^PASS/m);
   }
 
   describe('a staged release whose every check passes', () => {
@@ -434,7 +441,7 @@ describe('verify-staged', () => {
     it('passes every check that it decides, and shows check 2 to be read', () => {
       assert.equal(outcome.result.passed, true, outcome.text);
       assert.deepEqual(outcome.statuses, {
-        setup: ['pass', 'pass', 'pass', 'pass', 'pass', 'pass', 'pass', 'pass'],
+        setup: ['pass', 'pass', 'pass', 'pass', 'pass', 'pass', 'pass'],
         1: 'pass',
         2: 'read',
         3: 'pass',
@@ -448,7 +455,7 @@ describe('verify-staged', () => {
       assert.match(
         outcome.text,
         new RegExp(
-          `^PASS {2}Setup: npm's provenance of 1\\.0\\.0-alpha\\.2 names commit ${commits.alpha2}, .*and the tag 1\\.0\\.0-alpha\\.2 points to it\\. This commit is the anchor\\.`,
+          `^PASS {2}Setup: npm's provenance of 1\\.0\\.0-alpha\\.2 names commit ${commits.alpha2}, .*and the tag 1\\.0\\.0-alpha\\.2 points to it\\. This commit is the anchor, and the clone of the release scripts is at it\\.`,
           'm',
         ),
       );
@@ -458,7 +465,14 @@ describe('verify-staged', () => {
       );
       assert.match(
         outcome.text,
-        /^PASS {2}Check 5: The staged tarball, read before your pack ran, has the contents of your pack of the tag, 2 files\./m,
+        new RegExp(
+          `^PASS {2}Setup: The tag 1\\.0\\.0-alpha\\.3 on origin points to ${commits.alpha3}, the commit that you released\\.`,
+          'm',
+        ),
+      );
+      assert.match(
+        outcome.text,
+        /^PASS {2}Check 5: The staged tarball, read before any code of the commit ran, has the contents of your pack of the commit, 2 files\./m,
       );
       assert.match(
         outcome.text,
@@ -480,11 +494,15 @@ describe('verify-staged', () => {
       assert.doesNotMatch(outcome.text, /^PASS {2}Check 2/m);
     });
 
-    it('says that check 5 holds only together with check 2', () => {
-      const [pack] = outcome.byCheck('5');
+    it('says what check 5 ran, and that it holds only together with check 2', () => {
+      const details = outcome.byCheck('5')[0].details.join('\n');
       assert.match(
-        pack.details.join('\n'),
-        /holds only if check 2 shows no change to what the pack runs/,
+        details,
+        /Volto 19\.8\.2 at the tag that mrs\.developer\.json pins/,
+      );
+      assert.match(
+        details,
+        /holds only if check 2 shows no change to what the setup and the pack run/,
       );
     });
 
@@ -494,7 +512,7 @@ describe('verify-staged', () => {
       ]);
     });
 
-    it('runs only commands that read, and git without hooks', () => {
+    it('runs only the commands of the checklist and of the pack job, and git without hooks', () => {
       const allowed = {
         git: [
           'rev-parse',
@@ -505,27 +523,21 @@ describe('verify-staged', () => {
           'ls-tree',
           'merge-base',
           'diff',
+          'clone',
+          'checkout',
+          'init',
         ],
         gh: ['run list'],
         npm: ['view', 'stage list', 'stage download'],
-        pnpm: ['pack'],
+        corepack: ['pnpm install', 'pnpm pack'],
       };
-      for (const { command, args, cwd } of outcome.calls) {
+      for (const { command, args } of outcome.calls) {
         let name;
         if (command === 'git') {
           name = subcommand(args);
-          assert.deepEqual(args.slice(0, 6), [
-            '-c',
-            'core.hooksPath=/dev/null',
-            '-c',
-            'core.fsmonitor=false',
-            '--no-replace-objects',
-            '--no-optional-locks',
-          ]);
-        } else if (command === 'pnpm') {
-          name = args[0];
+          assert.deepEqual(args.slice(0, GIT_OPTIONS.length), GIT_OPTIONS);
         } else {
-          name = ['stage', 'run'].includes(args[0])
+          name = ['stage', 'run', 'pnpm'].includes(args[0])
             ? `${args[0]} ${args[1]}`
             : args[0];
         }
@@ -533,9 +545,6 @@ describe('verify-staged', () => {
           allowed[command]?.includes(name),
           `${command} ${args.join(' ')}`,
         );
-        if (command === 'npm' || command === 'gh') {
-          assert.ok(!cwd.startsWith(outcome.cwd), `${command} runs in ${cwd}`);
-        }
         if (command === 'npm') {
           assert.ok(args.includes('--registry=https://registry.npmjs.org/'));
           assert.ok(
@@ -545,16 +554,28 @@ describe('verify-staged', () => {
           );
         }
       }
+      assert.equal(outcome.ran('make'), false);
+    });
+
+    it('fetches origin into the clone of the release scripts, and Volto into its own checkout', () => {
       const fetches = outcome.calls.filter(
         ({ command, args }) =>
           command === 'git' && subcommand(args) === 'fetch',
       );
-      assert.equal(fetches.length, 1);
-      assert.ok(fetches[0].cwd.startsWith(join(outcome.tools, '..', '..')));
-      assert.ok(!fetches[0].cwd.startsWith(outcome.cwd));
+      assert.equal(fetches.length, 2);
+      assert.deepEqual(fetches[0].args.slice(GIT_OPTIONS.length), [
+        'fetch',
+        'origin',
+        '--tags',
+      ]);
+      assert.equal(fetches[0].cwd, join(outcome.tools, '..', '..'));
+      assert.deepEqual(
+        fetches[1].args.slice(GIT_OPTIONS.length),
+        PACK_JOB.voltoFetch(volto, VOLTO),
+      );
     });
 
-    it('asks gh for the runs started by a push at the tagged commit', () => {
+    it('asks gh for the runs started by a push at the released commit', () => {
       const [gh] = outcome.calls.filter(({ command }) => command === 'gh');
       assert.deepEqual(gh.args.slice(0, 11), [
         'run',
@@ -571,20 +592,67 @@ describe('verify-staged', () => {
       ]);
     });
 
-    it('downloads the staged tarball before the pack, outside the checkout', () => {
-      const index = (command, first) =>
-        outcome.calls.findIndex(
-          (call) => call.command === command && call.args[1] === first,
-        );
-      const download = index('npm', 'download');
-      const pack = outcome.calls.findIndex(({ command }) => command === 'pnpm');
-      assert.ok(download !== -1 && download < pack);
-      assert.ok(!outcome.world.downloadFolder.startsWith(outcome.cwd));
-      assert.equal(
-        outcome.calls[pack].cwd,
-        join(outcome.cwd, 'packages', 'plone-glossary'),
+    it('checks out the released commit by its hash, in a checkout of its own', () => {
+      const checkout = outcome.calls.find(
+        ({ command, args }) =>
+          command === 'git' &&
+          subcommand(args) === 'checkout' &&
+          args.includes(outcome.tagCommit),
       );
-      assert.equal(git(outcome.cwd, 'status', '--porcelain'), '');
+      assert.ok(checkout, 'a checkout of the released commit');
+      const cloned = outcome.calls.find(
+        ({ command, args }) =>
+          command === 'git' && subcommand(args) === 'clone',
+      );
+      // Objects of its own: no hard links into the clone of the scripts.
+      assert.ok(cloned.args.includes('--no-local'));
+      assert.equal(checkout.cwd, outcome.world.checkout);
+      assert.ok(
+        !outcome.world.checkout.startsWith(join(outcome.tools, '..', '..')),
+      );
+    });
+
+    it('reads the staged tarball before any code of the commit runs', () => {
+      const index = (predicate) => outcome.calls.findIndex(predicate);
+      const download = index(
+        ({ command, args }) => command === 'npm' && args[1] === 'download',
+      );
+      const install = index(
+        ({ command, args }) => command === 'corepack' && args[1] === 'install',
+      );
+      assert.ok(download !== -1 && download < install);
+      assert.ok(
+        !outcome.world.downloadFolder.startsWith(outcome.world.checkout),
+      );
+    });
+
+    it('installs as the pack job does, without scripts, and packs the package', () => {
+      const install = outcome.calls.find(
+        ({ command, args }) => command === 'corepack' && args[1] === 'install',
+      );
+      assert.deepEqual(install.args, PACK_JOB.install);
+      assert.deepEqual(PACK_JOB.install, [
+        'pnpm',
+        'install',
+        '--frozen-lockfile',
+        '--ignore-scripts',
+        '--filter',
+        '@bluedynamics/plone-glossary',
+      ]);
+      const pack = outcome.calls.find(
+        ({ command, args }) => command === 'corepack' && args[1] === 'pack',
+      );
+      assert.equal(
+        pack.cwd,
+        join(outcome.world.checkout, 'packages', 'plone-glossary'),
+      );
+    });
+
+    it('removes its checkout and its folder for npm at the end, and keeps the tarballs', () => {
+      assert.equal(existsSync(outcome.world.checkout), false);
+      const [npm] = outcome.calls.filter(({ command }) => command === 'npm');
+      assert.equal(existsSync(npm.cwd), false);
+      assert.equal(readdirSync(outcome.world.downloadFolder).length, 1);
     });
   });
 
@@ -602,7 +670,7 @@ describe('verify-staged', () => {
       );
     });
 
-    it("stops with the scripts of a writer's tag, and names no tag to run", async () => {
+    it("stops with the clone at a writer's tag, and names no tag to run", async () => {
       const outcome = await verify({
         tools: toolsAt('refs/tags/1.0.0-alpha.2.1'),
       });
@@ -610,12 +678,23 @@ describe('verify-staged', () => {
       assert.match(
         outcome.text,
         new RegExp(
-          `^FAIL {2}Setup: The release scripts that run differ from those of the anchor ${commits.alpha2}`,
+          `^FAIL {2}Setup: The clone of the release scripts is at ${commits.writer}, not at the anchor ${commits.alpha2}\\. Check it out by the anchor's hash`,
           'm',
         ),
       );
-      assert.match(outcome.text, /check\.mjs differs/);
       assert.doesNotMatch(outcome.text, /Run those of/);
+    });
+
+    it('stops when the clone is not at the anchor, also with the same scripts', async () => {
+      // The unmerged commit has the release scripts of alpha.2.
+      const outcome = await verify({ tools: toolsAt(commits.unmerged) });
+      stoppedInSetup(outcome);
+      assert.match(
+        outcome.text,
+        new RegExp(
+          `is at ${commits.unmerged}, not at the anchor ${commits.alpha2}`,
+        ),
+      );
     });
 
     it("stops when the previous release's tag was moved", async () => {
@@ -623,7 +702,7 @@ describe('verify-staged', () => {
       // other release scripts; a fresh clone takes the tag as it is there.
       const moved = join(root, 'moved.git');
       git(root, 'clone', '--quiet', '--mirror', origin, moved);
-      const work = checkout('refs/tags/1.0.0-alpha.2', { volto: null });
+      const work = join(toolsAt('refs/tags/1.0.0-alpha.2'), '..', '..');
       write(work, 'scripts/release/check.mjs', '// moved\n');
       const target = commitAll(work, 'Moved');
       git(work, 'push', '--quiet', moved, 'HEAD:refs/heads/moved');
@@ -638,8 +717,7 @@ describe('verify-staged', () => {
         target,
       );
       const outcome = await verify({
-        cwd: checkout('refs/tags/1.0.0-alpha.3', { from: moved }),
-        tools: toolsAt('refs/tags/1.0.0-alpha.2', { from: moved }),
+        tools: toolsAt(commits.alpha2, { from: moved }),
       });
       stoppedInSetup(outcome);
       assert.match(
@@ -656,7 +734,6 @@ describe('verify-staged', () => {
       git(root, 'clone', '--quiet', '--mirror', origin, removed);
       git(removed, 'tag', '--delete', '1.0.0-alpha.2');
       const outcome = await verify({
-        cwd: checkout('refs/tags/1.0.0-alpha.3', { from: removed }),
         tools: toolsAt(commits.alpha2, { from: removed }),
       });
       stoppedInSetup(outcome);
@@ -816,12 +893,12 @@ describe('verify-staged', () => {
         );
         assert.match(
           outcome.text,
-          /^PASS {2}Setup: The tag has the same \.github\/workflows\/release\.yml and scripts\/release as the anchor\./m,
+          /^PASS {2}Setup: The commit that you released has the same \.github\/workflows\/release\.yml and scripts\/release as the anchor\./m,
         );
         assert.deepEqual(outcome.fetched, []);
       });
 
-      it('stops when the tag has other release scripts than the named commit', async () => {
+      it('stops when the release has other release scripts than the named commit', async () => {
         const outcome = await verify({
           ...firstRelease,
           anchor: commits.earlier,
@@ -830,12 +907,12 @@ describe('verify-staged', () => {
         stoppedInSetup(outcome);
         assert.match(
           outcome.text,
-          /^FAIL {2}Setup: The tag must have the same \.github\/workflows\/release\.yml and scripts\/release as the anchor/m,
+          /^FAIL {2}Setup: The commit that you released must have the same \.github\/workflows\/release\.yml and scripts\/release as the anchor/m,
         );
         assert.match(outcome.text, /scripts\/release\/check\.mjs\s+\|/);
       });
 
-      it('stops when the named commit is not an ancestor of the tag', async () => {
+      it('stops when the named commit is not an ancestor of the release', async () => {
         const outcome = await verify({
           ...firstRelease,
           anchor: commits.unmerged,
@@ -845,7 +922,7 @@ describe('verify-staged', () => {
         assert.match(
           outcome.text,
           new RegExp(
-            `The anchor ${commits.unmerged} is not an ancestor of the tag's commit`,
+            `The anchor ${commits.unmerged} is not an ancestor of the commit that you released`,
           ),
         );
       });
@@ -865,49 +942,89 @@ describe('verify-staged', () => {
     });
   });
 
-  describe('the release scripts', () => {
-    it('refuses to run with the scripts of the checkout under review', async () => {
-      const cwd = checkout('1.0.0-alpha.3');
-      const outcome = await verify({
-        cwd,
-        tools: join(cwd, 'scripts', 'release'),
-      });
+  describe('the released commit', () => {
+    it('stops when the tag on origin is not at the commit that you released', async () => {
+      // A writer moved the tag of the version under review, or the
+      // maintainer named another commit.
+      const outcome = await verify({ commit: commits.writer });
       stoppedInSetup(outcome);
-      assert.equal(outcome.result.results.length, 1);
       assert.match(
         outcome.text,
-        /^FAIL {2}Setup: The release scripts run from the checkout under review/m,
-      );
-      assert.equal(
-        outcome.calls.some(({ command }) => command !== 'git'),
-        false,
+        new RegExp(
+          `^FAIL {2}Setup: The tag 1\\.0\\.0-alpha\\.3 on origin points to ${commits.alpha3}, not to the commit that you released, ${commits.writer}\\.`,
+          'm',
+        ),
       );
     });
 
-    it('refuses them through a symlink into the checkout under review', async () => {
-      const cwd = checkout('1.0.0-alpha.3');
-      const link = join(root, `link-${clones}`);
-      symlinkSync(join(cwd, 'scripts', 'release'), link, 'dir');
-      const outcome = await verify({ cwd, tools: link });
-      assert.match(outcome.text, /run from the checkout under review/);
-      assert.equal(outcome.result.results.length, 1);
-    });
-
-    it('refuses them when started in a subfolder of the checkout under review', async () => {
-      const cwd = checkout('1.0.0-alpha.3');
+    it('fails check 3 for a run at another commit than the released one', async () => {
       const outcome = await verify({
-        cwd: join(cwd, 'packages'),
-        tools: join(cwd, 'scripts', 'release'),
+        world: {
+          runs: [
+            {
+              event: 'push',
+              headBranch: '1.0.0-alpha.3',
+              headSha: commits.writer,
+              conclusion: 'success',
+              status: 'completed',
+              url: 'u',
+            },
+          ],
+        },
       });
-      assert.match(outcome.text, /run from the checkout under review/);
+      assert.equal(outcome.statuses[3], 'fail');
+      assert.match(
+        outcome.text,
+        new RegExp(`its commit is ${commits.writer}, not ${commits.alpha3}`),
+      );
     });
 
-    it('refuses a worktree of the checkout under review, whose hook changed the scripts', async () => {
-      // The checkout under review holds a hook, as make install could plant
-      // it. git worktree add runs it: it changes the release script of the
-      // new worktree and hides the change from git status.
-      const cwd = checkout('refs/tags/1.0.0-alpha.3');
-      const hook = join(cwd, '.git', 'hooks', 'post-checkout');
+    it('stops when the tag does not exist', async () => {
+      const outcome = await verify({
+        version: '1.0.0-alpha.9',
+        commit: commits.alpha3,
+        world: {
+          published: {
+            '1.0.0-alpha.1': null,
+            '1.0.0-alpha.2': commits.alpha2,
+          },
+        },
+      });
+      stoppedInSetup(outcome);
+      assert.match(
+        outcome.text,
+        /The tag 1\.0\.0-alpha\.9 on origin points to nothing, not to the commit that you released/,
+      );
+    });
+
+    it('fails check 1 when the commit is not on main', async () => {
+      const outcome = await verify({
+        version: '1.0.0-alpha.4',
+        tools: toolsAt(commits.alpha3),
+        world: {
+          published: {
+            '1.0.0-alpha.1': null,
+            '1.0.0-alpha.2': commits.alpha2,
+            '1.0.0-alpha.3': commits.alpha3,
+          },
+        },
+      });
+      assert.equal(outcome.statuses[1], 'fail');
+      assert.match(
+        outcome.text,
+        /^FAIL {2}Check 1: The commit is not on main/m,
+      );
+      assert.equal(outcome.result.passed, false);
+    });
+  });
+
+  describe('the release scripts', () => {
+    it('refuses a worktree, whose hook changed the scripts', async () => {
+      // A checkout holds a hook, as code that ran in it could plant it. git
+      // worktree add runs it: it changes the release script of the new
+      // worktree and hides the change from git status.
+      const checkout = join(toolsAt('refs/tags/1.0.0-alpha.3'), '..', '..');
+      const hook = join(checkout, '.git', 'hooks', 'post-checkout');
       writeFileSync(
         hook,
         '#!/bin/sh\n' +
@@ -917,13 +1034,13 @@ describe('verify-staged', () => {
       chmodSync(hook, 0o755);
       const worktree = join(root, `worktree-${clones}`);
       git(
-        cwd,
+        checkout,
         'worktree',
         'add',
         '--quiet',
         '--detach',
         worktree,
-        '1.0.0-alpha.2',
+        commits.alpha2,
       );
       assert.equal(
         readFileSync(join(worktree, 'scripts', 'release', 'check.mjs'), 'utf8'),
@@ -931,18 +1048,17 @@ describe('verify-staged', () => {
       );
       assert.equal(git(worktree, 'status', '--porcelain'), '');
       const outcome = await verify({
-        cwd,
         tools: join(worktree, 'scripts', 'release'),
       });
       stoppedInSetup(outcome);
       assert.match(
         outcome.text,
-        /^FAIL {2}Setup: The clone of the release scripts shares its git directory with the checkout under review/m,
+        /^FAIL {2}Setup: The release scripts run from a worktree/m,
       );
     });
 
     it('refuses scripts that differ from the anchor, also when git status hides it', async () => {
-      const tools = toolsAt('refs/tags/1.0.0-alpha.2');
+      const tools = toolsAt(commits.alpha2);
       const clone = join(tools, '..', '..');
       writeFileSync(join(tools, 'check.mjs'), '// changed\n');
       git(
@@ -961,8 +1077,19 @@ describe('verify-staged', () => {
       assert.match(outcome.text, /check\.mjs differs/);
     });
 
+    it('refuses a script that is a symbolic link, also to the same bytes', async () => {
+      const tools = toolsAt(commits.alpha2);
+      const outside = join(root, `outside-${clones}.mjs`);
+      writeFileSync(outside, readFileSync(join(tools, 'check.mjs')));
+      unlinkSync(join(tools, 'check.mjs'));
+      symlinkSync(outside, join(tools, 'check.mjs'));
+      const outcome = await verify({ tools });
+      stoppedInSetup(outcome);
+      assert.match(outcome.text, /check\.mjs is a symbolic link/);
+    });
+
     it('refuses a script that the anchor does not have', async () => {
-      const tools = toolsAt('refs/tags/1.0.0-alpha.2');
+      const tools = toolsAt(commits.alpha2);
       writeFileSync(join(tools, 'extra.mjs'), '// extra\n');
       const outcome = await verify({ tools });
       stoppedInSetup(outcome);
@@ -970,15 +1097,30 @@ describe('verify-staged', () => {
     });
 
     it('refuses a clone that lacks a release script of the anchor', async () => {
-      const tools = toolsAt('refs/tags/1.0.0-alpha.2');
+      const tools = toolsAt(commits.alpha2);
       unlinkSync(join(tools, 'check.mjs'));
       const outcome = await verify({ tools });
       stoppedInSetup(outcome);
       assert.match(outcome.text, /check\.mjs is missing/);
     });
 
+    it('fails when the release scripts change during the run', async () => {
+      const outcome = await verify({
+        world: {
+          afterPack: (cwd, world) =>
+            writeFileSync(join(world.tools, 'check.mjs'), '// changed later\n'),
+        },
+      });
+      assert.equal(outcome.result.passed, false);
+      assert.match(
+        outcome.text,
+        /^FAIL {2}Setup: The release scripts changed during the run\./m,
+      );
+      assert.match(outcome.text, /check\.mjs differs/);
+    });
+
     it('runs no hook of the clone', async () => {
-      const tools = toolsAt('refs/tags/1.0.0-alpha.2');
+      const tools = toolsAt(commits.alpha2);
       const clone = join(tools, '..', '..');
       const marker = join(root, `hook-ran-${clones}`);
       const hook = join(clone, '.git', 'hooks', 'reference-transaction');
@@ -992,13 +1134,11 @@ describe('verify-staged', () => {
     });
 
     it('refuses a clone that borrows the objects of another repository', async () => {
-      const cwd = checkout('refs/tags/1.0.0-alpha.3');
       clones += 1;
       const shared = join(root, `shared-${clones}`);
-      git(root, 'clone', '--quiet', '--shared', cwd, shared);
-      git(shared, 'checkout', '--quiet', '--detach', '1.0.0-alpha.2');
+      git(root, 'clone', '--quiet', '--shared', origin, shared);
+      git(shared, 'checkout', '--quiet', '--detach', commits.alpha2);
       const outcome = await verify({
-        cwd,
         tools: join(shared, 'scripts', 'release'),
       });
       stoppedInSetup(outcome);
@@ -1015,7 +1155,7 @@ describe('verify-staged', () => {
         },
       });
       stoppedInSetup(outcome);
-      assert.match(outcome.text, /Cannot find the git directories/);
+      assert.match(outcome.text, /Cannot find the git directory of the clone/);
     });
 
     it('refuses scripts outside a git checkout', async () => {
@@ -1029,9 +1169,9 @@ describe('verify-staged', () => {
       }
     });
 
-    it('refuses scripts from another folder of a checkout', async () => {
+    it('refuses scripts from another folder of a clone', async () => {
       const outcome = await verify({
-        tools: join(toolsAt('refs/tags/1.0.0-alpha.2'), '..', '..', 'packages'),
+        tools: join(toolsAt(commits.alpha2), '..', '..', 'packages'),
       });
       stoppedInSetup(outcome);
       assert.match(
@@ -1041,7 +1181,7 @@ describe('verify-staged', () => {
     });
   });
 
-  describe('the clone and the checkout under review', () => {
+  describe('the clone and origin', () => {
     it("stops when the clone's origin is not the repository", async () => {
       const outcome = await verify({
         world: { origin: 'git@github.com:someone/plone-glossary.git' },
@@ -1086,7 +1226,7 @@ describe('verify-staged', () => {
     });
 
     it('stops when a tag of the clone differs from the tag on origin', async () => {
-      const tools = toolsAt('refs/tags/1.0.0-alpha.2');
+      const tools = toolsAt(commits.alpha2);
       git(
         join(tools, '..', '..'),
         'tag',
@@ -1101,174 +1241,6 @@ describe('verify-staged', () => {
         /^FAIL {2}Setup: git fetch origin --tags failed/m,
       );
       assert.match(outcome.text, /would clobber existing tag/);
-    });
-
-    it('stops when the tag does not exist', async () => {
-      const outcome = await verify({
-        version: '1.0.0-alpha.9',
-        cwd: checkout('1.0.0-alpha.3'),
-        world: {
-          published: {
-            '1.0.0-alpha.1': null,
-            '1.0.0-alpha.2': commits.alpha2,
-          },
-        },
-      });
-      stoppedInSetup(outcome);
-      assert.match(
-        outcome.text,
-        /There is no tag 1\.0\.0-alpha\.9 on origin\./,
-      );
-    });
-
-    it('fails when HEAD is not the tag, and does not pack', async () => {
-      const outcome = await verify({ cwd: checkout('1.0.0-alpha.2') });
-      assert.equal(outcome.result.passed, false);
-      assert.match(
-        outcome.text,
-        /^FAIL {2}Setup: The checkout under review must be at the tag 1\.0\.0-alpha\.3/m,
-      );
-      assert.equal(outcome.statuses[5], 'skip');
-      assert.equal(outcome.statuses[3], 'pass');
-      assert.equal(outcome.statuses[4], 'pass');
-      assert.equal(outcome.ran('pnpm'), false);
-      assert.equal(outcome.ran('npm', 'stage download'), false);
-    });
-
-    it('fails when HEAD is another commit with the same files', async () => {
-      const cwd = checkout('1.0.0-alpha.3');
-      git(cwd, 'commit', '--quiet', '--allow-empty', '-m', 'Same files');
-      const outcome = await verify({ cwd });
-      assert.match(
-        outcome.text,
-        /^FAIL {2}Setup: The checkout under review must be at the tag 1\.0\.0-alpha\.3/m,
-      );
-      assert.match(outcome.text, /and 0 difference\(s\) were found/);
-      assert.equal(outcome.statuses[5], 'skip');
-    });
-
-    it('fails when the files field has a pattern that it cannot follow', async () => {
-      const outcome = await verify({
-        world: {
-          git: (name, args) =>
-            name === 'cat-file' &&
-            args.at(-1).endsWith(':packages/plone-glossary/package.json')
-              ? {
-                  status: 0,
-                  stdout: JSON.stringify({ files: ['dist/*.js'] }),
-                  stderr: '',
-                }
-              : undefined,
-        },
-      });
-      assert.match(
-        outcome.text,
-        /has the pattern dist\/\*\.js, whose untracked files this command cannot find/,
-      );
-      assert.equal(outcome.statuses[5], 'skip');
-    });
-
-    it('fails when the working tree has an untracked file', async () => {
-      const cwd = checkout('1.0.0-alpha.3');
-      write(cwd, 'stray.txt', 'stray\n');
-      const outcome = await verify({ cwd });
-      assert.match(outcome.text, /\?\? stray\.txt/);
-      assert.equal(outcome.statuses[5], 'skip');
-    });
-
-    it('fails for a change that the index hides from git status', async () => {
-      const cwd = checkout('1.0.0-alpha.3');
-      write(cwd, 'packages/plone-glossary/src/index.js', 'export default 2;\n');
-      git(
-        cwd,
-        'update-index',
-        '--skip-worktree',
-        'packages/plone-glossary/src/index.js',
-      );
-      assert.equal(git(cwd, 'status', '--porcelain'), '');
-      const outcome = await verify({ cwd });
-      assert.match(
-        outcome.text,
-        /packages\/plone-glossary\/src\/index\.js differs from the tag/,
-      );
-      assert.equal(outcome.statuses[5], 'skip');
-    });
-
-    it('fails for a file in the reach of the pack that an exclude hides', async () => {
-      const cwd = checkout('1.0.0-alpha.3');
-      write(cwd, 'packages/plone-glossary/src/extra.js', 'export default 3;\n');
-      write(cwd, '.git/info/exclude', 'extra.js\n');
-      assert.equal(git(cwd, 'status', '--porcelain'), '');
-      const outcome = await verify({ cwd });
-      assert.match(
-        outcome.text,
-        /packages\/plone-glossary\/src\/extra\.js is not in the tag, and the pack reads it/,
-      );
-      assert.equal(outcome.statuses[5], 'skip');
-    });
-
-    const changedCheckouts = {
-      'a missing file': [
-        (cwd) => unlinkSync(join(cwd, 'scripts/release/check.mjs')),
-        /scripts\/release\/check\.mjs is missing/,
-      ],
-      'another mode': [
-        (cwd) =>
-          chmodSync(join(cwd, 'packages/plone-glossary/src/index.js'), 0o755),
-        /packages\/plone-glossary\/src\/index\.js has another mode than in the tag/,
-      ],
-      'a folder for a file': [
-        (cwd) => {
-          unlinkSync(join(cwd, 'scripts/release/check.mjs'));
-          write(cwd, 'scripts/release/check.mjs/inner', 'x\n');
-        },
-        /scripts\/release\/check\.mjs differs from the tag/,
-      ],
-      'a file for a symbolic link, with the same bytes': [
-        (cwd) => {
-          const link = join(cwd, 'packages/plone-glossary/link.js');
-          unlinkSync(link);
-          writeFileSync(link, 'src/index.js');
-        },
-        /packages\/plone-glossary\/link\.js differs from the tag/,
-      ],
-    };
-    for (const [what, [change, message]] of Object.entries(changedCheckouts)) {
-      it(`fails for ${what}`, async () => {
-        const cwd = checkout('1.0.0-alpha.3');
-        change(cwd);
-        const outcome = await verify({ cwd });
-        assert.match(outcome.text, message);
-        assert.equal(outcome.statuses[5], 'skip');
-      });
-    }
-
-    it('fails when core/ holds another Volto than mrs.developer.json pins', async () => {
-      const outcome = await verify({
-        cwd: checkout('1.0.0-alpha.3', { volto: '19.5.1' }),
-      });
-      assert.match(
-        outcome.text,
-        /^FAIL {2}Setup: core\/ must hold the Volto that mrs\.developer\.json pins, 19\.8\.2, but holds 19\.5\.1\. Run make install\./m,
-      );
-      assert.equal(outcome.statuses[5], 'skip');
-    });
-
-    it('fails check 1 when the tag is not on main', async () => {
-      const outcome = await verify({
-        version: '1.0.0-alpha.4',
-        tools: toolsAt('refs/tags/1.0.0-alpha.3'),
-        world: {
-          published: {
-            '1.0.0-alpha.1': null,
-            '1.0.0-alpha.2': commits.alpha2,
-            '1.0.0-alpha.3': commits.alpha3,
-          },
-        },
-      });
-      assert.equal(outcome.statuses[1], 'fail');
-      assert.match(outcome.text, /^FAIL {2}Check 1: The tag is not on main/m);
-      assert.equal(outcome.result.passed, false);
     });
   });
 
@@ -1352,7 +1324,7 @@ describe('verify-staged', () => {
       assert.match(outcome.text, /package\/README\.md differs/);
     });
 
-    it('tells to reject a staged tarball that a pack would not produce', async () => {
+    it('tells to reject a staged tarball that a pack would not produce, and runs no code of the commit', async () => {
       const outcome = await verify({
         world: {
           stagedTarball: tarball([
@@ -1366,7 +1338,7 @@ describe('verify-staged', () => {
         /^FAIL {2}Check 5: The staged tarball is not what a pack of this package contains\. Reject the version\./m,
       );
       assert.match(outcome.text, /wrong header checksum/);
-      assert.equal(outcome.ran('pnpm'), false);
+      assert.equal(outcome.ran('corepack'), false);
     });
 
     it('does not tell to reject when npm names the download otherwise', async () => {
@@ -1385,7 +1357,7 @@ describe('verify-staged', () => {
       );
       assert.match(outcome.text, /other-1\.0\.0\.tgz/);
       assert.doesNotMatch(outcome.text, /Reject/);
-      assert.equal(outcome.ran('pnpm'), false);
+      assert.equal(outcome.ran('corepack'), false);
     });
 
     it('does not tell to reject when npm writes a second file', async () => {
@@ -1416,7 +1388,7 @@ describe('verify-staged', () => {
       });
       assert.equal(outcome.statuses[5], 'fail');
       assert.match(outcome.text, /npm error 404 Not Found/);
-      assert.equal(outcome.ran('pnpm'), false);
+      assert.equal(outcome.ran('corepack'), false);
     });
 
     it('fails when the download is not the tarball whose shasum npm lists', async () => {
@@ -1438,7 +1410,7 @@ describe('verify-staged', () => {
         outcome.text,
         /The downloaded tarball is not the staged one: its SHA-1 is [0-9a-f]{40}, npm stage list names a{40}\./,
       );
-      assert.equal(outcome.ran('pnpm'), false);
+      assert.equal(outcome.ran('corepack'), false);
     });
 
     it('says so when npm lists no shasum, and compares the bytes as they are', async () => {
@@ -1457,62 +1429,254 @@ describe('verify-staged', () => {
       assert.equal(outcome.statuses[5], 'pass', outcome.text);
       assert.match(
         outcome.byCheck('5')[0].details.join('\n'),
-        /npm stage list gave no shasum for this stage/,
+        /npm stage list gave no shasum of 40 hexadecimal digits for this stage, so the downloaded bytes are taken as they are/,
       );
     });
 
-    // The tag's own pack scripts run with your rights. They must not be able
-    // to change the staged tarball that the comparison reads.
-    const hostilePacks = {
-      'copies its own tarball over the download': (world) => {
-        const [name] = readdirSync(world.downloadFolder);
-        writeFileSync(join(world.downloadFolder, name), world.localTarball);
-      },
-      'deletes the download': (world) => {
-        const [name] = readdirSync(world.downloadFolder);
-        unlinkSync(join(world.downloadFolder, name));
-      },
-      'adds a file next to the download': (world) => {
-        writeFileSync(
-          join(world.downloadFolder, 'other.tgz'),
-          world.localTarball,
-        );
-      },
-      'replaces the download with another tarball': (world) => {
-        const [name] = readdirSync(world.downloadFolder);
-        writeFileSync(
-          join(world.downloadFolder, name),
-          packOf('1.0.0-alpha.3', 'A third readme.\n'),
-        );
-      },
+    it('fails when Volto is not the version that mrs.developer.json pins', async () => {
+      const outcome = await verify({
+        world: {
+          git: async (name, args, options) => {
+            if (name !== 'checkout' || !args.includes('core')) return undefined;
+            const answer = await run('git', args, options);
+            writeFileSync(
+              join(options.cwd, 'core', 'packages', 'volto', 'package.json'),
+              JSON.stringify({ version: '19.5.1' }),
+            );
+            return answer;
+          },
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(
+        outcome.text,
+        /^FAIL {2}Check 5: core\/ must hold Volto 19\.8\.2, which mrs\.developer\.json pins, but holds 19\.5\.1\./m,
+      );
+      assert.equal(outcome.ran('corepack'), false);
+    });
+
+    it('fails when Volto cannot be fetched', async () => {
+      const outcome = await verify({
+        world: {
+          git: (name, args) =>
+            name === 'fetch' && args.includes('core')
+              ? {
+                  status: 128,
+                  stdout: '',
+                  stderr: 'fatal: repository not found',
+                }
+              : undefined,
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(
+        outcome.text,
+        /^FAIL {2}Check 5: Fetching Volto 19\.8\.2 from .*, as mrs\.developer\.json names it, failed\./m,
+      );
+      assert.match(outcome.text, /fatal: repository not found/);
+      assert.equal(outcome.ran('corepack'), false);
+    });
+
+    it('fails when the released commit cannot be checked out', async () => {
+      const outcome = await verify({
+        world: {
+          git: (name, args) =>
+            name === 'checkout' && !args.includes('core')
+              ? {
+                  status: 128,
+                  stdout: '',
+                  stderr: 'fatal: reference is not a tree',
+                }
+              : undefined,
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(
+        outcome.text,
+        /^FAIL {2}Check 5: The checkout of the released commit failed\./m,
+      );
+      assert.equal(outcome.ran('corepack'), false);
+    });
+
+    it('fails when the install fails', async () => {
+      const outcome = await verify({
+        world: {
+          install: () => ({
+            status: 1,
+            stdout: '',
+            stderr: 'ERR_PNPM_OUTDATED_LOCKFILE',
+          }),
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(outcome.text, /^FAIL {2}Check 5: pnpm install failed\./m);
+      assert.match(outcome.text, /ERR_PNPM_OUTDATED_LOCKFILE/);
+    });
+
+    it('fails when the files field has a pattern that it cannot follow', async () => {
+      const outcome = await verify({
+        world: {
+          git: (name, args) =>
+            name === 'cat-file' &&
+            args.at(-1).endsWith(':packages/plone-glossary/package.json')
+              ? {
+                  status: 0,
+                  stdout: JSON.stringify({ files: ['dist/*.js'] }),
+                  stderr: '',
+                }
+              : undefined,
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(
+        outcome.text,
+        /has the pattern dist\/\*\.js, whose untracked files this command cannot find/,
+      );
+      assert.equal(outcome.ran('corepack'), false);
+    });
+
+    // The commit's own code runs in the install and the pack, with your
+    // rights. It must not be able to change the staged tarball that the
+    // comparison reads.
+    const hostile = {
+      'the pack copies its own tarball over the download': [
+        'afterPack',
+        (world) => {
+          const [name] = readdirSync(world.downloadFolder);
+          writeFileSync(join(world.downloadFolder, name), world.localTarball);
+        },
+      ],
+      'the pack deletes the download': [
+        'afterPack',
+        (world) => {
+          const [name] = readdirSync(world.downloadFolder);
+          unlinkSync(join(world.downloadFolder, name));
+        },
+      ],
+      'the pack adds a file next to the download': [
+        'afterPack',
+        (world) => {
+          writeFileSync(
+            join(world.downloadFolder, 'other.tgz'),
+            world.localTarball,
+          );
+        },
+      ],
+      'the pack replaces the download with another tarball': [
+        'afterPack',
+        (world) => {
+          const [name] = readdirSync(world.downloadFolder);
+          writeFileSync(
+            join(world.downloadFolder, name),
+            packOf('1.0.0-alpha.3', 'A third readme.\n'),
+          );
+        },
+      ],
+      'the install copies a tarball over the download': [
+        'install',
+        (world) => {
+          const [name] = readdirSync(world.downloadFolder);
+          writeFileSync(join(world.downloadFolder, name), world.localTarball);
+        },
+      ],
     };
-    for (const [what, change] of Object.entries(hostilePacks)) {
-      it(`fails when the pack ${what}`, async () => {
+    for (const [what, [hook, change]] of Object.entries(hostile)) {
+      it(`fails when ${what}`, async () => {
         const outcome = await verify({
           world: {
             stagedTarball: packOf('1.0.0-alpha.3', 'EVIL\n'),
-            afterPack: (cwd, world) => change(world),
+            [hook]: (cwd, world) => {
+              change(world);
+              return undefined;
+            },
           },
         });
         assert.equal(outcome.statuses[5], 'fail');
         assert.match(
           outcome.text,
-          /^FAIL {2}Check 5: The pack changed the downloaded staged tarball/m,
+          /^FAIL {2}Check 5: The setup or the pack changed the downloaded staged tarball/m,
         );
         assert.doesNotMatch(outcome.text, /^PASS {2}Check 5/m);
       });
     }
 
-    it('fails when the pack leaves a change in the checkout', async () => {
-      const outcome = await verify({
-        world: {
-          afterPack: (cwd) => writeFileSync(join(cwd, 'LICENSE'), 'MIT\n'),
+    const changedCheckouts = {
+      'an untracked file': [
+        (checkout) =>
+          writeFileSync(
+            join(checkout, 'packages/plone-glossary/LICENSE'),
+            'MIT\n',
+          ),
+        /\?\? packages\/plone-glossary\/LICENSE/,
+      ],
+      'a change that the index hides from git status': [
+        (checkout) => {
+          write(
+            checkout,
+            'packages/plone-glossary/src/index.js',
+            'export default 2;\n',
+          );
+          git(
+            checkout,
+            'update-index',
+            '--skip-worktree',
+            'packages/plone-glossary/src/index.js',
+          );
         },
+        /packages\/plone-glossary\/src\/index\.js differs from the commit/,
+      ],
+      'a file in the reach of the pack that an exclude hides': [
+        (checkout) => {
+          write(
+            checkout,
+            'packages/plone-glossary/src/extra.js',
+            'export default 3;\n',
+          );
+          write(checkout, '.git/info/exclude', 'extra.js\n');
+        },
+        /packages\/plone-glossary\/src\/extra\.js is not in the commit, and the pack reads it/,
+      ],
+      'a missing file': [
+        (checkout) => unlinkSync(join(checkout, 'scripts/release/check.mjs')),
+        /scripts\/release\/check\.mjs is missing/,
+      ],
+      'another mode': [
+        (checkout) =>
+          chmodSync(
+            join(checkout, 'packages/plone-glossary/src/index.js'),
+            0o755,
+          ),
+        /packages\/plone-glossary\/src\/index\.js has another mode than in the commit/,
+      ],
+      'a folder for a file': [
+        (checkout) => {
+          unlinkSync(join(checkout, 'scripts/release/check.mjs'));
+          write(checkout, 'scripts/release/check.mjs/inner', 'x\n');
+        },
+        /scripts\/release\/check\.mjs differs from the commit/,
+      ],
+      'a file for a symbolic link, with the same bytes': [
+        (checkout) => {
+          const link = join(checkout, 'packages/plone-glossary/link.js');
+          unlinkSync(link);
+          writeFileSync(link, 'src/index.js');
+        },
+        /packages\/plone-glossary\/link\.js differs from the commit/,
+      ],
+    };
+    for (const [what, [change, message]] of Object.entries(changedCheckouts)) {
+      it(`fails when the setup or the pack leaves ${what}`, async () => {
+        const outcome = await verify({
+          world: { afterPack: (cwd) => change(join(cwd, '..', '..')) },
+        });
+        assert.equal(outcome.statuses[5], 'fail');
+        assert.match(
+          outcome.text,
+          /^FAIL {2}Check 5: The setup or the pack changed the checkout\./m,
+        );
+        assert.match(outcome.text, message);
       });
-      assert.equal(outcome.statuses[5], 'fail');
-      assert.match(outcome.text, /pnpm pack left changes in the checkout\./);
-      assert.match(outcome.text, /\?\? packages\/plone-glossary\/LICENSE/);
-    });
+    }
   });
 });
 
@@ -1774,38 +1938,45 @@ describe('evaluateStaged', () => {
 
 describe('parseArguments', () => {
   const commit = 'c'.repeat(40);
+  const anchor = 'a'.repeat(40);
 
-  it('reads the version and the stage ID', () => {
-    assert.deepEqual(parseArguments(['1.0.0-alpha.2', STAGE]), {
-      version: '1.0.0-alpha.2',
-      stageId: STAGE,
-      anchor: undefined,
-    });
+  it('reads the version, the stage ID, and the released commit', () => {
+    assert.deepEqual(
+      parseArguments(['1.0.0-alpha.2', STAGE, '--commit', commit]),
+      {
+        version: '1.0.0-alpha.2',
+        stageId: STAGE,
+        commit,
+        anchor: undefined,
+      },
+    );
   });
 
-  it('reads the anchor', () => {
+  it('reads the anchor, in any order of the options', () => {
     assert.equal(
-      parseArguments(['1.0.1', STAGE, '--anchor', commit]).anchor,
-      commit,
+      parseArguments(['1.0.1', STAGE, '--commit', commit, '--anchor', anchor])
+        .anchor,
+      anchor,
     );
     assert.equal(
-      parseArguments(['--anchor', commit, '1.0.1', STAGE]).anchor,
+      parseArguments(['--anchor', anchor, '1.0.1', '--commit', commit, STAGE])
+        .commit,
       commit,
     );
   });
 
   for (const args of [
     [],
-    ['1.0.0'],
-    ['1.0.0', STAGE, 'extra'],
-    ['1.0.0', STAGE, '--anchor'],
-    ['1.0.0', STAGE, '--anchor', 'main'],
-    ['1.0.0', STAGE, '--anchor', 'refs/tags/1.0.0'],
-    ['1.0.0', STAGE, '--anchor', 'c'.repeat(39)],
-    ['1.0.0', STAGE, '--previous', '0.9.0'],
-    ['v1.0.0', STAGE],
-    ['1.0.0', 'not-a-uuid'],
-    ['1.0.0', `${STAGE}x`],
+    ['1.0.0', STAGE],
+    ['1.0.0', STAGE, '--commit'],
+    ['1.0.0', STAGE, '--commit', 'main'],
+    ['1.0.0', STAGE, '--commit', 'c'.repeat(39)],
+    ['1.0.0', STAGE, '--commit', commit, 'extra'],
+    ['1.0.0', STAGE, '--commit', commit, '--anchor'],
+    ['1.0.0', STAGE, '--commit', commit, '--anchor', 'refs/tags/1.0.0'],
+    ['1.0.0', STAGE, '--commit', commit, '--previous', '0.9.0'],
+    ['v1.0.0', STAGE, '--commit', commit],
+    ['1.0.0', 'not-a-uuid', '--commit', commit],
   ]) {
     it(`refuses ${JSON.stringify(args)}`, () => {
       assert.throws(() => parseArguments(args), UsageError);
@@ -1876,5 +2047,41 @@ describe('PACK_INPUTS', () => {
       );
     assert.ok(line, 'the diff of check 2 in AGENTS.md');
     assert.deepEqual(PACK_INPUTS, line.split(' -- ')[1].trim().split(/\s+/));
+  });
+});
+
+describe('PACK_JOB', () => {
+  it('runs the commands of the pack job of release.yml', () => {
+    const workflow = readFileSync(
+      fileURLToPath(
+        new URL('../../.github/workflows/release.yml', import.meta.url),
+      ),
+      'utf8',
+    );
+    const lines = workflow.split('\n').map((line) =>
+      line
+        .trim()
+        .replace(/^run: /, '')
+        .replaceAll('"', ''),
+    );
+    const expected = [
+      `git ${PACK_JOB.voltoInit.join(' ')}`,
+      `git ${PACK_JOB.voltoFetch('$volto_url', '$volto_tag').join(' ')}`,
+      `git ${PACK_JOB.voltoCheckout('$volto_tag').join(' ')}`,
+      `corepack ${PACK_JOB.install.join(' ').replace('@bluedynamics/plone-glossary', '$PACKAGE')}`,
+      `corepack ${PACK_JOB.pack('$RUNNER_TEMP/tarball').join(' ')}`,
+    ];
+    for (const line of expected) {
+      assert.ok(lines.includes(line), `release.yml runs: ${line}`);
+    }
+    assert.match(workflow, /PACKAGE: "@bluedynamics\/plone-glossary"/);
+    assert.match(
+      workflow,
+      /volto_url=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.https'\)/,
+    );
+    assert.match(
+      workflow,
+      /volto_tag=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.tag'\)/,
+    );
   });
 });
