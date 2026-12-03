@@ -28,6 +28,7 @@ const blockCounts = {
   'tooltips-in-cards.md': 4,
   'replace-or-wrap-the-trigger.md': 2,
   'style-the-tooltips.md': 2,
+  'choose-where-tooltips-appear.md': 3,
 };
 
 const checks = [
@@ -107,6 +108,27 @@ const checks = [
     lang: 'css',
     file: 'glossary-theme.css',
     mode: 'part',
+  },
+  {
+    guide: 'choose-where-tooltips-appear.md',
+    block: 0,
+    lang: 'tsx',
+    file: 'NoTooltips.tsx',
+    mode: 'equal',
+  },
+  {
+    guide: 'choose-where-tooltips-appear.md',
+    block: 1,
+    lang: 'ts',
+    file: 'tooltipArea.ts',
+    mode: 'equal',
+  },
+  {
+    guide: 'choose-where-tooltips-appear.md',
+    block: 2,
+    lang: 'js',
+    path: 'volto.config.js',
+    mode: 'excerpt',
   },
 ];
 

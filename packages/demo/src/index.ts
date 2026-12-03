@@ -3,10 +3,12 @@ import DemoCard from './DemoCard';
 import QuoteView from './QuoteView';
 import markedTrigger from './trigger';
 
-// Named configuration of the guide "Replace or wrap the trigger". The
-// development setup does not apply it; list it in volto.config.js as
-// 'plone-glossary-demo:markedTrigger' to try it.
+// Named configurations of the guides "Replace or wrap the trigger" and
+// "Choose where tooltips appear". The development setup does not apply
+// them; list one in volto.config.js, such as
+// 'plone-glossary-demo:markedTrigger', to try it.
 export { markedTrigger };
+export { default as tooltipArea } from './tooltipArea';
 
 declare global {
   interface Window {
