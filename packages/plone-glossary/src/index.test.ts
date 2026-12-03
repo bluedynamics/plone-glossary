@@ -5,7 +5,7 @@ import { descriptionBlock, titleBlock } from './volto/blocks';
 import { GlossaryTrigger } from './react';
 import { glossaryTerms, glossaryTooltipTerms } from './volto/reducers';
 import GlossaryTermsLoader from './volto/GlossaryTermsLoader';
-import { defaultGlossarySettings } from './volto/settings';
+import { withDefaults } from './volto/settings';
 import { glossaryAsyncPropsExtender } from './volto/ssr';
 import GlossaryView from './volto/views/GlossaryView';
 import TermView from './volto/views/TermView';
@@ -48,7 +48,7 @@ describe('applyConfig', () => {
     const c = makeConfig({ glossary: { caseSensitive: true } });
     applyConfig(c);
     expect(c.settings.glossary).toEqual({
-      ...defaultGlossarySettings,
+      ...withDefaults(),
       caseSensitive: true,
     });
   });
@@ -56,7 +56,7 @@ describe('applyConfig', () => {
   it('fills defaults when no glossary settings exist', () => {
     const c = makeConfig();
     applyConfig(c);
-    expect(c.settings.glossary).toEqual(defaultGlossarySettings);
+    expect(c.settings.glossary).toEqual(withDefaults());
   });
 
   it('registers reducers, the loader for all routes and the trigger', () => {

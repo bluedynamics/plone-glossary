@@ -7,27 +7,32 @@ import {
 } from 'react';
 import type { RefObject } from 'react';
 
-export interface ActivationOptions {
-  firstOnly: boolean;
-  rootSelector: string;
+/** Each option has the name of the package's setting that carries it. */
+interface ActivationOptions {
+  matchOnlyFirstOccurrence: boolean;
+  tooltipRootSelector: string;
 }
 
 /** Options as a caller gives them: an option given as `undefined` is left out. */
-export type GivenActivationOptions = {
+type GivenActivationOptions = {
   [K in keyof ActivationOptions]?: ActivationOptions[K] | undefined;
 };
 
+/**
+ * The options until the first `configure`, also the defaults of the
+ * settings that carry them.
+ */
 export const DEFAULT_ACTIVATION_OPTIONS: ActivationOptions = {
-  firstOnly: false,
-  rootSelector: 'main',
+  matchOnlyFirstOccurrence: false,
+  tooltipRootSelector: 'main',
 };
 
-export const INTERACTIVE_SELECTOR =
+const INTERACTIVE_SELECTOR =
   'a[href], button, summary, label, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], ' +
   '[role="checkbox"], [role="switch"], [role="radio"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"]';
-export const OPT_OUT_SELECTOR = '[data-glossary="off"]';
+const OPT_OUT_SELECTOR = '[data-glossary="off"]';
 /** Content hidden from assistive technology or from interaction. */
-export const HIDDEN_SELECTOR = '[aria-hidden="true"], [inert]';
+const HIDDEN_SELECTOR = '[aria-hidden="true"], [inert]';
 const BLOCKING_SELECTOR = `${INTERACTIVE_SELECTOR}, ${OPT_OUT_SELECTOR}, ${HIDDEN_SELECTOR}`;
 
 /** Attributes whose change can decide whether an occurrence may be active. */
@@ -39,14 +44,12 @@ const OBSERVED_ATTRIBUTES = [
   'data-glossary',
 ];
 
-export interface ActivationRegistry {
+interface ActivationRegistry {
   /** Registers an element for a key. The returned function unregisters it. */
   register(key: string, element: Element): () => void;
   isActive(element: Element): boolean;
   subscribe(listener: () => void): () => void;
   configure(options: GivenActivationOptions): void;
-  /** Recomputes immediately, for tests. */
-  flush(): void;
 }
 
 interface Entry {
@@ -57,19 +60,20 @@ interface Entry {
 // Pure DOM logic
 
 /**
- * Whether an element may become active at all, ignoring `firstOnly`: inside
+ * Whether an element may become active at all, ignoring
+ * `matchOnlyFirstOccurrence`: inside
  * the root, and not inside an interactive element, opted-out content or
  * hidden content. Inside `aria-hidden="true"` a trigger would be reachable
  * with the keyboard but not announced. Browsers neither expose `inert`
  * content to assistive technology nor let anyone focus or click it, so a
  * trigger there would look like a control and do nothing, and under
- * `firstOnly` it would take the term's only tooltip.
+ * `matchOnlyFirstOccurrence` it would take the term's only tooltip.
  * An invalid root selector never throws, nothing is eligible then.
  */
-function isEligible(element: Element, rootSelector: string): boolean {
+function isEligible(element: Element, tooltipRootSelector: string): boolean {
   if (!element.isConnected) return false;
   try {
-    if (!element.closest(rootSelector)) return false;
+    if (!element.closest(tooltipRootSelector)) return false;
   } catch {
     return false;
   }
@@ -83,9 +87,13 @@ function computeActive(
 ): Set<Element> {
   const eligible: Entry[] = [];
   for (const entry of entries) {
-    if (isEligible(entry.element, options.rootSelector)) eligible.push(entry);
+    if (isEligible(entry.element, options.tooltipRootSelector)) {
+      eligible.push(entry);
+    }
   }
-  if (!options.firstOnly) return new Set(eligible.map((e) => e.element));
+  if (!options.matchOnlyFirstOccurrence) {
+    return new Set(eligible.map((e) => e.element));
+  }
 
   eligible.sort((a, b) => {
     if (a.element === b.element) return 0;
@@ -112,35 +120,26 @@ function given(partial: GivenActivationOptions): Partial<ActivationOptions> {
   );
 }
 
-export function createActivationRegistry(
-  initial: GivenActivationOptions = {},
-): ActivationRegistry {
-  let options: ActivationOptions = {
-    ...DEFAULT_ACTIVATION_OPTIONS,
-    ...given(initial),
-  };
+/**
+ * The registry of the occurrences on a page. Production code uses the one
+ * that `ActivationContext` holds by default. The export is a seam for tests,
+ * each of which takes a registry of its own through `ActivationContext`, so
+ * no state passes from one test to the next.
+ */
+export function createActivationRegistry(): ActivationRegistry {
+  let options: ActivationOptions = { ...DEFAULT_ACTIVATION_OPTIONS };
   const entries = new Set<Entry>();
   const listeners = new Set<() => void>();
   let active = new Set<Element>();
   let pending = false;
-  let notifying = false;
   let observer: MutationObserver | null = null;
   let frame: number | null = null;
 
   const recompute = () => {
-    if (notifying) {
-      // A flush from inside a listener: the state is fresh at once, but the
-      // listeners are not called again in this round. A registration made
-      // there has scheduled a round of its own.
-      active = computeActive(entries, options);
-      return;
-    }
-    pending = false;
     active = computeActive(entries, options);
     // A listener that throws does not keep the others from being notified;
     // the first error is thrown once all of them ran.
     const errors: unknown[] = [];
-    notifying = true;
     listeners.forEach((listener) => {
       try {
         listener();
@@ -148,16 +147,17 @@ export function createActivationRegistry(
         errors.push(error);
       }
     });
-    notifying = false;
     if (errors.length > 0) throw errors[0];
   };
 
-  // Registrations of one commit collapse into one recomputation.
+  // Registrations of one commit collapse into one recomputation. A change
+  // made from inside a listener schedules a round of its own.
   const schedule = () => {
     if (pending) return;
     pending = true;
     queueMicrotask(() => {
-      if (pending) recompute();
+      pending = false;
+      recompute();
     });
   };
 
@@ -221,7 +221,6 @@ export function createActivationRegistry(
       options = { ...options, ...given(partial) };
       schedule();
     },
-    flush: recompute,
   };
 }
 

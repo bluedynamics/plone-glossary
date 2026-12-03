@@ -1,24 +1,23 @@
 import config from '@plone/volto/registry';
-import {
-  defaultGlossarySettings,
-  getGlossarySettings,
-  withDefaults,
-} from './settings';
+import { getGlossarySettings, withDefaults } from './settings';
 
 afterEach(() => {
   delete config.settings.glossary;
 });
 
+/** The defaults that the reference documents. */
+const defaultGlossarySettings = {
+  tooltipRoutes: ['/'],
+  tooltipRootSelector: 'main',
+  caseSensitive: false,
+  matchOnlyFirstOccurrence: false,
+  mentionTermInTooltip: false,
+  showAlphabetNavigation: true,
+};
+
 describe('glossary settings', () => {
   it('has the documented defaults', () => {
-    expect(defaultGlossarySettings).toEqual({
-      tooltipRoutes: ['/'],
-      tooltipRootSelector: 'main',
-      caseSensitive: false,
-      matchOnlyFirstOccurrence: false,
-      mentionTermInTooltip: false,
-      showAlphabetNavigation: true,
-    });
+    expect(withDefaults()).toEqual(defaultGlossarySettings);
     expect(getGlossarySettings()).toEqual(defaultGlossarySettings);
   });
 
@@ -39,14 +38,12 @@ describe('glossary settings', () => {
 
   it('hands out routes a caller may change (C21)', () => {
     getGlossarySettings().tooltipRoutes.push('/changed');
-    expect(defaultGlossarySettings.tooltipRoutes).toEqual(['/']);
+    expect(getGlossarySettings().tooltipRoutes).toEqual(['/']);
     const routes = ['/docs'];
     config.settings.glossary = { tooltipRoutes: routes };
     getGlossarySettings().tooltipRoutes.push('/changed');
     expect(routes).toEqual(['/docs']);
-    expect(withDefaults().tooltipRoutes).not.toBe(
-      defaultGlossarySettings.tooltipRoutes,
-    );
+    expect(withDefaults().tooltipRoutes).not.toBe(withDefaults().tooltipRoutes);
   });
 
   it('ignores settings of the wrong type (further path)', () => {

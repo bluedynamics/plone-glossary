@@ -393,7 +393,8 @@ describe('GlossaryTextView', () => {
   });
 
   it('closes an open popover when its occurrence stops being the first (further path)', async () => {
-    const registry = createActivationRegistry({ firstOnly: true });
+    const registry = createActivationRegistry();
+    registry.configure({ matchOnlyFirstOccurrence: true });
     const ui = (before: boolean) => (
       <ActivationContext.Provider value={registry}>
         <main>

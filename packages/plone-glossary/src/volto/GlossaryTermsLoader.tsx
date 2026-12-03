@@ -40,10 +40,7 @@ export default function GlossaryTermsLoader({
     getGlossarySettings();
 
   useEffect(() => {
-    registry.configure({
-      firstOnly: matchOnlyFirstOccurrence,
-      rootSelector: tooltipRootSelector,
-    });
+    registry.configure({ matchOnlyFirstOccurrence, tooltipRootSelector });
   }, [registry, matchOnlyFirstOccurrence, tooltipRootSelector]);
 
   // No content yet: nothing to load, not even the site root.

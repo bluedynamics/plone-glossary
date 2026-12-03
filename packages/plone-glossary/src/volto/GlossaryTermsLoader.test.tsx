@@ -111,8 +111,8 @@ describe('GlossaryTermsLoader', () => {
       </ActivationContext.Provider>,
     );
     expect(configure).toHaveBeenCalledWith({
-      firstOnly: true,
-      rootSelector: '#content',
+      matchOnlyFirstOccurrence: true,
+      tooltipRootSelector: '#content',
     });
   });
 });

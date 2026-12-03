@@ -1,5 +1,6 @@
 import { matchPath } from 'react-router';
 import config from '@plone/volto/registry';
+import { DEFAULT_ACTIVATION_OPTIONS } from '../react';
 
 /**
  * A route as `match` of Volto's `appExtras` takes it: a path pattern, or the
@@ -18,11 +19,12 @@ export interface GlossarySettings {
   showAlphabetNavigation: boolean;
 }
 
-export const defaultGlossarySettings: GlossarySettings = {
+const defaultGlossarySettings: GlossarySettings = {
   tooltipRoutes: ['/'],
-  tooltipRootSelector: 'main',
+  // The activation applies the same defaults until the loader configures it.
+  tooltipRootSelector: DEFAULT_ACTIVATION_OPTIONS.tooltipRootSelector,
   caseSensitive: false,
-  matchOnlyFirstOccurrence: false,
+  matchOnlyFirstOccurrence: DEFAULT_ACTIVATION_OPTIONS.matchOnlyFirstOccurrence,
   mentionTermInTooltip: false,
   showAlphabetNavigation: true,
 };

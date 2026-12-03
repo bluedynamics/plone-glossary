@@ -5,15 +5,19 @@ import {
   createActivationRegistry as createRegistry,
   DEFAULT_ACTIVATION_OPTIONS,
   useActivation,
-  type ActivationRegistry,
 } from './activation';
 
-// Every registration a test makes is undone after it, and stubs are
-// restored, so no observer of one test outlives it and the order of the
-// tests does not matter.
+type ActivationRegistry = ReturnType<typeof createRegistry>;
+type Options = Parameters<ActivationRegistry['configure']>[0];
+
+// A registry of its own for each test, configured with the given options as
+// the loader configures the page's registry. Every registration a test
+// makes is undone after it, and stubs are restored, so no observer of one
+// test outlives it and the order of the tests does not matter.
 const cleanups: (() => void)[] = [];
-const createActivationRegistry: typeof createRegistry = (options) => {
-  const registry = createRegistry(options);
+const createActivationRegistry = (options?: Options) => {
+  const registry = createRegistry();
+  if (options) registry.configure(options);
   const register = registry.register.bind(registry);
   registry.register = (key, element) => {
     const unregister = register(key, element);
@@ -32,27 +36,30 @@ const dom = (html: string) => {
   document.body.innerHTML = html;
   return (id: string) => document.querySelector(`[data-id="${id}"]`)!;
 };
-const state = (r: ActivationRegistry, ...els: Element[]) => {
-  r.flush();
+/** Lets the registry's pending recomputation run, a microtask. */
+const recomputed = () => Promise.resolve();
+/** The states of the elements once the pending recomputation has run. */
+const state = async (r: ActivationRegistry, ...els: Element[]) => {
+  await recomputed();
   return els.map((e) => r.isActive(e));
 };
 
 describe('createActivationRegistry', () => {
   it('has the documented defaults', () => {
     expect(DEFAULT_ACTIVATION_OPTIONS).toEqual({
-      firstOnly: false,
-      rootSelector: 'main',
+      matchOnlyFirstOccurrence: false,
+      tooltipRootSelector: 'main',
     });
   });
 
-  it('activates only inside the root selector', () => {
+  it('activates only inside the root selector', async () => {
     const el = dom(
       '<main><span data-id="in"></span></main><footer><span data-id="out"></span></footer>',
     );
     const r = createActivationRegistry();
     r.register('Klima', el('in'));
     r.register('Klima', el('out'));
-    expect(state(r, el('in'), el('out'))).toEqual([true, false]);
+    expect(await state(r, el('in'), el('out'))).toEqual([true, false]);
   });
 
   it.each([
@@ -68,72 +75,76 @@ describe('createActivationRegistry', () => {
     'div role="menuitemcheckbox"',
     'div role="menuitemradio"',
     'div role="treeitem"',
-  ])('does not activate inside <%s> (F16)', (tag) => {
+  ])('does not activate inside <%s> (F16)', async (tag) => {
     const name = tag.split(' ')[0];
     const el = dom(`<main><${tag}><span data-id="x"></span></${name}></main>`);
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([false]);
+    expect(await state(r, el('x'))).toEqual([false]);
   });
 
-  it('does not activate inside data-glossary="off"', () => {
+  it('does not activate inside data-glossary="off"', async () => {
     const el = dom(
       '<main><div data-glossary="off"><span data-id="x"></span></div></main>',
     );
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([false]);
+    expect(await state(r, el('x'))).toEqual([false]);
   });
 
-  it('activates an anchor without href as normal text', () => {
+  it('activates an anchor without href as normal text', async () => {
     const el = dom('<main><a><span data-id="x"></span></a></main>');
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([true]);
+    expect(await state(r, el('x'))).toEqual([true]);
   });
 
-  it('keeps everything inactive for an invalid root selector (R24)', () => {
+  it('keeps everything inactive for an invalid root selector (R24)', async () => {
     const el = dom('<main><span data-id="x"></span></main>');
-    const r = createActivationRegistry({ rootSelector: '[' });
+    const r = createActivationRegistry({ tooltipRootSelector: '[' });
     r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([false]);
+    expect(await state(r, el('x'))).toEqual([false]);
   });
 
-  it('never activates an element that is not connected', () => {
+  it('never activates an element that is not connected', async () => {
     const el = dom('<main><span data-id="x"></span></main>');
     const node = el('x');
     const r = createActivationRegistry();
     r.register('Klima', node);
     node.remove();
-    expect(state(r, node)).toEqual([false]);
+    expect(await state(r, node)).toEqual([false]);
   });
 
-  it('reports unregistered elements as inactive', () => {
+  it('reports unregistered elements as inactive', async () => {
     const el = dom('<main><span data-id="x"></span></main>');
-    expect(state(createActivationRegistry(), el('x'))).toEqual([false]);
+    expect(await state(createActivationRegistry(), el('x'))).toEqual([false]);
   });
 
-  it('firstOnly activates only the first occurrence in document order (F13)', () => {
+  it('matchOnlyFirstOccurrence activates only the first occurrence in document order (F13)', async () => {
     const el = dom(
       '<main><span data-id="b"></span><span data-id="a"></span><span data-id="c"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Klima', el('a'));
     r.register('klima', el('c'));
     r.register('KLIMA', el('b'));
-    expect(state(r, el('b'), el('a'), el('c'))).toEqual([true, false, false]);
+    expect(await state(r, el('b'), el('a'), el('c'))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
-  it('firstOnly treats different keys independently', () => {
+  it('matchOnlyFirstOccurrence treats different keys independently', async () => {
     const el = dom(
       '<main><span data-id="k1"></span><span data-id="w1"></span><span data-id="k2"></span><span data-id="w2"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Klima', el('k1'));
     r.register('Wetter', el('w1'));
     r.register('Klima', el('k2'));
     r.register('Wetter', el('w2'));
-    expect(state(r, el('k1'), el('w1'), el('k2'), el('w2'))).toEqual([
+    expect(await state(r, el('k1'), el('w1'), el('k2'), el('w2'))).toEqual([
       true,
       true,
       false,
@@ -141,37 +152,37 @@ describe('createActivationRegistry', () => {
     ]);
   });
 
-  it('firstOnly skips occurrences that cannot be activated', () => {
+  it('matchOnlyFirstOccurrence skips occurrences that cannot be activated', async () => {
     const el = dom(
       '<main><a href="/x"><span data-id="a"></span></a><span data-id="b"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    expect(state(r, el('a'), el('b'))).toEqual([false, true]);
+    expect(await state(r, el('a'), el('b'))).toEqual([false, true]);
   });
 
-  it('promotes the next occurrence when the first unregisters', () => {
+  it('promotes the next occurrence when the first unregisters', async () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     const offA = r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    expect(state(r, el('a'), el('b'))).toEqual([true, false]);
+    expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
     offA();
-    expect(state(r, el('a'), el('b'))).toEqual([false, true]);
+    expect(await state(r, el('a'), el('b'))).toEqual([false, true]);
   });
 
-  it('demotes an occurrence when an earlier one registers later', () => {
+  it('demotes an occurrence when an earlier one registers later', async () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Klima', el('b'));
-    expect(state(r, el('b'))).toEqual([true]);
+    expect(await state(r, el('b'))).toEqual([true]);
     r.register('Klima', el('a'));
-    expect(state(r, el('a'), el('b'))).toEqual([true, false]);
+    expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
   });
 
   it('notifies subscribers once per batch of registrations', async () => {
@@ -190,17 +201,6 @@ describe('createActivationRegistry', () => {
     expect(r.isActive(el('a'))).toBe(true);
   });
 
-  it('does not notify again after flush consumed the pending batch', async () => {
-    const el = dom('<main><span data-id="a"></span></main>');
-    const r = createActivationRegistry();
-    const listener = vi.fn();
-    r.subscribe(listener);
-    r.register('Klima', el('a'));
-    r.flush();
-    await Promise.resolve();
-    expect(listener).toHaveBeenCalledTimes(1);
-  });
-
   it('stops notifying after unsubscribe', async () => {
     const el = dom('<main><span data-id="a"></span></main>');
     const r = createActivationRegistry();
@@ -211,24 +211,27 @@ describe('createActivationRegistry', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('keeps the defaults for options given as undefined (C4)', () => {
+  it('keeps the defaults for options given as undefined (C4)', async () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
     const r = createActivationRegistry({
-      firstOnly: undefined,
-      rootSelector: undefined,
+      matchOnlyFirstOccurrence: undefined,
+      tooltipRootSelector: undefined,
     });
     r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    expect(state(r, el('a'), el('b'))).toEqual([true, true]);
-    r.configure({ firstOnly: true, rootSelector: undefined });
-    expect(state(r, el('a'), el('b'))).toEqual([true, false]);
-    r.configure({ firstOnly: undefined });
-    expect(state(r, el('a'), el('b'))).toEqual([true, false]);
+    expect(await state(r, el('a'), el('b'))).toEqual([true, true]);
+    r.configure({
+      matchOnlyFirstOccurrence: true,
+      tooltipRootSelector: undefined,
+    });
+    expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
+    r.configure({ matchOnlyFirstOccurrence: undefined });
+    expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
   });
 
-  it('activates occurrences in content hidden by CSS or the hidden attribute (B5)', () => {
+  it('activates occurrences in content hidden by CSS or the hidden attribute (B5)', async () => {
     const el = dom(
       '<main><div hidden><span data-id="a"></span></div>' +
         '<div style="display: none"><span data-id="b"></span></div></main>',
@@ -236,12 +239,12 @@ describe('createActivationRegistry', () => {
     const r = createActivationRegistry();
     r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    expect(state(r, el('a'), el('b'))).toEqual([true, true]);
+    expect(await state(r, el('a'), el('b'))).toEqual([true, true]);
   });
 
   it.each(['aria-hidden="true"', 'inert'])(
     'does not activate inside an ancestor with %s (R48)',
-    (attribute) => {
+    async (attribute) => {
       const el = dom(
         `<main><div ${attribute}><p><span data-id="x"></span></p></div>` +
           '<div aria-hidden="false"><span data-id="y"></span></div></main>',
@@ -249,51 +252,51 @@ describe('createActivationRegistry', () => {
       const r = createActivationRegistry();
       r.register('Klima', el('x'));
       r.register('Klima', el('y'));
-      expect(state(r, el('x'), el('y'))).toEqual([false, true]);
+      expect(await state(r, el('x'), el('y'))).toEqual([false, true]);
     },
   );
 
-  it('lets a hidden first occurrence take the only trigger under firstOnly (B5)', () => {
+  it('lets a hidden first occurrence take the only trigger under matchOnlyFirstOccurrence (B5)', async () => {
     const el = dom(
       '<main><div hidden><span data-id="a"></span></div><span data-id="b"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    expect(state(r, el('a'), el('b'))).toEqual([true, false]);
+    expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
   });
 
-  it('counts keys that differ only in case as one term under firstOnly', () => {
+  it('counts keys that differ only in case as one term under matchOnlyFirstOccurrence', async () => {
     // EMS (emergency medical services) and Ems (a river) are two entries.
     const el = dom(
       '<main><span data-id="river"></span><span data-id="ems"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Ems', el('river'));
     r.register('EMS', el('ems'));
-    expect(state(r, el('river'), el('ems'))).toEqual([true, false]);
+    expect(await state(r, el('river'), el('ems'))).toEqual([true, false]);
   });
 
-  it('recomputes when options change', () => {
+  it('recomputes when options change', async () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
     const r = createActivationRegistry();
     r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    expect(state(r, el('a'), el('b'))).toEqual([true, true]);
-    r.configure({ firstOnly: true });
-    expect(state(r, el('a'), el('b'))).toEqual([true, false]);
+    expect(await state(r, el('a'), el('b'))).toEqual([true, true]);
+    r.configure({ matchOnlyFirstOccurrence: true });
+    expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
   });
 });
 
 describe('automatic recomputation', () => {
-  it('reports a removed element as inactive without a flush', () => {
+  it('reports a removed element as inactive before the registry recomputes', async () => {
     const el = dom('<main><span data-id="x"></span></main>');
     const node = el('x');
     const r = createActivationRegistry();
     r.register('Klima', node);
-    r.flush();
+    await recomputed();
     expect(r.isActive(node)).toBe(true);
     node.remove();
     expect(r.isActive(node)).toBe(false);
@@ -303,10 +306,10 @@ describe('automatic recomputation', () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     const offA = r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    r.flush();
+    await recomputed();
     expect(r.isActive(el('b'))).toBe(false);
     const listener = vi.fn();
     r.subscribe(listener);
@@ -323,28 +326,13 @@ describe('automatic recomputation', () => {
     const r = createActivationRegistry();
     r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    r.flush();
+    await recomputed();
     const listener = vi.fn();
     r.subscribe(listener);
-    r.configure({ firstOnly: true });
+    r.configure({ matchOnlyFirstOccurrence: true });
     await Promise.resolve();
     expect(listener).toHaveBeenCalledTimes(1);
     expect(r.isActive(el('b'))).toBe(false);
-  });
-
-  it('does not recurse when a listener flushes (C5)', () => {
-    const a = dom('<main><span data-id="a"></span></main>')('a');
-    const r = createActivationRegistry();
-    const seen: boolean[] = [];
-    const unsubscribe = r.subscribe(() => {
-      r.flush();
-      seen.push(r.isActive(a));
-    });
-    const unregister = r.register('Klima', a);
-    expect(() => r.flush()).not.toThrow();
-    expect(seen).toEqual([true]);
-    unsubscribe();
-    unregister();
   });
 
   it('notifies a change made from inside a listener in a later round (C5)', async () => {
@@ -359,21 +347,26 @@ describe('automatic recomputation', () => {
       if (!registered) {
         registered = true;
         r.register('Klima', b);
-        r.flush();
       }
       seen.push(r.isActive(b));
     });
     r.register('Klima', a);
-    r.flush();
-    // The flush inside the listener does not call it again in this round.
-    expect(seen).toEqual([true]);
-    await Promise.resolve();
-    expect(seen).toEqual([true, true]);
+    await recomputed();
+    // The registration inside the listener is not part of this round.
+    expect(seen).toEqual([false]);
+    await recomputed();
+    expect(seen).toEqual([false, true]);
     unsubscribe();
   });
 
   it('notifies the other listeners when one throws, then reports the error (C5)', () => {
     const a = dom('<main><span data-id="a"></span></main>')('a');
+    // The recomputation runs in a microtask, where the error would go
+    // uncaught; the test runs that task itself.
+    const tasks: (() => void)[] = [];
+    vi.stubGlobal('queueMicrotask', (task: () => void) => {
+      tasks.push(task);
+    });
     const r = createActivationRegistry();
     const later = vi.fn();
     const unsubscribeBroken = r.subscribe(() => {
@@ -381,21 +374,22 @@ describe('automatic recomputation', () => {
     });
     r.subscribe(later);
     const unregister = r.register('Klima', a);
-    expect(() => r.flush()).toThrow('broken listener');
+    expect(tasks).toHaveLength(1);
+    expect(() => tasks[0]()).toThrow('broken listener');
     expect(later).toHaveBeenCalledTimes(1);
     expect(r.isActive(a)).toBe(true);
     unsubscribeBroken();
     unregister();
   });
 
-  it('keeps an element registered twice active after one unregisters', () => {
+  it('keeps an element registered twice active after one unregisters', async () => {
     const el = dom('<main><span data-id="a"></span></main>');
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Klima', el('a'));
     const off = r.register('klima', el('a'));
-    expect(state(r, el('a'))).toEqual([true]);
+    expect(await state(r, el('a'))).toEqual([true]);
     off();
-    expect(state(r, el('a'))).toEqual([true]);
+    expect(await state(r, el('a'))).toEqual([true]);
   });
 });
 
@@ -411,14 +405,14 @@ describe('DOM changes (R48)', () => {
     await Promise.resolve();
   };
 
-  it('follows a keyed reorder under firstOnly', async () => {
+  it('follows a keyed reorder under matchOnlyFirstOccurrence', async () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
-    const r = createActivationRegistry({ firstOnly: true });
+    const r = createActivationRegistry({ matchOnlyFirstOccurrence: true });
     r.register('Klima', el('a'));
     r.register('Klima', el('b'));
-    expect(state(r, el('a'), el('b'))).toEqual([true, false]);
+    expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
     // b moves before a, as keyed siblings do when React reorders them.
     el('a').before(el('b'));
     await afterFrame();
@@ -429,7 +423,7 @@ describe('DOM changes (R48)', () => {
     const node = dom('<main><p><span data-id="x"></span></p></main>')('x');
     const r = createActivationRegistry();
     r.register('Klima', node);
-    expect(state(r, node)).toEqual([true]);
+    expect(await state(r, node)).toEqual([true]);
     // Code outside React wraps the occurrence in a link.
     const link = document.createElement('a');
     link.href = '/elsewhere';
@@ -443,7 +437,7 @@ describe('DOM changes (R48)', () => {
     const el = dom('<main><a data-id="a"><span data-id="x"></span></a></main>');
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([true]);
+    expect(await state(r, el('x'))).toEqual([true]);
     el('a').setAttribute('href', '/elsewhere');
     await afterFrame();
     expect(r.isActive(el('x'))).toBe(false);
@@ -454,7 +448,7 @@ describe('DOM changes (R48)', () => {
     const node = document.createElement('span');
     const r = createActivationRegistry();
     r.register('Klima', node);
-    r.flush();
+    await recomputed();
     expect(r.isActive(node)).toBe(false);
     document.querySelector('main')!.append(node);
     await afterFrame();
@@ -475,7 +469,7 @@ describe('DOM changes (R48)', () => {
       const listener = vi.fn();
       r.subscribe(listener);
       r.register('Klima', el('x'));
-      expect(state(r, el('x'))).toEqual([true]);
+      expect(await state(r, el('x'))).toEqual([true]);
       listener.mockClear();
       el('slide').setAttribute(attribute, attribute === 'inert' ? '' : 'true');
       await afterFrame();
@@ -494,7 +488,7 @@ describe('DOM changes (R48)', () => {
     );
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([true]);
+    expect(await state(r, el('x'))).toEqual([true]);
     el('box').setAttribute('data-glossary', 'off');
     await afterFrame();
     expect(r.isActive(el('x'))).toBe(false);
@@ -509,7 +503,7 @@ describe('DOM changes (R48)', () => {
     );
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([true]);
+    expect(await state(r, el('x'))).toEqual([true]);
     // Code outside React turns the surrounding element into a control.
     el('box').setAttribute('role', 'button');
     await afterFrame();
@@ -525,7 +519,7 @@ describe('DOM changes (R48)', () => {
     );
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
-    r.flush();
+    await recomputed();
     const listener = vi.fn();
     r.subscribe(listener);
     // Each change reaches the observer in its own callback.
@@ -599,7 +593,7 @@ describe('DOM changes (R48)', () => {
     );
     const r = createActivationRegistry();
     const off = r.register('Klima', el('x'));
-    r.flush();
+    await recomputed();
     const listener = vi.fn();
     r.subscribe(listener);
     el('box').setAttribute('aria-hidden', 'true');
@@ -610,7 +604,7 @@ describe('DOM changes (R48)', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it('works without MutationObserver, recomputing on registrations only', () => {
+  it('works without MutationObserver, recomputing on registrations only', async () => {
     vi.stubGlobal('MutationObserver', undefined);
     onTestFinished(() => {
       vi.unstubAllGlobals();
@@ -618,12 +612,12 @@ describe('DOM changes (R48)', () => {
     const el = dom('<main><span data-id="x"></span></main>');
     const r = createActivationRegistry();
     const off = r.register('Klima', el('x'));
-    expect(state(r, el('x'))).toEqual([true]);
+    expect(await state(r, el('x'))).toEqual([true]);
     off();
-    expect(state(r, el('x'))).toEqual([false]);
+    expect(await state(r, el('x'))).toEqual([false]);
   });
 
-  it('observes nothing without requestAnimationFrame, recomputing on registrations only', () => {
+  it('observes nothing without requestAnimationFrame, recomputing on registrations only', async () => {
     const RealObserver = MutationObserver;
     const observed = vi.fn();
     vi.stubGlobal(
@@ -643,7 +637,7 @@ describe('DOM changes (R48)', () => {
     const r = createActivationRegistry();
     r.register('Klima', el('x'));
     expect(observed).not.toHaveBeenCalled();
-    expect(state(r, el('x'))).toEqual([true]);
+    expect(await state(r, el('x'))).toEqual([true]);
   });
 });
 
@@ -671,14 +665,16 @@ describe('useActivation', () => {
 
   it('unregisters on unmount', async () => {
     const ref = setup();
-    const registry = createActivationRegistry({ firstOnly: true });
+    const registry = createActivationRegistry({
+      matchOnlyFirstOccurrence: true,
+    });
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       createElement(ActivationContext.Provider, { value: registry }, children);
     const first = renderHook(() => useActivation('Klima', ref), { wrapper });
     await settle();
     expect(first.result.current).toBe(true);
     first.unmount();
-    registry.flush();
+    await recomputed();
     expect(registry.isActive(ref.current)).toBe(false);
   });
 
@@ -697,7 +693,6 @@ describe('useActivation', () => {
     await settle();
     expect(result.current).toBe(false);
     expect(spy).not.toHaveBeenCalled();
-    expect(() => registry.flush()).not.toThrow();
   });
 
   it('does not read the ref while rendering (C3)', async () => {
@@ -779,7 +774,7 @@ describe('useActivation', () => {
     expect(live.size).toBe(1);
     unmount();
     expect(live.size).toBe(0);
-    registry.flush();
+    await recomputed();
     expect(registry.isActive(ref.current)).toBe(false);
   });
 
