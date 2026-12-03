@@ -26,12 +26,12 @@ When goals conflict, the earlier one wins.
 | Path | Content |
 | --- | --- |
 | `packages/plone-glossary/` | The package: `src/`, `locales/`, `news/`. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
-| `packages/demo/` | Private demo add-on with the quote block and the card that the guides `add-tooltips-to-a-block.md` and `tooltips-in-cards.md` show. In `make lint`, `scripts/check-guides.mjs` checks that the guides show `QuoteView.tsx`, `DemoCard.tsx`, and `volto-types.d.ts` byte for byte, the registration in `index.ts` as an excerpt in order, and both CSS blocks as runs of lines of `demo.css`, and that each guide has the expected number of code blocks. Change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it |
+| `packages/demo/` | Private demo add-on with the quote block and the card that the guides `add-tooltips-to-a-block.md` and `tooltips-in-cards.md` show. In `make lint`, `scripts/check-guides.mjs` checks that the guides show `DemoCard.tsx` and `volto-types.d.ts` byte for byte, `QuoteView.tsx` once whole and once as a run of its lines, the registration in `index.ts` as an excerpt in order, and both CSS blocks as runs of lines of `demo.css`, and that each guide has the expected number of code blocks, counted as MyST reads them. Change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it |
 | `cypress/` | Acceptance tests and their fixture |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
-| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack |
-| `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job against Volto 19.5.1 with unit tests and type check, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
+| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack |
+| `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job, which checks that Volto 19.5.1 is checked out and runs the unit tests and the type check against it, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
 | `volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
 
 ## Architecture rules
@@ -95,7 +95,7 @@ make install     # fetch Volto into core/, install, build Volto's dependencies
 make lint        # ESLint without warnings, Prettier, Stylelint, the type check (source, tests, demo, options per tsconfig),
                  # and the check that the guides show the demo's code
 make format      # fix what can be fixed automatically
-make ci-test     # unit tests with coverage thresholds, then the tests of the release scripts
+make ci-test     # unit tests with coverage thresholds, then the tests of the scripts in scripts/
 make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs them
                  # it compares the whole working tree, so it also fails on any uncommitted change: commit first
 ```
@@ -310,4 +310,5 @@ cd packages/plone-glossary && pnpm publish --tag <dist-tag>
 - The documentation follows the Plone documentation style: MyST Markdown, one sentence per line, and every page belongs to exactly one Diátaxis type, `tutorials/`, `how-to-guides/`, `reference/`, or `concepts/`.
 - The [`plone-doc-style`](https://github.com/plone/plone-doc-style-skill) skill is mandatory for every documentation task: planning, writing, editing, or reviewing a page under `docs/`. Install it before you start, its README describes how for each agent. If the skill is not available in your session, stop and have it installed. Do not work on the documentation without it.
 - Do not use em dashes in prose. Use a comma or a new sentence.
+- Do not cite labels of working notes, such as the rows of a review or the numbers of rulings, in code, tests, or documentation: a maintainer cannot look them up. Say the reason in words.
 - The origin of the package stays named in `README.md` and `CONTRIBUTORS.md`. The license is MIT.

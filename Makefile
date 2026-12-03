@@ -156,7 +156,8 @@ ci-test: ## Run unit tests in CI
 	# Unit Tests need the i18n to be built
 	VOLTOCONFIG=$(CURRENT_DIR)/volto.config.js pnpm --filter @plone/volto i18n
 	CI=1 pnpm run test:ci
-	# The scripts of the release workflow, with Node's own test runner
+	# The tests of the scripts, the guide check's and the release workflow's,
+	# with Node's own test runner
 	node --test 'scripts/**/*.test.mjs'
 
 ## Documentation
