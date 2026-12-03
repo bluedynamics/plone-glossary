@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe('expectNoA11yViolations', () => {
-  it('selects the WCAG 2.2 AA rules along with those of 2.0 and 2.1 (C11)', () => {
+  it('selects the WCAG 2.2 AA rules along with those of 2.0 and 2.1', () => {
     // axe-core 4.4.2 had no wcag22aa tag, so the helper ran no 2.2 rule.
     expect([...WCAG_A_AA_TAGS].sort()).toEqual([
       'wcag21a',

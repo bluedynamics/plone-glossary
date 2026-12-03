@@ -61,8 +61,8 @@ it('matches 1000 terms against 300 texts of 300 characters within the budget', (
   expect(elapsedMs).toBeLessThan(BUDGET_MS);
 });
 
-// Very large glossaries, very long terms and text that is not canonical
-// (Task 14). One coarse backstop per case: ten times the highest median
+// Very large glossaries, very long terms and text that is not canonical.
+// One coarse backstop per case: ten times the highest median
 // measured on 2026-11-27 in the CI configuration (`pnpm run test:ci`,
 // coverage on, all test files in parallel), so a matcher that degrades by
 // an order of magnitude in that case fails. Medians in the comments; the

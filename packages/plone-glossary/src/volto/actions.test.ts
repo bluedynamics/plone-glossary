@@ -10,11 +10,12 @@ describe('actions', () => {
       request: { op: 'get', path: '/de/@tooltip_terms' },
     });
     expect(getTooltipTerms('').request.path).toBe('/@tooltip_terms');
-    // Each request has a mark of its own (A2).
+    // Each request has a mark of its own, so a late answer to an earlier
+    // request for the same key is told apart.
     expect(getTooltipTerms('/de').mark).not.toBe(getTooltipTerms('/de').mark);
   });
 
-  it('requests the glossary terms and their filtered definitions below the path (R106)', () => {
+  it('requests the glossary terms and their filtered definitions below the path', () => {
     expect(getGlossaryTerms('/de/glossar')).toEqual({
       type: GET_GLOSSARY_TERMS,
       path: '/de/glossar',
@@ -28,10 +29,10 @@ describe('actions', () => {
   });
 });
 
-// R107: a request of a logged-in reader carries a query parameter that
+// A request of a logged-in reader carries a query parameter that
 // changes with each request, so that no cache answers it; a request without
 // a login carries none.
-describe('requests of a logged-in reader bypass caches (R107)', () => {
+describe('requests of a logged-in reader bypass caches', () => {
   const BYPASS = /^glossary-uncached=[^&=]+$/;
   /** The query string of `path`, without the question mark. */
   const queryOf = (path: string) => path.split('?')[1];

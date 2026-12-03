@@ -291,7 +291,7 @@ it('takes its name from its text when the text has no line break', () => {
   expect(button).toHaveAccessibleName('Klimas');
 });
 
-it.each(['{Enter}', ' '])('opens with the key %j (F14)', async (key) => {
+it.each(['{Enter}', ' '])('opens with the key %j', async (key) => {
   const { user, button } = setup();
   act(() => button.focus());
   await user.keyboard(key);
@@ -307,7 +307,7 @@ it('closes on Escape and returns focus to the button', async () => {
   nextFrame();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(document.activeElement).toBe(button);
-  // One Escape is one dismissal (R32).
+  // One Escape is one dismissal: it does not reach the document as well.
   expect(documentEscape).not.toHaveBeenCalled();
 });
 
@@ -460,7 +460,7 @@ it('has no accessibility violations closed and open', async () => {
   await expectNoA11yViolations(document.body);
 });
 
-describe('popover behavior (R28)', () => {
+describe('popover behavior', () => {
   it('moves focus into the dialog when opened by press, and Tab reaches a link inside the definition', async () => {
     const { user, button } = setup({
       definitions: ['<p>Siehe <a href="/wetter">Wetter</a></p>'],
@@ -484,7 +484,7 @@ describe('popover behavior (R28)', () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  it('consumes the Escape that closes a popover opened by hover (R32)', async () => {
+  it('consumes the Escape that closes a popover opened by hover', async () => {
     const { user, button, elsewhere } = setup();
     const documentEscape = listenForEscapeOnDocument();
     act(() => elsewhere.focus());
@@ -496,7 +496,7 @@ describe('popover behavior (R28)', () => {
     expect(documentEscape).toHaveBeenCalledTimes(1);
   });
 
-  it('closes a popover opened by hover on Escape although the focused element stops it (R31)', async () => {
+  it('closes a popover opened by hover on Escape although the focused element stops it', async () => {
     const { user, button, elsewhere } = setup();
     elsewhere.addEventListener('keydown', (event) => event.stopPropagation());
     act(() => elsewhere.focus());
@@ -514,7 +514,7 @@ describe('popover behavior (R28)', () => {
     expect(screen.getByRole('dialog')).toBe(dialog);
   });
 
-  it('prevents the default action of the Escape that closes a hover popover (C6)', async () => {
+  it('prevents the default action of the Escape that closes a hover popover', async () => {
     const { user, button } = setup();
     const search = document.createElement('input');
     search.type = 'search';
@@ -531,7 +531,7 @@ describe('popover behavior (R28)', () => {
     expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(true);
   });
 
-  it('stays open when a drag from the term leaves it and comes back (C7)', async () => {
+  it('stays open when a drag from the term leaves it and comes back', async () => {
     const { user, button } = setup();
     const dialog = await hoverOpen(user, button);
     fireEvent.pointerDown(button, MOUSE);
@@ -542,7 +542,7 @@ describe('popover behavior (R28)', () => {
     expect(screen.getByRole('dialog')).toBe(dialog);
   });
 
-  it('stays open when a selection in the preview drags across the term (C7)', async () => {
+  it('stays open when a selection in the preview drags across the term', async () => {
     const { user, button } = setup();
     const dialog = await hoverOpen(user, button);
     await user.hover(dialog);
@@ -554,7 +554,7 @@ describe('popover behavior (R28)', () => {
     expect(screen.getByRole('dialog')).toBe(dialog);
   });
 
-  it('toggles the popover on a double click (R45, documented limit)', async () => {
+  it('toggles the popover on a double click (documented limit)', async () => {
     const { user, button } = setup();
     // The first click pins the popover, the second closes it again; the
     // press handler knows nothing of text selection.
@@ -565,7 +565,7 @@ describe('popover behavior (R28)', () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it('puts no label on the popover container, which has no role (C10)', async () => {
+  it('puts no label on the popover container, which has no role', async () => {
     const { user, button } = setup();
     const container = () => document.querySelector('.glossary-popover')!;
     await hoverOpen(user, button);
@@ -579,7 +579,7 @@ describe('popover behavior (R28)', () => {
     expect(document.activeElement).toBe(dialog);
   });
 
-  it('keeps broken definition markup inside its definition (B11)', async () => {
+  it('keeps broken definition markup inside its definition', async () => {
     const { user, button } = setup({
       definitions: ['<p>offen <b>fett', '<p>zu</div></span></li></ol> danach'],
     });

@@ -131,7 +131,7 @@ describe('Glossary view', () => {
     cy.findByRole('heading', { level: 1, name: 'Glossary' }).should('exist');
   });
 
-  // One load requests the list and the filtered definitions (R106); either
+  // One load requests the list and the filtered definitions; either
   // failing gives the error state, and "Try again" requests both.
   ['@glossary_terms', '@tooltip_terms'].forEach((endpoint) => {
     it(`keeps the focus on "Try again" and moves it to the list after a retry (${endpoint} failed)`, () => {
@@ -175,7 +175,7 @@ describe('Glossary view', () => {
     cy.get('@definitions.all').should('have.length', 2);
   }
 
-  // R106: the list, the term view and the popover all show the definition
+  // The list, the term view and the popover all show the definition
   // that the backend's output filter passed, which resolves these addresses.
   it('shows internal links and images resolved in the list, the term view and the popover', () => {
     // An image and a link stored the way Plone's TinyMCE writes them.

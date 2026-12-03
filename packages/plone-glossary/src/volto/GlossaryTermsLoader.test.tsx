@@ -76,7 +76,7 @@ describe('GlossaryTermsLoader', () => {
     },
   );
 
-  it('renders and loads on every route when no route pattern can be parsed (M5)', () => {
+  it('renders and loads on every route when no route pattern can be parsed', () => {
     config.settings.glossary = { tooltipRoutes: ['/(?<x>y)', '/:a(?=b)'] };
     const { store } = setup({ content: content('/de') });
     expect(store.getActions()).toEqual([getTooltipTerms('/de')]);
@@ -158,7 +158,7 @@ describe('GlossaryTermsLoader with a real store', () => {
     }
   }
 
-  it('requests once and shows no error when the request fails (B12)', async () => {
+  it('requests once and shows no error when the request fails', async () => {
     const store = makeStore(reducer, () => ({ error: new Error('500') }));
     const { container, rerender } = render(page(store));
     await flush();
@@ -173,7 +173,7 @@ describe('GlossaryTermsLoader with a real store', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('requests once while the request never answers (B12)', async () => {
+  it('requests once while the request never answers', async () => {
     const store = makeStore(reducer);
     const { container, rerender } = render(page(store));
     await liveOn(store, rerender);
@@ -184,7 +184,7 @@ describe('GlossaryTermsLoader with a real store', () => {
     expect(container.textContent).toBe('Das Klima');
   });
 
-  it('ignores a late answer for the previous navigation root (B12)', async () => {
+  it('ignores a late answer for the previous navigation root', async () => {
     const store = makeStore(reducer);
     const { rerender } = render(page(store, '/de'));
     rerender(page(store, '/en'));
@@ -208,13 +208,13 @@ describe('GlossaryTermsLoader with a real store', () => {
     });
   });
 
-  it('requests once in StrictMode (C15)', () => {
+  it('requests once in StrictMode', () => {
     const store = makeStore(reducer);
     render(<StrictMode>{page(store)}</StrictMode>);
     expect(store.requests).toHaveLength(1);
   });
 
-  it('requests once when two loaders are installed (C15)', () => {
+  it('requests once when two loaders are installed', () => {
     const store = makeStore(reducer);
     render(
       <Provider store={store as never}>
@@ -226,7 +226,7 @@ describe('GlossaryTermsLoader with a real store', () => {
   });
 });
 
-describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
+describe('GlossaryTermsLoader after a write in this browser', () => {
   interface State {
     router: { location: { pathname: string } };
     content: { data: unknown };
@@ -405,7 +405,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(3);
   });
 
-  it('ignores a late answer after the navigation root changed and came back (A2)', async () => {
+  it('ignores a late answer after the navigation root changed and came back', async () => {
     const { store, rerender } = await loadedPage();
     write(store);
     const r2 = termRequests(store).at(-1)!;
@@ -473,7 +473,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     await screen.findByRole('button', { name: 'Klima' });
   });
 
-  it('waits for content before it requests again (R34)', async () => {
+  it('waits for content before it requests again', async () => {
     const { store, rerender } = await loadedPage();
     rerender({ content: null });
     write(store);
@@ -491,7 +491,7 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
     expect(termRequests(store)).toHaveLength(2);
   });
 
-  describe('new content whose navigation root is not expanded yet (R105)', () => {
+  describe('new content whose navigation root is not expanded yet', () => {
     // The answer of a create request, which Volto keeps as the content
     // until its GET with the expanders has loaded the new page.
     const created = {
@@ -529,8 +529,9 @@ describe('GlossaryTermsLoader after a write in this browser (R101)', () => {
   });
 });
 
-// R103: terms belong to the session they were requested in.
-describe('GlossaryTermsLoader and the session (R103)', () => {
+// Terms belong to the session they were requested in: terms requested in a
+// logged-in session are shown to no other session.
+describe('GlossaryTermsLoader and the session', () => {
   interface State {
     router: { location: { pathname: string } };
     content: { data: unknown };
@@ -651,7 +652,7 @@ describe('GlossaryTermsLoader and the session (R103)', () => {
     expect(await screen.findByRole('button', { name: 'Wetter' })).toBeTruthy();
   });
 
-  it('requests past caches while logged in, and not without a login (R107)', async () => {
+  it('requests past caches while logged in, and not without a login', async () => {
     const store = loadedPage(null, [klima]);
     await screen.findByRole('button', { name: 'Klima' });
     setToken(store, admin);

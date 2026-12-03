@@ -1,7 +1,8 @@
 import { mayShow, sessionOf } from './session';
 import { jwt } from './test-utils';
 
-// R103: the terms belong to the session they were requested in.
+// Terms belong to the session they were requested in: terms requested in a
+// logged-in session are shown to no other session.
 describe('sessionOf', () => {
   const state = (token: string | null) => ({ userSession: { token } });
 

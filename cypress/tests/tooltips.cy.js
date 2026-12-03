@@ -135,8 +135,8 @@ describe('Tables', () => {
   });
 });
 
-// The trigger is text with the role of a button (R42): a multi-word term
-// wraps and is selected like the text around it.
+// The trigger is text with the role of a button, not a native button: a
+// multi-word term wraps and is selected like the text around it.
 /**
  * The lines the text inside `node` covers, as the tops of its text boxes,
  * top to bottom. Measured on the text, not on elements: a block has one

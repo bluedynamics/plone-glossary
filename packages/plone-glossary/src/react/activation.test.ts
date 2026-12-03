@@ -75,7 +75,7 @@ describe('createActivationRegistry', () => {
     'div role="menuitemcheckbox"',
     'div role="menuitemradio"',
     'div role="treeitem"',
-  ])('does not activate inside <%s> (F16)', async (tag) => {
+  ])('does not activate inside <%s>', async (tag) => {
     const name = tag.split(' ')[0];
     const el = dom(`<main><${tag}><span data-id="x"></span></${name}></main>`);
     const r = createActivationRegistry();
@@ -99,7 +99,7 @@ describe('createActivationRegistry', () => {
     expect(await state(r, el('x'))).toEqual([true]);
   });
 
-  it('keeps everything inactive for an invalid root selector (R24)', async () => {
+  it('keeps everything inactive for an invalid root selector', async () => {
     const el = dom('<main><span data-id="x"></span></main>');
     const r = createActivationRegistry({ tooltipRootSelector: '[' });
     r.register('Klima', el('x'));
@@ -120,7 +120,7 @@ describe('createActivationRegistry', () => {
     expect(await state(createActivationRegistry(), el('x'))).toEqual([false]);
   });
 
-  it('matchOnlyFirstOccurrence activates only the first occurrence in document order (F13)', async () => {
+  it('matchOnlyFirstOccurrence activates only the first occurrence in document order', async () => {
     const el = dom(
       '<main><span data-id="b"></span><span data-id="a"></span><span data-id="c"></span></main>',
     );
@@ -211,7 +211,7 @@ describe('createActivationRegistry', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('keeps the defaults for options given as undefined (C4)', async () => {
+  it('keeps the defaults for options given as undefined', async () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
@@ -231,7 +231,7 @@ describe('createActivationRegistry', () => {
     expect(await state(r, el('a'), el('b'))).toEqual([true, false]);
   });
 
-  it('activates occurrences in content hidden by CSS or the hidden attribute (B5)', async () => {
+  it('activates occurrences in content hidden by CSS or the hidden attribute (documented limit)', async () => {
     const el = dom(
       '<main><div hidden><span data-id="a"></span></div>' +
         '<div style="display: none"><span data-id="b"></span></div></main>',
@@ -243,7 +243,7 @@ describe('createActivationRegistry', () => {
   });
 
   it.each(['aria-hidden="true"', 'inert'])(
-    'does not activate inside an ancestor with %s (R48)',
+    'does not activate inside an ancestor with %s',
     async (attribute) => {
       const el = dom(
         `<main><div ${attribute}><p><span data-id="x"></span></p></div>` +
@@ -256,7 +256,7 @@ describe('createActivationRegistry', () => {
     },
   );
 
-  it('lets a hidden first occurrence take the only trigger under matchOnlyFirstOccurrence (B5)', async () => {
+  it('lets a hidden first occurrence take the only trigger under matchOnlyFirstOccurrence (documented limit)', async () => {
     const el = dom(
       '<main><div hidden><span data-id="a"></span></div><span data-id="b"></span></main>',
     );
@@ -335,7 +335,7 @@ describe('automatic recomputation', () => {
     expect(r.isActive(el('b'))).toBe(false);
   });
 
-  it('notifies a change made from inside a listener in a later round (C5)', async () => {
+  it('notifies a change made from inside a listener in a later round', async () => {
     const el = dom(
       '<main><span data-id="a"></span><span data-id="b"></span></main>',
     );
@@ -359,7 +359,7 @@ describe('automatic recomputation', () => {
     unsubscribe();
   });
 
-  it('notifies the other listeners when one throws, then reports the error (C5)', () => {
+  it('notifies the other listeners when one throws, then reports the error', () => {
     const a = dom('<main><span data-id="a"></span></main>')('a');
     // The recomputation runs in a microtask, where the error would go
     // uncaught; the test runs that task itself.
@@ -394,8 +394,9 @@ describe('automatic recomputation', () => {
 });
 
 // The registry observes the document and recomputes, batched in an
-// animation frame, when the DOM changes (R48).
-describe('DOM changes (R48)', () => {
+// animation frame, when the DOM changes, for example when a carousel hides
+// a slide with aria-hidden.
+describe('DOM changes', () => {
   /** Lets the observer's microtask and the registry's frame run. */
   const afterFrame = async () => {
     await Promise.resolve();
@@ -695,7 +696,7 @@ describe('useActivation', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('does not read the ref while rendering (C3)', async () => {
+  it('does not read the ref while rendering', async () => {
     document.body.innerHTML = '<main><span id="s"></span></main>';
     const element = document.getElementById('s')!;
     let rendering = false;

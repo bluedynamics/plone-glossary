@@ -8,7 +8,7 @@ import {
   slate,
 } from '../support/fixture';
 
-// R103: terms belong to the session they were requested in. An unpublished
+// Terms belong to the session they were requested in. An unpublished
 // term is visible to the editor only; after the logout its trigger is gone,
 // after the login it is back, and the page is never reloaded.
 

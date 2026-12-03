@@ -17,7 +17,7 @@ describe('isTooltipRoute', () => {
     ['/de/news/add', ['/'], false],
     ['/controlpanel', ['/'], false],
     ['/de/news/contents', ['/'], false],
-    // Content paths that start like a CMS route (B14).
+    // Content paths that start like a CMS route.
     ['/editors', ['/'], true],
     ['/de/editorial', ['/'], true],
     ['/de/news/editing-tips', ['/'], true],
@@ -41,7 +41,7 @@ describe('isTooltipRoute', () => {
     '/de/contents-overview',
     '/de/layout-guide',
   ])(
-    'treats the content path %s as CMS UI, as Volto does (B14, documented limit)',
+    'treats the content path %s as CMS UI, as Volto does (documented limit)',
     (pathname) => {
       expect(isTooltipRoute(pathname, ['/'])).toBe(false);
     },

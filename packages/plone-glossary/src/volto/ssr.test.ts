@@ -38,7 +38,7 @@ const run = async (
 };
 
 describe('glossaryAsyncPropsExtender', () => {
-  it('loads the glossary terms after the content of a Glossary (F15)', async () => {
+  it('loads the glossary terms after the content of a Glossary', async () => {
     const { store, result } = await run('Glossary');
     expect(store.dispatch).toHaveBeenCalledWith(
       getGlossaryTerms('/en/glossary'),
@@ -46,7 +46,7 @@ describe('glossaryAsyncPropsExtender', () => {
     expect(result).toBe('content-result');
   });
 
-  it('waits for the terms and their filtered definitions, requested once each (R106)', async () => {
+  it('waits for the terms and their filtered definitions, requested once each', async () => {
     const reducer = voltoReducer({ glossaryTerms });
     const store = makeVoltoStore(reducer);
     const getState = store.getState;
@@ -93,7 +93,7 @@ describe('glossaryAsyncPropsExtender', () => {
     expect(store.paths()).toHaveLength(2);
   });
 
-  it('renders the page without the list when one of the two requests fails (R106)', async () => {
+  it('renders the page without the list when one of the two requests fails', async () => {
     const reducer = voltoReducer({ glossaryTerms });
     const store = makeVoltoStore(reducer);
     const getState = store.getState;
@@ -123,7 +123,7 @@ describe('glossaryAsyncPropsExtender', () => {
     expect(store.getState().glossaryTerms.error).toBeTruthy();
   });
 
-  it('leaves nothing of a failed request in the state that goes into the page (I1)', async () => {
+  it('leaves nothing of a failed request in the state that goes into the page', async () => {
     const store = makeVoltoStore(voltoReducer({ glossaryTerms }));
     const getState = store.getState;
     const [content] = glossaryAsyncPropsExtender.extend([
@@ -168,7 +168,7 @@ describe('glossaryAsyncPropsExtender', () => {
     }
   });
 
-  it('requests the terms for the session of the page request (R103)', async () => {
+  it('requests the terms for the session of the page request', async () => {
     const dispatch = vi.fn();
     const store = {
       dispatch,
@@ -186,7 +186,7 @@ describe('glossaryAsyncPropsExtender', () => {
     );
   });
 
-  it('requests past caches for a logged-in page request, and not without a login (R107)', async () => {
+  it('requests past caches for a logged-in page request, and not without a login', async () => {
     const paths = async (token?: string) => {
       const dispatch = vi.fn();
       const store = {
@@ -222,7 +222,7 @@ describe('glossaryAsyncPropsExtender', () => {
     '/en/glossary/edit',
     '/en/glossary/contents',
     '/en/glossary/sharing',
-  ])('does not load the terms on the CMS route %s (C19)', async (pathname) => {
+  ])('does not load the terms on the CMS route %s', async (pathname) => {
     const { store, result } = await run('Glossary', vi.fn(), pathname);
     expect(store.dispatch).not.toHaveBeenCalled();
     expect(result).toBe('content-result');
@@ -234,7 +234,7 @@ describe('glossaryAsyncPropsExtender', () => {
     expect(result).toBe('content-result');
   });
 
-  it('does nothing in the browser (R36)', async () => {
+  it('does nothing in the browser, where the view loads the terms itself', async () => {
     globals.__SERVER__ = false;
     const { store, result } = await run('Glossary');
     expect(store.dispatch).not.toHaveBeenCalled();

@@ -30,7 +30,7 @@ describe('glossaryTooltipTerms', () => {
     });
   });
 
-  it('remembers the navroot while loading and drops items of another navroot (F4)', () => {
+  it('remembers the navroot while loading and drops items of another navroot', () => {
     const s1 = glossaryTooltipTerms(
       glossaryTooltipTerms(undefined, pending('/de')),
       success('/de', { items }),
@@ -59,7 +59,7 @@ describe('glossaryTooltipTerms', () => {
   });
 
   it('ignores a late answer for an earlier navroot', () => {
-    // Real requests: an answer carries the mark of its request (A2).
+    // Real requests: an answer carries the mark of its request.
     const de = requestOf(getTooltipTerms('/de'));
     const en = requestOf(getTooltipTerms('/en'));
     const s = glossaryTooltipTerms(
@@ -142,7 +142,7 @@ describe('glossaryTooltipTerms', () => {
     });
   });
 
-  it('finishes when neither the pending nor the answer names a navroot (C20)', () => {
+  it('finishes when neither the pending nor the answer names a navroot', () => {
     const s = glossaryTooltipTerms(undefined, {
       type: `${GET_GLOSSARY_TOOLTIP_TERMS}_PENDING`,
     });
@@ -248,7 +248,7 @@ describe('glossaryTerms', () => {
   });
 
   it('ignores a late answer for an earlier path', () => {
-    // Real requests: an answer carries the mark of its request (A2).
+    // Real requests: an answer carries the mark of its request.
     const de = requestOf(getGlossaryTerms('/de/glossar'));
     const en = requestOf(getGlossaryTerms('/en/glossary'));
     const s = glossaryTerms(glossaryTerms(undefined, de.pending), en.pending);
@@ -330,7 +330,7 @@ describe('glossaryTerms', () => {
     ).toBeNull();
   });
 
-  it('finishes when neither the pending nor the answer names a path (C20)', () => {
+  it('finishes when neither the pending nor the answer names a path', () => {
     const s = glossaryTerms(undefined, {
       type: `${GET_GLOSSARY_TERMS}_PENDING`,
     });
@@ -346,11 +346,11 @@ describe('glossaryTerms', () => {
   });
 });
 
-// R101: after a successful write in this browser the stored terms are out of
+// After a successful write in this browser the stored terms are out of
 // date until the next request for them starts.
 const writeTypes = contentWrites.map(([, write]) => write().type);
 
-describe('glossaryTooltipTerms after a write (R101)', () => {
+describe('glossaryTooltipTerms after a write', () => {
   const loaded = glossaryTooltipTerms(
     glossaryTooltipTerms(undefined, pending('/de')),
     success('/de', { items }),
@@ -398,7 +398,7 @@ describe('glossaryTooltipTerms after a write (R101)', () => {
   });
 });
 
-describe('glossaryTerms after a write (R101)', () => {
+describe('glossaryTerms after a write', () => {
   const loaded = glossaryTerms(
     glossaryTerms(undefined, gPending('/de/glossar')),
     gSuccess('/de/glossar', answers({ items: byLetter })),
@@ -450,7 +450,8 @@ function requestOf(action: { type: string; request: unknown }) {
   };
 }
 
-// A2: the key comes back while an earlier request for it is still open.
+// The key comes back while an earlier request for it is still open: only
+// the mark of the request tells the answers apart.
 describe('answers of earlier requests', () => {
   const newer = [{ term: 'Wetter', definition: ['<p>w</p>'] }];
 
@@ -482,10 +483,10 @@ describe('answers of earlier requests', () => {
   });
 });
 
-// R106: the view shows only definitions that the backend's output filter
+// The view shows only definitions that the backend's output filter
 // passed. They come from `@tooltip_terms` of the glossary, joined by the
 // exact title; `definition` of `@glossary_terms` is not kept.
-describe('glossaryTerms joins the filtered definitions (R106)', () => {
+describe('glossaryTerms joins the filtered definitions', () => {
   const entry = (title: string, extra: object = {}) => ({
     '@id': `/en/glossary/${title.toLowerCase()}`,
     id: title.toLowerCase(),
@@ -660,11 +661,11 @@ describe('glossaryTerms joins the filtered definitions (R106)', () => {
   });
 });
 
-// I1: Volto's middleware passes the error of the request on to `_FAIL`. On
+// Volto's middleware passes the error of the request on to `_FAIL`. On
 // the server it holds the request's address and headers and the backend's
 // answer; the state is serialized into the page. A slice keeps only that
 // the request failed.
-describe('failed requests keep nothing of the request or the answer (I1)', () => {
+describe('failed requests keep nothing of the request or the answer', () => {
   const ADDRESS = 'http://backend.internal:8080/Plone/en/glossary';
   /** An error as the API client of Volto's server rejects with it. */
   const requestError = () =>

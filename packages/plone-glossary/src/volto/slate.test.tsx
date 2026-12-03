@@ -170,8 +170,10 @@ describe('installSlateLeaf', () => {
     expect(container.innerHTML).toBe(plain);
   });
 
-  // F5, the hooks bug of the old add-on, on the paths Volto uses (R47).
-  it('renders GlossaryText a varying number of times without an error (F5)', async () => {
+  // The old add-on's text leaf called hooks, so React threw when a render
+  // had another number of text runs than the one before. Here on the
+  // paths Volto renders.
+  it('renders GlossaryText a varying number of times without an error', async () => {
     const Texts = ({ n }: { n: number }) => (
       <>
         {Array.from({ length: n }, (_, i) => (
@@ -192,7 +194,7 @@ describe('installSlateLeaf', () => {
     ).toHaveLength(1);
   });
 
-  it('serializes a varying number of text runs on a page without an error (F5)', async () => {
+  it('serializes a varying number of text runs on a page without an error', async () => {
     installSlateLeaf(config as never);
     const runs = (n: number) => [
       {
@@ -216,7 +218,7 @@ describe('installSlateLeaf', () => {
   });
 });
 
-describe('stored content (R47)', () => {
+describe('stored content', () => {
   it('stores exactly the HTML of Volto without this package', () => {
     expect(storedHtml(value)).toBe(STOCK_HTML);
     installSlateLeaf(config as never);
@@ -229,7 +231,7 @@ describe('stored content (R47)', () => {
     expect(storedHtml(loadIntoEditor(stored))).toBe(stored);
   });
 
-  it('serializes to HTML without a store as Volto does (further path)', () => {
+  it('serializes to HTML without a store as Volto does', () => {
     // serializeNodesToHtml has no router, so no link can be rendered there.
     const plain = [value[0]].map((node) => ({
       ...node,
@@ -311,7 +313,7 @@ describe('stored content (R47)', () => {
 });
 
 describe('the text leaf among other leafs', () => {
-  it('wraps a text run with tooltips in an empty span in view mode, as Volto wraps any element (C14)', async () => {
+  it('wraps a text run with tooltips in an empty span in view mode, as Volto wraps any element', async () => {
     installSlateLeaf(config as never);
     const { container } = render(
       page(serializeNodes([{ type: 'p', children: [{ text: 'Das Klima' }] }])),
@@ -322,7 +324,7 @@ describe('the text leaf among other leafs', () => {
     expect(wrapper).toContainElement(button);
   });
 
-  it('puts the text of a run into the wrapper of the text view, inside the span of Volto (R108)', async () => {
+  it('puts the text of a run into the wrapper of the text view, inside the span of Volto', async () => {
     installSlateLeaf(config as never);
     const { container } = render(
       page(serializeNodes([{ type: 'p', children: [{ text: 'Das Klima' }] }])),
@@ -337,7 +339,7 @@ describe('the text leaf among other leafs', () => {
     expect(leaf.firstElementChild).toBe(text);
   });
 
-  it('leaves the string to a leaf another add-on puts before it (C16)', async () => {
+  it('leaves the string to a leaf another add-on puts before it', async () => {
     installSlateLeaf(config as never);
     const highlight = ({ children }: { children: ReactNode }) => (
       <mark>{children}</mark>

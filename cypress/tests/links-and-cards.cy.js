@@ -34,7 +34,7 @@ describe('Links and cards', () => {
   });
 });
 
-// R48: a slide that a carousel hides with aria-hidden holds no control.
+// A slide that a carousel hides with aria-hidden holds no control.
 describe('Hidden regions', () => {
   it('drops the trigger in content hidden with aria-hidden and restores it', () => {
     cy.visit('/en/page');

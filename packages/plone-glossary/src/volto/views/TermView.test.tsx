@@ -64,7 +64,7 @@ describe('TermView', () => {
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 
-  it('turns backend URLs in the definition into app URLs (B11)', () => {
+  it('turns backend URLs in the definition into app URLs', () => {
     const api = config.settings.apiPath;
     setup({
       ...term,
@@ -75,7 +75,7 @@ describe('TermView', () => {
     ).toBe('/en/weather');
   });
 
-  it('leaves out malformed fields without breaking the page (C18)', () => {
+  it('leaves out malformed fields without breaking the page', () => {
     const { container } = setup({
       title: { en: 'Klima' },
       variants: [{ x: 1 }, 'Climate', 42],

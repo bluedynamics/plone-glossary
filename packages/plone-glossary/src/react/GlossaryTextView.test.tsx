@@ -43,15 +43,10 @@ describe('GlossaryTextView', () => {
   it.each([
     ['an array', ['Das ', 'Klima'], 'Das Klima'],
     ['a number', 42, '42'],
-  ])(
-    'passes %s through unchanged, without a wrapper (R110)',
-    (_label, text, html) => {
-      const { container } = inMain(
-        <GlossaryTextView text={text} matcher={m} />,
-      );
-      expect(container.querySelector('main')!.innerHTML).toBe(html);
-    },
-  );
+  ])('passes %s through unchanged, without a wrapper', (_label, text, html) => {
+    const { container } = inMain(<GlossaryTextView text={text} matcher={m} />);
+    expect(container.querySelector('main')!.innerHTML).toBe(html);
+  });
 
   it.each([
     ['null', null],
@@ -59,7 +54,7 @@ describe('GlossaryTextView', () => {
     ['true', true],
     ['false', false],
   ])(
-    'renders the empty wrapper for %s, which React renders as nothing (R110)',
+    'renders the empty wrapper for %s, which React renders as nothing',
     (_label, text) => {
       const { container } = inMain(
         <GlossaryTextView text={text} matcher={m} />,
@@ -158,7 +153,7 @@ describe('GlossaryTextView', () => {
     await expectNoA11yViolations(main);
   });
 
-  it('renders an empty wrapper for an empty string, so a later text goes into it (R108)', () => {
+  it('renders an empty wrapper for an empty string, so a later text goes into it', () => {
     const { container } = inMain(<GlossaryTextView text="" matcher={m} />);
     expect(container.querySelector('main')!.innerHTML).toBe(
       '<span class="glossary-text"></span>',
@@ -199,7 +194,7 @@ describe('GlossaryTextView', () => {
     expect(button.classList.contains('glossary-term__trigger')).toBe(true);
   });
 
-  it('renders the same markup on the server and on the first client render (F6)', async () => {
+  it('renders the same markup on the server and on the first client render', async () => {
     const ui = <GlossaryTextView text="Das Klima" matcher={m} />;
     const html = renderToString(ui);
     expect(html).toBe(
@@ -226,7 +221,7 @@ describe('GlossaryTextView', () => {
     expect(wrapper).toContainElement(button);
   });
 
-  it('renders the same markup on the server and in the browser without a matcher (R108)', () => {
+  it('renders the same markup on the server and in the browser without a matcher', () => {
     const ui = <GlossaryTextView text={'Das Klima\nhier'} matcher={null} />;
     const html = renderToString(ui);
     expect(html).toBe('<span class="glossary-text">Das Klima<br/>hier</span>');
@@ -277,7 +272,7 @@ describe('GlossaryTextView', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('matches each text run on its own, also where formatting splits a word (B1)', async () => {
+  it('matches each text run on its own, also where formatting splits a word', async () => {
     const both = createMatcher([
       { term: 'Klima', definition: ['<p>k</p>'] },
       { term: 'Klimawandel', definition: ['<p>w</p>'] },
@@ -298,7 +293,7 @@ describe('GlossaryTextView', () => {
     expect(container.textContent).toBe('Klimawandel');
   });
 
-  it('registers each occurrence once and keeps one popover open in StrictMode (B6)', async () => {
+  it('registers each occurrence once and keeps one popover open in StrictMode', async () => {
     const registry = createActivationRegistry();
     const live = new Set<object>();
     const register = registry.register.bind(registry);
@@ -329,7 +324,7 @@ describe('GlossaryTextView', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
-  it('keeps headings, table cells, lists and right-to-left text accessible (B7)', async () => {
+  it('keeps headings, table cells, lists and right-to-left text accessible', async () => {
     const arabic = createMatcher([
       { term: 'المناخ', definition: ['<p>م</p>'] },
     ]);
@@ -373,7 +368,7 @@ describe('GlossaryTextView', () => {
     await expectNoA11yViolations(document.body);
   });
 
-  it('renders a term segment without definitions as plain text (C9)', async () => {
+  it('renders a term segment without definitions as plain text', async () => {
     const empty: Matcher = {
       match: (text) => [{ type: 'term', text, key: text, definitions: [] }],
     };
@@ -392,7 +387,7 @@ describe('GlossaryTextView', () => {
     expect(container.textContent).toBe('KlimaWetter');
   });
 
-  it('closes an open popover when its occurrence stops being the first (further path)', async () => {
+  it('closes an open popover when its occurrence stops being the first', async () => {
     const registry = createActivationRegistry();
     registry.configure({ matchOnlyFirstOccurrence: true });
     const ui = (before: boolean) => (
@@ -426,7 +421,7 @@ describe('GlossaryTextView', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  describe('the wrapper of the text (R108)', () => {
+  describe('the wrapper of the text', () => {
     const inParagraph = (
       text: ReactNode,
       matcher: Matcher | null,
@@ -537,7 +532,7 @@ describe('GlossaryTextView', () => {
       },
     );
 
-    it('keeps one wrapper element when the text changes between a string and nothing (R110)', async () => {
+    it('keeps one wrapper element when the text changes between a string and nothing', async () => {
       const view = render(inParagraph('Das Klima', m));
       const parent = screen.getByTestId('parent');
       const wrapper = parent.firstChild;
@@ -559,9 +554,9 @@ describe('GlossaryTextView', () => {
       }
     });
 
-    // The cases the review found before R110: a text of `undefined` rendered
-    // nothing, so its first string inserted the wrapper into the caller's
-    // element, and a string that became `undefined` removed it.
+    // Cases that broke while a text of `undefined` rendered nothing: its
+    // first string inserted the wrapper into the caller's element, and a
+    // string that became `undefined` removed it.
     describe.each(FOREIGN_REWRITES)(
       'leaves the page intact when a script %s and the text then',
       (_label, rewrite) => {

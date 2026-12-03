@@ -94,7 +94,7 @@ function nextHashChange() {
 }
 
 describe('GlossaryView', () => {
-  it('renders the term list on the server (F15)', () => {
+  it('renders the term list on the server', () => {
     // react-redux warns about useLayoutEffect because jsdom provides a window.
     const messages: string[] = [];
     const error = vi.spyOn(console, 'error').mockImplementation((...args) => {
@@ -201,7 +201,7 @@ describe('GlossaryView', () => {
     );
     expect(notPrevented).toBe(true);
     // jsdom follows the link in a task after the click, like Firefox, and the
-    // focus follows the fragment navigation (R43).
+    // focus follows the fragment navigation.
     await waitFor(() =>
       expect(window.location.hash).toBe('#glossary-letter-K'),
     );
@@ -370,7 +370,7 @@ describe('GlossaryView', () => {
     const { container } = setup(
       loaded({
         A: 'broken',
-        // `definition` of @glossary_terms is not read (R106).
+        // `definition` of @glossary_terms is not read: it is unfiltered.
         K: [{ ...klima, terms: 'Climate', definition: 42, definitions: [] }],
       }),
     );
@@ -381,7 +381,7 @@ describe('GlossaryView', () => {
     expect(container.querySelector('.definition')!.innerHTML).toBe('');
   });
 
-  it('keys the terms on the content, not on the location (R37)', () => {
+  it('keys the terms on the content, not on the location', () => {
     const content = {
       ...defaultContent,
       '@id': 'http://localhost:3000/en/glossary',
@@ -405,7 +405,7 @@ describe('GlossaryView', () => {
     );
   });
 
-  it('hides the alphabet navigation when showAlphabetNavigation is false, read at render (F3)', () => {
+  it('hides the alphabet navigation when showAlphabetNavigation is false, read at render', () => {
     config.settings.glossary = { showAlphabetNavigation: false };
     setup(loaded({ K: [klima] }));
     expect(screen.queryByRole('navigation')).toBeNull();
@@ -426,7 +426,7 @@ describe('GlossaryView', () => {
     await expectNoA11yViolations(container);
   });
 
-  it('says that the terms could not be loaded and lets the reader try again (C17)', async () => {
+  it('says that the terms could not be loaded and lets the reader try again', async () => {
     const { store, container } = setup(
       stateWith({
         path: '/en/glossary',
@@ -444,7 +444,7 @@ describe('GlossaryView', () => {
     await expectNoA11yViolations(container);
   });
 
-  describe('retry with a store that behaves like Volto (C2)', () => {
+  describe('retry with a store that behaves like Volto', () => {
     const reducer = (
       state: { glossaryTerms: ReturnType<typeof glossaryTerms> } | undefined,
       action: { type: string },
@@ -511,7 +511,7 @@ describe('GlossaryView', () => {
     });
   });
 
-  it('requests the terms once in StrictMode (C6)', () => {
+  it('requests the terms once in StrictMode', () => {
     const store = makeStore(
       (
         state: { glossaryTerms: ReturnType<typeof glossaryTerms> } | undefined,
@@ -522,7 +522,7 @@ describe('GlossaryView', () => {
     expect(store.requests).toHaveLength(1);
   });
 
-  it('says that a glossary without terms has none (C17)', () => {
+  it('says that a glossary without terms has none', () => {
     const { container } = setup(loaded({}));
     expect(
       within(container.querySelector('#content-core')!).getByText(
@@ -535,7 +535,7 @@ describe('GlossaryView', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('says nothing while the terms are loading (C17)', () => {
+  it('says nothing while the terms are loading', () => {
     setup(
       stateWith({
         path: '/en/glossary',
@@ -551,7 +551,7 @@ describe('GlossaryView', () => {
     ).toBeNull();
   });
 
-  it('leaves out malformed entries without breaking the page (C18)', () => {
+  it('leaves out malformed entries without breaking the page', () => {
     const { container } = setup(
       loaded({
         K: [
@@ -574,7 +574,7 @@ describe('GlossaryView', () => {
     ).toBe('/en/glossary/kalt');
   });
 
-  it('turns backend URLs in definitions into app URLs (B11)', () => {
+  it('turns backend URLs in definitions into app URLs', () => {
     const api = config.settings.apiPath;
     setup(
       loaded({
@@ -591,7 +591,7 @@ describe('GlossaryView', () => {
     ).toBe('/en/weather');
   });
 
-  it('moves the focus to the letter of the hash after an in-app link (C22)', async () => {
+  it('moves the focus to the letter of the hash after an in-app link', async () => {
     const store = mockStore(loaded({ K: [klima] }));
     render(
       <Provider store={store}>
@@ -620,7 +620,7 @@ describe('GlossaryView', () => {
   });
 });
 
-describe('GlossaryView after a write in this browser (R101)', () => {
+describe('GlossaryView after a write in this browser', () => {
   const reducer = (
     state: { glossaryTerms: ReturnType<typeof glossaryTerms> } | undefined,
     action: { type: string },
@@ -721,8 +721,9 @@ describe('GlossaryView after a write in this browser (R101)', () => {
   });
 });
 
-// R103: terms belong to the session they were requested in.
-describe('GlossaryView and the session (R103)', () => {
+// Terms belong to the session they were requested in: terms requested in a
+// logged-in session are shown to no other session.
+describe('GlossaryView and the session', () => {
   type State = {
     userSession: { token: string | null };
     glossaryTerms: ReturnType<typeof glossaryTerms>;
@@ -833,9 +834,9 @@ describe('GlossaryView and the session (R103)', () => {
   });
 });
 
-// R106: the view inserts as HTML only definitions that the backend's output
+// The view inserts as HTML only definitions that the backend's output
 // filter passed, never `definition` of @glossary_terms.
-describe('GlossaryView definitions (R106)', () => {
+describe('GlossaryView inserts only filtered definitions', () => {
   const RAW = '<p>RAW-MARKER</p><img src="x" onerror="window.rawMarker = 1">';
 
   it('never inserts the definition of @glossary_terms', () => {
@@ -923,10 +924,10 @@ describe('GlossaryView definitions (R106)', () => {
   });
 });
 
-// R106: one load of the view makes two requests through Volto's own API
+// One load of the view makes two requests through Volto's own API
 // middleware: @glossary_terms for the list and @tooltip_terms of the same
 // glossary for the filtered definitions.
-describe('GlossaryView requests through Volto’s middleware (R106)', () => {
+describe('GlossaryView requests through Volto’s middleware', () => {
   const reducer = voltoReducer({ glossaryTerms });
   type Store = ReturnType<typeof makeVoltoStore<ReturnType<typeof reducer>>>;
   const TERMS = '/en/glossary/@glossary_terms';
@@ -951,7 +952,7 @@ describe('GlossaryView requests through Volto’s middleware (R106)', () => {
   });
   const count = (store: Store, path: string) =>
     store.addresses().filter((requested) => requested === path).length;
-  /** Which requests carry the parameter that bypasses caches (R107). */
+  /** Which requests carry the parameter that bypasses caches. */
   const bypassing = (store: Store) =>
     store.paths().map((path) => /[?&]glossary-uncached=/.test(path));
 

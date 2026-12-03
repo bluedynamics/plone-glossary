@@ -21,7 +21,7 @@ describe('getMatcher', () => {
 });
 
 describe('getMatcher: definitions', () => {
-  it('turns backend URLs into app URLs and leaves malformed entries to the matcher (B11)', () => {
+  it('turns backend URLs into app URLs and leaves malformed entries to the matcher', () => {
     const api = config.settings.apiPath;
     const items = [
       null,

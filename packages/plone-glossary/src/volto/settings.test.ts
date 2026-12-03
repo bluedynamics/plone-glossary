@@ -21,7 +21,7 @@ describe('glossary settings', () => {
     expect(getGlossarySettings()).toEqual(defaultGlossarySettings);
   });
 
-  it('reads the settings on every call (F3)', () => {
+  it('reads the settings on every call', () => {
     config.settings.glossary = { showAlphabetNavigation: false };
     expect(getGlossarySettings().showAlphabetNavigation).toBe(false);
     config.settings.glossary = { showAlphabetNavigation: true };
@@ -36,7 +36,7 @@ describe('glossary settings', () => {
     });
   });
 
-  it('hands out routes a caller may change (C21)', () => {
+  it('hands out routes a caller may change', () => {
     getGlossarySettings().tooltipRoutes.push('/changed');
     expect(getGlossarySettings().tooltipRoutes).toEqual(['/']);
     const routes = ['/docs'];
@@ -46,7 +46,7 @@ describe('glossary settings', () => {
     expect(withDefaults().tooltipRoutes).not.toBe(withDefaults().tooltipRoutes);
   });
 
-  it('ignores settings of the wrong type (further path)', () => {
+  it('ignores settings of the wrong type', () => {
     config.settings.glossary = {
       tooltipRoutes: 5,
       tooltipRootSelector: 7,
@@ -88,7 +88,8 @@ describe('glossary settings', () => {
     expect(getGlossarySettings().tooltipRoutes).toEqual(['/']);
   });
 
-  // M5: react-router 5.2.0 throws a SyntaxError for these patterns.
+  // react-router 5.2.0 throws a SyntaxError for these patterns, and the
+  // routes are matched while the page renders.
   it.each(['/(?:x)(', '/(?<x>y)', '/:a(?=b)'])(
     'counts the pattern %s that the router cannot parse as unusable',
     (pattern) => {
@@ -132,7 +133,7 @@ describe('glossary settings', () => {
     });
   });
 
-  it('falls back to the default for a setting that is undefined (R33)', () => {
+  it('falls back to the default for a setting that is undefined', () => {
     config.settings.glossary = {
       caseSensitive: undefined,
       tooltipRoutes: ['/docs'],

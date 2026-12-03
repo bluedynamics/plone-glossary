@@ -146,7 +146,7 @@ describe('GlossaryText', () => {
     expect(await screen.findByTestId('stub')).toHaveTextContent('true');
   });
 
-  it('does not re-render the text on a content change that leaves the terms (C13)', async () => {
+  it('does not re-render the text on a content change that leaves the terms', async () => {
     let renders = 0;
     config.registerComponent({
       name: 'GlossaryTrigger',
@@ -178,7 +178,7 @@ describe('GlossaryText', () => {
     expect(renders).toBe(before);
   });
 
-  it('turns backend URLs in definitions into app URLs (B11)', async () => {
+  it('turns backend URLs in definitions into app URLs', async () => {
     const api = config.settings.apiPath;
     show(
       makeState({
@@ -205,7 +205,7 @@ describe('GlossaryText', () => {
     );
   });
 
-  it('works with tooltip routes of the wrong type (further path)', async () => {
+  it('works with tooltip routes of the wrong type', async () => {
     config.settings.glossary = {
       tooltipRoutes: '/de' as never,
     };
@@ -237,14 +237,14 @@ describe('GlossaryText', () => {
     expect(container.querySelector('.glossary-term')).toBeNull();
   });
 
-  it('renders plain text without a Redux store (further path)', () => {
+  it('renders plain text without a Redux store', () => {
     // volto-slate's serializeNodesToHtml renders slate text without one.
     expect(renderToStaticMarkup(<GlossaryText text="Das Klima" />)).toBe(
       '<span class="glossary-text">Das Klima</span>',
     );
   });
 
-  describe('the wrapper of the text (R108)', () => {
+  describe('the wrapper of the text', () => {
     type S = ReturnType<typeof makeState> & {
       userSession?: { token: string | null };
     };
@@ -327,7 +327,7 @@ describe('GlossaryText', () => {
       expect(wrapper.textContent).toBe('Das Klima und mehr');
     });
 
-    it('keeps one wrapper element when the text becomes undefined and a string again (R110)', async () => {
+    it('keeps one wrapper element when the text becomes undefined and a string again', async () => {
       const { parent, set, setText } = setup(makeState({ loaded: false }));
       const wrapper = parent.firstChild;
       setText(undefined);
@@ -359,7 +359,7 @@ describe('GlossaryText', () => {
     );
   });
 
-  it('names labels of the popover after the page language, not the browser (R33)', async () => {
+  it('names labels of the popover after the page language, not the browser', async () => {
     show(makeState({ locale: 'de' }));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Klima' }));

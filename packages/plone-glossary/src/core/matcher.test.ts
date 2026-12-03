@@ -19,12 +19,7 @@ describe('createMatcher: whole words and precedence', () => {
     ],
     ['not inside a word', [t('Klima')], 'Klimawandel', 'Klimawandel'],
     ['not after a letter', [t('wandel')], 'Klimawandel', 'Klimawandel'],
-    [
-      'a digit is a word character (F11)',
-      [t('CO')],
-      'CO2 steigt',
-      'CO2 steigt',
-    ],
+    ['a digit is a word character', [t('CO')], 'CO2 steigt', 'CO2 steigt'],
     ['term with a digit', [t('CO2')], 'CO2 steigt', '[CO2] steigt'],
     [
       'punctuation is a boundary',
@@ -41,7 +36,7 @@ describe('createMatcher: whole words and precedence', () => {
       'Cafe\u0301 au lait',
     ],
     [
-      'longest wins at the same position (F2)',
+      'longest wins at the same position',
       [t('Climate'), t('Climate Change')],
       'Climate Change is real',
       '[Climate Change] is real',
@@ -54,7 +49,7 @@ describe('createMatcher: whole words and precedence', () => {
     ],
     ['no overlap', [t('a b'), t('b c')], 'a b c b c', '[a b] c [b c]'],
     [
-      'special characters are literal (F1)',
+      'special characters are literal',
       [t('C++'), t('f(x)'), t('a.b')],
       'C++ und f(x) und axb und a.b',
       '[C++] und [f(x)] und axb und [a.b]',
@@ -130,7 +125,7 @@ describe('createMatcher: robustness', () => {
       },
     ]);
   });
-  it('drops empty terms and terms without a definition (F7)', () => {
+  it('drops empty terms and terms without a definition', () => {
     const m = createMatcher([
       t(''),
       t('   '),
@@ -384,7 +379,7 @@ describe('createMatcher: case', () => {
     expect(mark(createMatcher(terms, options).match(input))).toBe(expected);
   });
 
-  it('prefers the entry with the exact spelling (F10)', () => {
+  it('prefers the entry with the exact spelling', () => {
     const m = createMatcher([
       t('REST', '<p>api</p>'),
       t('Rest', '<p>remainder</p>'),

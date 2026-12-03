@@ -30,10 +30,10 @@ const auth = { user: ploneAuth[0], pass: ploneAuth[1] };
 /**
  * Matches the address of a request to the backend for `path` below the site,
  * a regular expression source such as `en/@tooltip_terms`, with or without a
- * query string: the requests for terms of a logged-in reader carry one
- * (R107). A glob without a trailing wildcard does not match an address with
- * a query string. The browser requests the backend through Volto's ++api++
- * route.
+ * query string: the requests for terms of a logged-in reader carry one, so
+ * that no cache answers them. A glob without a trailing wildcard does not
+ * match an address with a query string. The browser requests the backend
+ * through Volto's ++api++ route.
  */
 export function apiUrl(path) {
   return new RegExp(`/plone/(\\+\\+api\\+\\+/)?${path}(\\?|$)`);

@@ -38,7 +38,7 @@ describe('applyConfig', () => {
     ]);
   });
 
-  it('keeps leafs of other add-ons and puts the text leaf first (F9)', () => {
+  it('keeps leafs of other add-ons and puts the text leaf first', () => {
     const c = makeConfig({ slate: { leafs: { foo: () => null } } });
     applyConfig(c);
     expect(Object.keys(c.settings.slate.leafs)).toEqual(['text', 'foo']);
@@ -76,7 +76,7 @@ describe('applyConfig', () => {
     expect(c.getComponent('GlossaryTrigger').component).toBe(GlossaryTrigger);
   });
 
-  it('adds the loader and the extender once when applied twice (C15)', () => {
+  it('adds the loader and the extender once when applied twice', () => {
     const c = makeConfig();
     applyConfig(applyConfig(c));
     expect(

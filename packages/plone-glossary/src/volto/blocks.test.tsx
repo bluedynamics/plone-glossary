@@ -49,7 +49,7 @@ describe('optional block wrappers', () => {
     expect(heading).toContainElement(screen.getByRole('button'));
   });
 
-  it('renders title and description inside the wrapper of the text (R108)', async () => {
+  it('renders title and description inside the wrapper of the text', async () => {
     const cfg = descriptionBlock(titleBlock(makeConfig()));
     const { container } = show(cfg.blocks.blocksConfig.title.view, {
       properties: { title: 'Das Klima' },

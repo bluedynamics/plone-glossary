@@ -19,7 +19,7 @@ describe('getNavroot', () => {
   );
 });
 
-// R105: content whose navigation root is not expanded yet, such as the
+// Content whose navigation root is not expanded yet, such as the
 // answer of a create request that Volto keeps as the content until the
 // new page has loaded.
 describe('getNavroot for content whose navigation root is not expanded', () => {

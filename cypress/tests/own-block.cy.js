@@ -83,7 +83,7 @@ describe('The card of the demo add-on', () => {
 
   // A script that truncates text, such as shave, replaces the children of
   // the element it truncates. The terms arrive later and must not break the
-  // page (R108); the rewritten text has no tooltips.
+  // page; the rewritten text has no tooltips.
   it('stays intact when a script rewrites its description before the terms arrive', () => {
     let release;
     const held = new Promise((resolve) => {
