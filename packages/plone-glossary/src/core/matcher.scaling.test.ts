@@ -35,14 +35,22 @@ const time = (matcher: Matcher, text: string, repeat: number): number => {
 };
 
 // Median time per size. Runs of both sizes alternate, so a burst of load
-// on the machine slows both alike.
-const measure = (text: (n: number) => string, repeat: number): number[] => {
+// on the machine slows both alike. The warm-up checks that the text has the
+// expected number of matches, so a matcher that finds nothing fails.
+const measure = (
+  text: (n: number) => string,
+  repeat: number,
+  matches: number,
+): number[] => {
   const cases = SIZES.map((n) => ({
     matcher: createMatcher(terms(n)),
     text: text(n),
     runs: [] as number[],
   }));
-  for (const c of cases) c.matcher.match(c.text);
+  for (const c of cases) {
+    const found = c.matcher.match(c.text).filter((s) => s.type === 'term');
+    expect(found).toHaveLength(matches);
+  }
   for (let run = 0; run < 7; run += 1) {
     for (const c of cases) c.runs.push(time(c.matcher, c.text, repeat));
   }
@@ -51,11 +59,11 @@ const measure = (text: (n: number) => string, repeat: number): number[] => {
 
 describe('createMatcher: scaling', () => {
   it('does not grow quadratically with the number of terms', () => {
-    const [small, large] = measure(nearMisses, 200);
+    const [small, large] = measure(nearMisses, 200, 0);
     expect(large).toBeLessThan(small * 10);
   });
   it('does not grow quadratically when the text has matches', () => {
-    const [small, large] = measure(withMatches, 20);
+    const [small, large] = measure(withMatches, 20, 60);
     expect(large).toBeLessThan(small * 10);
   });
 });
