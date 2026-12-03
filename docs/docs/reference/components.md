@@ -498,6 +498,15 @@ The stylesheet gives the elements this appearance:
   These colors are fixed.
 - A long definition scrolls inside the popover.
   Long words wrap, and images and videos shrink to the popover's width.
+- The popover, and the `div` with the class `definition` in the glossary view and in the term view, hold the definitions inside them.
+  They have the CSS property `contain: paint`.
+  Positioned and fixed elements of a definition are placed inside this container.
+  Nothing of a definition shows outside the container, and a `z-index` in a definition applies only inside it.
+- In the glossary view and in the term view, content wider than the container, such as a wide table, scrolls inside the container.
+  The container has a padding of `0.5rem` and a negative margin of the same size.
+  The definition stays in its place, and a focus outline at the edge of the container stays visible.
+- The container is a stacking context, painted like a positioned element with a `z-index` of `0`.
+  A control of the page that overlaps a definition, such as a sticky header, needs a positive `z-index` to stay above it.
 - The printed page leaves out an open popover.
 - The trigger and the popover have no animation and no transition.
 

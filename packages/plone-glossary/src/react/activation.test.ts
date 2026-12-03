@@ -536,6 +536,28 @@ describe('DOM changes', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it('follows the page when an element of a definition shadows document.body', async () => {
+    // In a browser, an image named `body` in a definition makes
+    // `document.body` that image. jsdom has no such names, an own property
+    // of the document stands in for the image.
+    const el = dom(
+      '<main><div data-id="box"><span data-id="x"></span></div></main><img data-id="image">',
+    );
+    Object.defineProperty(document, 'body', {
+      value: el('image'),
+      configurable: true,
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'body');
+    });
+    const r = createActivationRegistry();
+    r.register('Klima', el('x'));
+    expect(await state(r, el('x'))).toEqual([true]);
+    el('box').setAttribute('aria-hidden', 'true');
+    await afterFrame();
+    expect(r.isActive(el('x'))).toBe(false);
+  });
+
   it('observes the whole document while there is no body', async () => {
     const body = document.body;
     body.remove();

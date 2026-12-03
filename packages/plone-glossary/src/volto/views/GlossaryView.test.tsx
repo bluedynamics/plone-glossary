@@ -237,6 +237,33 @@ describe('GlossaryView', () => {
     );
   });
 
+  // In a browser, an image named `body` or `activeElement` in a definition
+  // replaces that property of the document. jsdom has no such names, an own
+  // property of the document stands in for the image.
+  it.each(['body', 'activeElement'])(
+    'focuses the letter heading of the hash when a definition shadows document.%s',
+    (name) => {
+      const container = document.createElement('div');
+      const image = document.createElement('img');
+      document.body.append(container, image);
+      Object.defineProperty(document, name, {
+        value: image,
+        configurable: true,
+      });
+      onTestFinished(() => {
+        Reflect.deleteProperty(document, name);
+        container.remove();
+        image.remove();
+      });
+      window.history.replaceState(null, '', '/en/glossary#glossary-letter-K');
+      const state = loaded({ K: [klima] });
+      render(ui(state, mockStore(state)), { container });
+      expect(Reflect.get(Document.prototype, 'activeElement', document)).toBe(
+        document.getElementById('glossary-letter-K'),
+      );
+    },
+  );
+
   it('focuses the letter heading of a hash once the terms have loaded', () => {
     window.history.replaceState(null, '', '/en/glossary#glossary-letter-K');
     const store = mockStore(stateWith(undefined));

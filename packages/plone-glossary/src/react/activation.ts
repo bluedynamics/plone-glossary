@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { RefObject } from 'react';
+import { documentBody } from './dom';
 
 /** Each option has the name of the package's setting that carries it. */
 interface ActivationOptions {
@@ -182,7 +183,7 @@ export function createActivationRegistry(): ActivationRegistry {
     }
     observer = new MutationObserver(recomputeInFrame);
     // Without a body yet, the whole document: the body arrives inside it.
-    observer.observe(document.body ?? document.documentElement, {
+    observer.observe(documentBody() ?? document, {
       childList: true,
       subtree: true,
       attributes: true,

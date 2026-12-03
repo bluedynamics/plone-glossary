@@ -26,6 +26,14 @@
   outline-offset: 2px;
 }
 
+/*
+ * A definition is HTML that the backend's output filter passed, with style
+ * attributes, iframes and images of any size. Where the package inserts
+ * definitions, their container holds them: paint containment makes it the
+ * containing block of positioned and fixed elements, clips what lies
+ * outside it and stacks its content in a stacking context of its own.
+ * The popover scrolls and is positioned already.
+ */
 .glossary-popover {
   overflow: auto;
   max-width: min(var(--glossary-popover-max-width, 24rem), 100vw - 2rem);
@@ -34,6 +42,7 @@
   background: #fff;
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
   color: #1a1a1a;
+  contain: paint;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
 }
@@ -93,6 +102,20 @@
 
 .glossary .term .variants {
   font-weight: normal;
+}
+
+/*
+ * The definitions in the glossary view and the term view, held as in the
+ * popover (see there). Content wider than the container, such as a wide
+ * table, scrolls inside it. The padding keeps a focus outline at its edge
+ * inside the clip, the negative margin keeps the content where it was.
+ */
+.glossary .term .definition,
+.term-view .definition {
+  padding: 0.5rem;
+  margin: -0.5rem;
+  contain: paint;
+  overflow-x: auto;
 }
 
 .glossary-back {

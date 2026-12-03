@@ -579,6 +579,28 @@ describe('popover behavior', () => {
     expect(document.activeElement).toBe(dialog);
   });
 
+  it('opens its popover in the body when an element of a definition shadows document.body', async () => {
+    // In a browser, an image named `body` in the definition of an open
+    // popover makes `document.body` that image. jsdom has no such names, an
+    // own property of the document stands in for the image.
+    const { user, button } = setup();
+    const body = document.body;
+    const image = document.createElement('img');
+    body.append(image);
+    Object.defineProperty(document, 'body', {
+      value: image,
+      configurable: true,
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'body');
+      image.remove();
+    });
+    await user.click(button);
+    const dialog = screen.getByRole('dialog');
+    expect(body.contains(dialog)).toBe(true);
+    expect(image.contains(dialog)).toBe(false);
+  });
+
   it('keeps broken definition markup inside its definition', async () => {
     const { user, button } = setup({
       definitions: ['<p>offen <b>fett', '<p>zu</div></span></li></ol> danach'],

@@ -13,6 +13,7 @@ import {
   PopoverContext,
   Pressable,
 } from 'react-aria-components';
+import { documentBody } from './dom';
 import { PlainText } from './PlainText';
 
 const HOVER_OPEN_DELAY = 300; // ms
@@ -269,6 +270,13 @@ export function GlossaryTrigger({
   // One definition is shown as it is, several as a list.
   const [first, ...others] = definitions;
 
+  // react-aria places the popover in `document.body` and keeps it inside
+  // its bounds. A definition with an image named `body` replaces
+  // `document.body` while its popover is open, see `documentBody`: the next
+  // popover would go into that image, and positioning against it never
+  // settles. The popover gets the body itself, read while it is open.
+  const body = mode === 'closed' ? null : documentBody();
+
   return (
     // `aria-expanded` and `aria-controls` follow every open popover, also one
     // opened by hover. The trigger's own toggle cannot tell a press during
@@ -323,6 +331,9 @@ export function GlossaryTrigger({
           key={pins}
           ref={popoverRef}
           triggerRef={triggerRef}
+          {...(body
+            ? { boundaryElement: body, UNSTABLE_portalContainer: body }
+            : {})}
           className="glossary-popover"
           isNonModal
           isOpen={mode !== 'closed'}

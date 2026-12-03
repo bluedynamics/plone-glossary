@@ -7,6 +7,7 @@ import {
   flattenToAppURL,
 } from '@plone/volto/helpers/Url/Url';
 
+import { activeElement, documentBody } from '../../react';
 import { getGlossaryTerms } from '../actions';
 import messages from '../messages';
 import { glossaryPath, needsReload, type StoreState } from '../selectors';
@@ -125,8 +126,10 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
     // the reader's own navigation.
     const pushed =
       history.action === 'PUSH' && focusLetterOfHash(glossaryRef.current, hash);
-    const active = document.activeElement;
-    if (!pushed && (!active || active === document.body)) {
+    // Read so that a definition in the list cannot replace them, see
+    // `documentBody`.
+    const active = activeElement();
+    if (!pushed && (!active || active === documentBody())) {
       onHashChange();
     }
     window.addEventListener('hashchange', onHashChange);
