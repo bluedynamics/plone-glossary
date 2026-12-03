@@ -49,6 +49,10 @@ env:
   NODE_VERSION: "24.22.3"
   NPM_MIN_VERSION: "11.15.0"
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  # corepack reads no .corepack.env, of the checked-out commit or of a folder
+  # above it: such a file could choose the registry, the keys, and the home
+  # that the pnpm of the pack comes from. packageManager pins pnpm by its hash.
+  COREPACK_ENV_FILE: "0"
 
 jobs:
   pack:

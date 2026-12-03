@@ -73,7 +73,7 @@ import {
   prereleaseOf,
 } from './dist-tag.mjs';
 import { isMain } from './main.mjs';
-import { compareContents, readTarball } from './tarball.mjs';
+import { compareContents, readTarball, sameData } from './tarball.mjs';
 
 // What the pack job of the workflow, or your own setup and pack, runs or
 // reads: the paths of check 2. make install runs the Makefile.
@@ -82,6 +82,7 @@ export const PACK_INPUTS = [
   'scripts/release',
   '.pnpmfile.cjs',
   '.npmrc',
+  '.corepack.env',
   'pnpm-workspace.yaml',
   'pnpm-lock.yaml',
   'mrs.developer.json',
@@ -179,18 +180,51 @@ export const PACK_JOB = {
   pack: (destination) => ['pnpm', 'pack', '--pack-destination', destination],
 };
 
+// What decides the code that the setup and the pack of check 5 run: these
+// files, and these fields of both package.json files, read as data. When
+// any of them changed since the anchor, check 5 runs nothing of the commit
+// until the maintainer passes --reviewed-pack-code.
+const PACK_CODE_FILES = [
+  '.pnpmfile.cjs',
+  '.npmrc',
+  `${PACKAGE_DIR}/.npmrc`,
+  'pnpm-workspace.yaml',
+  '.corepack.env',
+  'mrs.developer.json',
+];
+const PACK_CODE_FIELDS = ['scripts', 'packageManager', 'pnpm', 'devEngines'];
+const MANIFESTS = ['package.json', `${PACKAGE_DIR}/package.json`];
+
+// corepack starts with these settings and none of the shell's: no
+// .corepack.env of the project or of a folder above it is read, and no
+// prompt waits. Each run also gets a new, empty COREPACK_HOME, so that
+// corepack downloads the pnpm that packageManager pins and checks it
+// against its hash: corepack 0.36 reuses a pnpm it has downloaded before
+// without checking that hash. The release workflow sets COREPACK_ENV_FILE
+// too, see the test of PACK_JOB.
+export const COREPACK_SETTINGS = {
+  COREPACK_ENV_FILE: '0',
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
+};
+
 export const USAGE =
-  'Usage: node <clone>/scripts/release/verify-staged.mjs <version> <stage-id> --commit <released commit> [--anchor <commit>]';
+  'Usage: node <clone>/scripts/release/verify-staged.mjs <version> <stage-id> --commit <released commit> [--anchor <commit>] [--reviewed-pack-code]';
 
 export class UsageError extends Error {}
 
-/** The version, the stage ID, the released commit, and the anchor if named. */
+/**
+ * The version, the stage ID, the released commit, the anchor if named, and
+ * whether the maintainer has read the changes of the pack code.
+ */
 export function parseArguments(args) {
   const options = {};
   const positional = [];
+  let reviewedPackCode = false;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg === '--commit' || arg === '--anchor') {
+    if (arg === '--reviewed-pack-code') {
+      reviewedPackCode = true;
+    } else if (arg === '--commit' || arg === '--anchor') {
       if (args[index + 1] === undefined) {
         throw new UsageError(`${arg} needs a commit hash. ${USAGE}`);
       }
@@ -227,17 +261,19 @@ export function parseArguments(args) {
       );
     }
   }
-  return { version, stageId, commit, anchor };
+  return { version, stageId, commit, anchor, reviewedPackCode };
 }
 
 /**
- * Runs a command without a shell and without input, and resolves with its
- * exit status (null when it could not run), its output, and its errors.
+ * Runs a command without a shell and without input, in `env` if given, and
+ * resolves with its exit status (null when it could not run), its output,
+ * and its errors.
  */
-export function run(command, args, { cwd }) {
+export function run(command, args, { cwd, env = process.env }) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const stdout = [];
@@ -619,7 +655,7 @@ function scriptsIn(folder, hashOf) {
  * Runs the checks for `version`, staged as `stageId` and released as the
  * commit `commit`, with the release scripts in `toolsDir`, the folder
  * scripts/release of a separate clone at the anchor. `anchor` is the commit
- * named with --anchor, if any. `exec` runs a command, see `run`;
+ * named with --anchor, if any; `reviewedPackCode` is --reviewed-pack-code. `exec` runs a command, see `run`;
  * `fetchJson` reads the registry's provenance; `makeFolder(prefix)` creates
  * an empty folder. Resolves with the result of each check, whether every
  * check that this command decides passed, and the folders of the tarballs.
@@ -629,6 +665,7 @@ export async function verifyStaged({
   stageId,
   commit,
   anchor,
+  reviewedPackCode = false,
   toolsDir,
   exec = run,
   fetchJson: readJson = fetchJson,
@@ -1046,9 +1083,13 @@ export async function verifyStaged({
   try {
     await packAndCompare();
   } finally {
-    if (folders.checkout !== undefined) {
-      rmSync(folders.checkout, { recursive: true, force: true });
+    for (const folder of [folders.checkout, folders.corepack]) {
+      if (folder !== undefined) {
+        rmSync(folder, { recursive: true, force: true });
+      }
     }
+    delete folders.checkout;
+    delete folders.corepack;
   }
 
   // A second look at the release scripts: a change during the run, such as
@@ -1068,6 +1109,81 @@ export async function verifyStaged({
   return done();
 
   async function packAndCompare() {
+    // The gate: nothing of the commit runs while what decides its pack code
+    // changed since the anchor and the maintainer has not said that he read
+    // those changes. The lockfile changes with dependencies; the install
+    // runs no scripts, and check 2 shows it.
+    const packCode = await cloneGit(
+      'diff',
+      '--name-only',
+      '--no-ext-diff',
+      '--no-textconv',
+      anchorCommit,
+      commit,
+      '--',
+      ...PACK_CODE_FILES,
+    );
+    if (packCode.status !== 0) {
+      record(
+        '5',
+        'fail',
+        'Not run: cannot tell whether the pack code changed since the anchor.',
+        said(packCode),
+      );
+      return;
+    }
+    const changedCode = lines(packCode.stdout);
+    for (const path of MANIFESTS) {
+      const [before, after] = await Promise.all(
+        [anchorCommit, commit].map(
+          async (at) =>
+            parseJson(
+              (await cloneGit('cat-file', 'blob', `${at}:${path}`)).stdout,
+            ).value,
+        ),
+      );
+      for (const field of PACK_CODE_FIELDS) {
+        if (
+          !sameData(
+            JSON.stringify(before?.[field] ?? null),
+            JSON.stringify(after?.[field] ?? null),
+          )
+        ) {
+          changedCode.push(`${path}: ${field}`);
+        }
+      }
+    }
+    const gateNotes = [];
+    if (changedCode.length > 0 && !reviewedPackCode) {
+      record(
+        '5',
+        'fail',
+        'Not run: what decides the code that the setup and the pack run changed since the anchor. Read these changes in check 2, then run the command again with --reviewed-pack-code.',
+        changedCode,
+      );
+      return;
+    }
+    if (changedCode.length > 0) {
+      gateNotes.push(
+        `With --reviewed-pack-code you confirmed that you read the changes of: ${changedCode.join(', ')}.`,
+      );
+    }
+    const lockfile = await cloneGit(
+      'diff',
+      '--name-only',
+      '--no-ext-diff',
+      '--no-textconv',
+      anchorCommit,
+      commit,
+      '--',
+      'pnpm-lock.yaml',
+    );
+    if (lines(lockfile.stdout).length > 0) {
+      gateNotes.push(
+        'pnpm-lock.yaml changed since the anchor; the install runs no scripts, and check 2 shows the change.',
+      );
+    }
+
     const manifest = await cloneGit(
       'cat-file',
       'blob',
@@ -1204,9 +1320,23 @@ export async function verifyStaged({
       return;
     }
 
-    // Only now does the commit's code run: pnpm runs .pnpmfile.cjs in the
-    // install, and the package's prepack and postpack in the pack.
-    const install = await exec('corepack', PACK_JOB.install, { cwd: checkout });
+    // Only now does the commit's code run: pnpm, which packageManager pins
+    // by its hash, runs .pnpmfile.cjs in the install, and the package's
+    // prepack and postpack in the pack.
+    folders.corepack = makeFolder('verify-staged-corepack-');
+    const env = {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => !key.startsWith('COREPACK_'),
+        ),
+      ),
+      ...COREPACK_SETTINGS,
+      COREPACK_HOME: folders.corepack,
+    };
+    const install = await exec('corepack', PACK_JOB.install, {
+      cwd: checkout,
+      env,
+    });
     if (install.status !== 0) {
       record('5', 'fail', 'pnpm install failed.', said(install));
       return;
@@ -1214,6 +1344,7 @@ export async function verifyStaged({
     folders.pack = makeFolder('verify-staged-pack-');
     const pack = await exec('corepack', PACK_JOB.pack(folders.pack), {
       cwd: join(checkout, PACKAGE_DIR),
+      env,
     });
     if (pack.status !== 0) {
       record('5', 'fail', 'pnpm pack failed.', said(pack));
@@ -1285,8 +1416,9 @@ export async function verifyStaged({
       `The staged tarball, read before any code of the commit ran, has the contents of your pack of the commit, ${stagedFiles.size} files.`,
       [
         ...notes,
-        `The pack ran in a checkout of ${commit} of its own, with Volto ${voltoTag} at the tag that mrs.developer.json pins, installed with ${PACK_JOB.install.join(' ')}.`,
-        "This holds only if check 2 shows no change to what the setup and the pack run: .pnpmfile.cjs, the scripts and packageManager of the package.json files, .npmrc, and mrs.developer.json. They ran the commit's code.",
+        ...gateNotes,
+        `The pack ran in a checkout of ${commit} of its own, with Volto ${voltoTag} at the tag that mrs.developer.json pins, installed with ${PACK_JOB.install.join(' ')}, by the pnpm that packageManager pins, which corepack downloaded into a new home and checked.`,
+        "It ran the commit's .pnpmfile.cjs, prepack, and postpack, with the configuration that check 2 shows. Their changes since the anchor are what --reviewed-pack-code confirms.",
       ],
     );
   }

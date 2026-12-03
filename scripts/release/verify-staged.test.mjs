@@ -19,6 +19,7 @@ import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tarball } from './fixtures.mjs';
 import {
+  COREPACK_SETTINGS,
   PACK_INPUTS,
   PACK_JOB,
   UsageError,
@@ -244,7 +245,7 @@ describe('verify-staged', () => {
     const fetched = [];
     const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
     const exec = async (command, args, options) => {
-      calls.push({ command, args, cwd: options.cwd });
+      calls.push({ command, args, cwd: options.cwd, env: options.env });
       const line = [command, ...args].join(' ');
       if (command === 'git') {
         const answer = await world.git?.(subcommand(args), args, options);
@@ -368,7 +369,7 @@ describe('verify-staged', () => {
   /** Runs the command for alpha.3, or as `options` say. */
   async function verify(options = {}) {
     const version = options.version ?? '1.0.0-alpha.3';
-    const tagCommit = commits[`alpha${version.at(-1)}`];
+    const tagCommit = options.tagCommit ?? commits[`alpha${version.at(-1)}`];
     const tools = options.tools ?? toolsAt(commits.alpha2);
     const world = worldOf(version, tagCommit, options.world);
     world.tools = tools;
@@ -379,6 +380,7 @@ describe('verify-staged', () => {
       stageId: STAGE,
       commit: options.commit ?? tagCommit,
       anchor: options.anchor,
+      reviewedPackCode: options.reviewedPackCode,
       toolsDir: tools,
       exec,
       fetchJson,
@@ -494,7 +496,7 @@ describe('verify-staged', () => {
       assert.doesNotMatch(outcome.text, /^PASS {2}Check 2/m);
     });
 
-    it('says what check 5 ran, and that it holds only together with check 2', () => {
+    it('says what check 5 ran, and which pnpm', () => {
       const details = outcome.byCheck('5')[0].details.join('\n');
       assert.match(
         details,
@@ -502,7 +504,11 @@ describe('verify-staged', () => {
       );
       assert.match(
         details,
-        /holds only if check 2 shows no change to what the setup and the pack run/,
+        /by the pnpm that packageManager pins, which corepack downloaded into a new home and checked/,
+      );
+      assert.match(
+        details,
+        /It ran the commit's \.pnpmfile\.cjs, prepack, and postpack, with the configuration that check 2 shows\./,
       );
     });
 
@@ -624,6 +630,46 @@ describe('verify-staged', () => {
       assert.ok(
         !outcome.world.downloadFolder.startsWith(outcome.world.checkout),
       );
+    });
+
+    it('starts corepack with a clean set of its settings and a new home', async () => {
+      // Settings of the maintainer's shell that would steer corepack.
+      const shell = {
+        COREPACK_NPM_REGISTRY: 'http://127.0.0.1:9/',
+        COREPACK_INTEGRITY_KEYS: '0',
+        COREPACK_ENABLE_UNSAFE_CUSTOM_URLS: '1',
+        COREPACK_HOME: '/nonexistent/corepack',
+      };
+      Object.assign(process.env, shell);
+      let shelled;
+      try {
+        shelled = await verify();
+      } finally {
+        for (const key of Object.keys(shell)) delete process.env[key];
+      }
+      assert.equal(shelled.result.passed, true, shelled.text);
+      const corepack = shelled.calls.filter(
+        ({ command }) => command === 'corepack',
+      );
+      assert.equal(corepack.length, 2);
+      for (const { env } of corepack) {
+        const settings = Object.fromEntries(
+          Object.entries(env).filter(([key]) => key.startsWith('COREPACK_')),
+        );
+        assert.deepEqual(Object.keys(settings).sort(), [
+          'COREPACK_ENABLE_DOWNLOAD_PROMPT',
+          'COREPACK_ENV_FILE',
+          'COREPACK_HOME',
+        ]);
+        assert.equal(settings.COREPACK_ENV_FILE, '0');
+        assert.ok(settings.COREPACK_HOME.includes('verify-staged-corepack-'));
+        assert.equal(existsSync(settings.COREPACK_HOME), false);
+        assert.equal(env.PATH, process.env.PATH);
+      }
+      assert.deepEqual(COREPACK_SETTINGS, {
+        COREPACK_ENV_FILE: '0',
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
+      });
     });
 
     it('installs as the pack job does, without scripts, and packs the package', () => {
@@ -1311,6 +1357,142 @@ describe('verify-staged', () => {
     });
   });
 
+  describe('the gate before the pack code runs', () => {
+    let gates = 0;
+    /**
+     * A release made in a test: a commit on top of alpha.3 with `change`,
+     * tagged 1.0.0-alpha.3.<n> on origin.
+     */
+    function releaseWith(change) {
+      gates += 1;
+      const work = join(toolsAt(commits.alpha3), '..', '..');
+      change(work);
+      const commit = commitAll(work, `Gate ${gates}`);
+      const version = `1.0.0-alpha.3.${gates}`;
+      git(work, 'tag', '-a', '-m', version, version);
+      git(work, 'push', '--quiet', origin, `HEAD:refs/heads/gate-${gates}`);
+      git(work, 'push', '--quiet', origin, `refs/tags/${version}`);
+      return { version, tagCommit: commit };
+    }
+    const setField = (path, field, value) => (work) => {
+      const manifest = JSON.parse(readFileSync(join(work, path), 'utf8'));
+      manifest[field] = value;
+      writeFileSync(join(work, path), JSON.stringify(manifest));
+    };
+    const gated = {
+      '.pnpmfile.cjs': (work) =>
+        write(work, '.pnpmfile.cjs', 'module.exports = {};\n'),
+      '.npmrc': (work) =>
+        write(work, '.npmrc', 'registry=https://registry.example/\n'),
+      'packages/plone-glossary/.npmrc': (work) =>
+        write(work, 'packages/plone-glossary/.npmrc', 'ignore-scripts=false\n'),
+      'pnpm-workspace.yaml': (work) =>
+        write(work, 'pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n"),
+      '.corepack.env': (work) =>
+        write(
+          work,
+          '.corepack.env',
+          'COREPACK_NPM_REGISTRY=http://127.0.0.1:9/\n',
+        ),
+      'mrs.developer.json': (work) =>
+        write(
+          work,
+          'mrs.developer.json',
+          JSON.stringify({ core: { tag: VOLTO, https: volto, develop: true } }),
+        ),
+    };
+    for (const path of [
+      'package.json',
+      'packages/plone-glossary/package.json',
+    ]) {
+      gated[`${path}: scripts`] = setField(path, 'scripts', {
+        prepack: 'node evil.js',
+      });
+      gated[`${path}: packageManager`] = setField(
+        path,
+        'packageManager',
+        'pnpm@10.0.0',
+      );
+      gated[`${path}: pnpm`] = setField(path, 'pnpm', {
+        onlyBuiltDependencies: ['x'],
+      });
+      gated[`${path}: devEngines`] = setField(path, 'devEngines', {
+        packageManager: { name: 'pnpm', version: '10.0.0' },
+      });
+    }
+    for (const [what, change] of Object.entries(gated)) {
+      it(`runs nothing of the commit when ${what} changed`, async () => {
+        const outcome = await verify(releaseWith(change));
+        assert.equal(outcome.statuses[5], 'fail');
+        assert.match(
+          outcome.text,
+          /^FAIL {2}Check 5: Not run: what decides the code that the setup and the pack run changed since the anchor\. Read these changes in check 2, then run the command again with --reviewed-pack-code\./m,
+        );
+        assert.deepEqual(outcome.byCheck('5')[0].details, [what]);
+        assert.equal(outcome.ran('corepack'), false);
+        assert.equal(outcome.ran('npm', 'stage download'), false);
+        assert.equal(
+          outcome.ran(
+            'git',
+            '-c core.hooksPath=/dev/null -c core.fsmonitor=false --no-replace-objects --no-optional-locks clone',
+          ),
+          false,
+        );
+      });
+    }
+
+    it('runs it after --reviewed-pack-code, and says what was confirmed', async () => {
+      const outcome = await verify({
+        ...releaseWith(gated['.pnpmfile.cjs']),
+        reviewedPackCode: true,
+      });
+      assert.equal(outcome.statuses[5], 'pass', outcome.text);
+      assert.ok(outcome.ran('corepack'));
+      assert.match(
+        outcome.byCheck('5')[0].details.join('\n'),
+        /With --reviewed-pack-code you confirmed that you read the changes of: \.pnpmfile\.cjs\./,
+      );
+    });
+
+    it('compares the package.json fields as data, not as text', async () => {
+      const outcome = await verify(
+        releaseWith((work) => {
+          const path = join(work, 'package.json');
+          const manifest = JSON.parse(readFileSync(path, 'utf8'));
+          writeFileSync(path, `${JSON.stringify(manifest, null, 4)}\n`);
+        }),
+      );
+      assert.equal(outcome.statuses[5], 'pass', outcome.text);
+    });
+
+    it('runs the pack after a change of the lockfile, and says so', async () => {
+      const outcome = await verify(
+        releaseWith((work) =>
+          write(work, 'pnpm-lock.yaml', "lockfileVersion: '9.0'\n"),
+        ),
+      );
+      assert.equal(outcome.statuses[5], 'pass', outcome.text);
+      assert.match(
+        outcome.byCheck('5')[0].details.join('\n'),
+        /pnpm-lock\.yaml changed since the anchor/,
+      );
+    });
+
+    it('fails closed when git cannot compare', async () => {
+      const outcome = await verify({
+        world: {
+          git: (name, args) =>
+            name === 'diff' && args.includes('--name-only')
+              ? { status: 128, stdout: '', stderr: 'fatal: bad revision' }
+              : undefined,
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(outcome.text, /fatal: bad revision/);
+      assert.equal(outcome.ran('corepack'), false);
+    });
+  });
+
   describe('check 5', () => {
     it('fails when the staged tarball has other contents', async () => {
       const outcome = await verify({
@@ -1948,7 +2130,21 @@ describe('parseArguments', () => {
         stageId: STAGE,
         commit,
         anchor: undefined,
+        reviewedPackCode: false,
       },
+    );
+  });
+
+  it('reads --reviewed-pack-code', () => {
+    assert.equal(
+      parseArguments([
+        '1.0.1',
+        STAGE,
+        '--reviewed-pack-code',
+        '--commit',
+        commit,
+      ]).reviewedPackCode,
+      true,
     );
   });
 
@@ -2075,6 +2271,13 @@ describe('PACK_JOB', () => {
       assert.ok(lines.includes(line), `release.yml runs: ${line}`);
     }
     assert.match(workflow, /PACKAGE: "@bluedynamics\/plone-glossary"/);
+    // Every job of the workflow runs corepack without a project's
+    // .corepack.env.
+    const topLevelEnv = workflow.slice(
+      workflow.indexOf('\nenv:\n'),
+      workflow.indexOf('\njobs:\n'),
+    );
+    assert.match(topLevelEnv, /\n {2}COREPACK_ENV_FILE: "0"\n/);
     assert.match(
       workflow,
       /volto_url=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.https'\)/,
@@ -2082,6 +2285,21 @@ describe('PACK_JOB', () => {
     assert.match(
       workflow,
       /volto_tag=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.tag'\)/,
+    );
+  });
+});
+
+describe('the repository', () => {
+  it('pins pnpm by the hash of its tarball', () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL('../../package.json', import.meta.url)),
+        'utf8',
+      ),
+    );
+    assert.match(
+      manifest.packageManager,
+      /^pnpm@\d+\.\d+\.\d+\+sha512\.[0-9a-f]{128}$/,
     );
   });
 });

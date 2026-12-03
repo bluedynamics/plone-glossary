@@ -79,6 +79,7 @@ Do not change them without the maintainer:
 ## Environment and commands
 
 Use Node 24 or 26 and the pnpm version pinned in `package.json`, through corepack.
+The root `package.json` pins pnpm with the hash of its tarball, so that corepack refuses another download; `corepack use pnpm@<version>` changes the version and the hash together.
 Do not install global tools and do not change the Node installation of the machine.
 The make targets call `pnpm`.
 If it is not on the path and your Node ships corepack (`corepack --version` answers), let corepack put its shims into a folder of your own and put that folder first in the path:
@@ -229,11 +230,19 @@ git rev-parse 'refs/tags/1.0.0-alpha.2^{commit}'   # the released commit: note i
 - A prerelease dist-tag that points below `latest` is stale. `alpha` points to `1.0.0-alpha.1`, published by hand. Once `npm view` shows the first prerelease from the workflow under `latest`, remove `alpha` with `npm dist-tag rm @bluedynamics/plone-glossary alpha`, which asks for the second factor. After a final version, do the same for `alpha`, `beta`, and `rc`.
 
 Before you approve, check facts that a run cannot write itself.
-Anyone with write access to the repository can start a run that stages, push or move a tag, and change `main`. The trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
-`scripts/release/verify-staged.mjs` checks those facts. Follow these steps on release day, top to bottom:
+Anyone with write access to the repository can start a run that stages, push or move a tag, and change `main`, this file included. The trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
+`scripts/release/verify-staged.mjs` checks those facts. Follow these steps on release day, top to bottom.
+When a step prints anything else than it says, stop and do not approve; reject the staged version if you cannot explain the difference, see "Staged, but wrong" below.
 
-1. Note the released commit, because only your own checkout knows which commit you tagged: `git rev-parse 'refs/tags/<version>^{commit}'` in the checkout where `make release` ran, right after it (the release steps above print it).
-2. Find the previous release, because the anchor of every check is its commit: `npm view @bluedynamics/plone-glossary versions --json` lists the published versions; take the highest below `<version>`, never `0.0.0-stage`.
+1. Find the previous release, because the anchor of every check is its commit: `npm view @bluedynamics/plone-glossary versions --json` lists the published versions; take the highest below `<version>`, never `0.0.0-stage`.
+2. In the checkout where you ran `make release`, note the released commit and read what changed in these steps, because only your own checkout knows which commit you tagged and holds your own tag of the previous release:
+
+   ```shell
+   git rev-parse 'refs/tags/<version>^{commit}'   # the released commit, which the release steps above print too
+   git diff 'refs/tags/<previous version>' 'refs/tags/<version>' -- AGENTS.md   # read every change to this section before you follow it
+   ```
+
+   For `1.0.0-alpha.2`, the first release through the workflow, this section is new; it was reviewed with the commit of `main` that you reviewed.
 3. Get the anchor's hash without running code of the repository, because a tag can be moved and the scripts that check must not come from it:
 
    ```shell
@@ -253,6 +262,7 @@ Anyone with write access to the repository can start a run that stages, push or 
    ```
 
    The first line must name `pkg:npm/%40bluedynamics/plone-glossary@<previous version>` and the workflow `.github/workflows/release.yml` of `https://github.com/bluedynamics/plone-glossary` at `refs/tags/<previous version>`. The second line is the anchor. These lines do not compare the provenance with the tarball's integrity on npm; the command does.
+   Then `git rev-parse 'refs/tags/<previous version>^{commit}'` in the checkout of step 2 must print the anchor too: your own tag and npm's provenance name the same commit.
 4. Make a clone of your own for the release scripts, checked out by the anchor's hash, with no hooks, because the scripts that check must be exactly the anchor's and nothing else may run in that clone. Never use a worktree of another checkout.
 
    ```shell
@@ -263,13 +273,13 @@ Anyone with write access to the repository can start a run that stages, push or 
    git -C "$trusted" -c advice.detachedHead=false switch --detach <anchor>
    ```
 
-5. Run the checklist, because it decides checks 1, 3, 4, and 5 for you. It needs `gh` and `npm` logged in as you; `npm whoami` shows the login. Add `--anchor <anchor>` when the previous release has no provenance, as for `1.0.0-alpha.2`. Run no `make install` for this, because it runs code that check 2 does not show; the command sets up its own checkout of the released commit.
+5. Run the checklist, because it decides checks 1, 3, 4, and 5 for you. It needs `gh` and `npm` logged in as you (`npm whoami` shows the login) and `corepack` (`corepack --version`). Node.js 24 bundles corepack, Node.js 25 and later do not: there, install it into a folder of your own with `npm install --prefix ~/.local/corepack corepack` and put `~/.local/corepack/node_modules/.bin` first in your path. Add `--anchor <anchor>` when the previous release has no provenance, as for `1.0.0-alpha.2`. Run no `make install` for this, because it runs code that check 2 does not show; the command sets up its own checkout of the released commit.
 
    ```shell
    node "$trusted"/scripts/release/verify-staged.mjs <version> <stage-id> --commit <released commit>
    ```
 
-6. Read check 2 in full, because only you can judge what changed in what the pack job runs or reads since the anchor.
+6. Read check 2 in full, because only you can judge what changed in what the pack job runs or reads since the anchor. When check 5 says "Not run", it names what decides the pack code and changed: read those changes, and run the command again with `--reviewed-pack-code` only if you accept them, because then the pack runs that code on your machine.
 7. Approve only when the command ends with "Every check that this command decides passed" and check 2 holds no surprise, because the approval is the only gate: in the tab "Staged Packages" of the account settings on npmjs.com, with the second factor. `npm stage approve <stage-id>` in a terminal does the same.
 
 What the command establishes, and what it does not:
@@ -278,21 +288,23 @@ What the command establishes, and what it does not:
 - An anchor named with `--anchor` is your statement. The command prints it as READ, not PASS, and checks only that the clone has that commit and is at it, that it is an ancestor of the released commit, and that the released commit has its `release.yml` and `scripts/release`. With provenance, a different `--anchor` stops the command.
 - It stops, and prints only the reason, when its clone is a worktree, borrows objects, or is not at the anchor; when a release script differs from the anchor's by content, or is a symbolic link; when the tag of the previous release does not point to the provenance's commit; and when the tag `<version>` on origin does not point to `--commit`. It compares the release scripts with the anchor's once more at the end and fails when they changed during the run.
 - Every git command runs without hooks, without fsmonitor, and without replace references; git still reads each repository's own configuration otherwise.
-- For check 5 it downloads the staged tarball and reads it into memory. When `npm stage list` names a `shasum` of 40 hexadecimal digits, the tarball must have that SHA-1; otherwise the command says that it takes the downloaded bytes as they are. Only then does it set up a checkout of `--commit` of its own as the release workflow's pack job does: Volto at the tag that `mrs.developer.json` pins, `corepack pnpm install --frozen-lockfile --ignore-scripts --filter @bluedynamics/plone-glossary`, and `corepack pnpm pack`. The only code of the commit that runs is what check 2 shows: `.pnpmfile.cjs`, and the package's `prepack` and `postpack`. They run before you read check 2, as they ran in the workflow. The command fails when they changed the download or the checkout, and it removes the checkout at the end.
+- Before check 5 runs anything of the commit, it compares with the anchor what decides that code: `.pnpmfile.cjs`, both `.npmrc` files, `pnpm-workspace.yaml`, `.corepack.env`, `mrs.developer.json`, and the fields `scripts`, `packageManager`, `pnpm`, and `devEngines` of both `package.json` files, as data. When any of them changed, check 5 runs nothing and fails with their names, until you pass `--reviewed-pack-code`. A changed `pnpm-lock.yaml` it only names: the install runs no scripts.
+- For check 5 it downloads the staged tarball and reads it into memory. When `npm stage list` names a `shasum` of 40 hexadecimal digits, the tarball must have that SHA-1; otherwise the command says that it takes the downloaded bytes as they are. Only then does it set up a checkout of `--commit` of its own as the release workflow's pack job does: Volto at the tag that `mrs.developer.json` pins, `corepack pnpm install --frozen-lockfile --ignore-scripts --filter @bluedynamics/plone-glossary`, and `corepack pnpm pack`. The command fails when they changed the download or the checkout, and it removes the checkout at the end.
+- What of the commit runs in check 5: pnpm runs the commit's `.pnpmfile.cjs` in the install and the package's `prepack` and `postpack` in the pack, with the configuration of the commit. pnpm itself is the version that `packageManager` pins with its hash. corepack starts with none of your shell's `COREPACK_` settings and reads no `.corepack.env` (`COREPACK_ENV_FILE=0`, as in the release workflow), and it gets a new, empty home, so that it downloads pnpm and checks the hash: corepack 0.36 does not check the hash of a pnpm that it downloaded before.
 - It only reads. It fetches origin into its clone and Volto into its own checkout, and runs `git`, `gh run list`, `npm view`, `npm stage list`, `npm stage download`, and corepack's pnpm. npm runs outside any checkout, against the public registry. It approves, rejects, and publishes nothing.
 - It prints PASS, FAIL, or READ for the setup and for each check below, and exits with 1 unless every check that it decides passes. READ means that you decide: on the anchor that you named, and on check 2.
 - It reads the fields `id`, `packageName`, `version`, `tag`, and `shasum` of `npm stage list --json`, and the provenance's fields, as npm 11.19.1 and npm's attestations write them. Until the first release through the workflow, it has not read a real staged version or a real provenance of this package.
 
 A tag ruleset that forbids updating and deleting version tags (`[0-9]*`), with an empty bypass list, would make moved tags impossible on GitHub's side. It is a setting of the repository that the maintainer decides.
 
-When the command cannot run, or to see each step, run the checklist by hand with the clone of steps 1 to 4:
+When the command cannot run, or to see each step, run the checklist by hand with the clone of steps 1 to 4. Read the diff of the fifth line before the install, which runs the code it shows:
 
 ```shell
 git -C "$trusted" fetch origin --tags
 git -C "$trusted" rev-parse HEAD 'refs/tags/<previous version>^{commit}' 'refs/tags/<version>^{commit}'   # the anchor twice (without provenance only the first counts), then the released commit
 git -C "$trusted" status --short   # nothing
 git -C "$trusted" merge-base --is-ancestor <released commit> refs/remotes/origin/main && echo "on main"
-git -C "$trusted" diff --stat <anchor> <released commit> -- .github/workflows/release.yml scripts/release .pnpmfile.cjs .npmrc pnpm-workspace.yaml pnpm-lock.yaml mrs.developer.json Makefile package.json packages/plone-glossary/package.json packages/plone-glossary/.npmrc packages/plone-glossary/.npmignore packages/plone-glossary/.gitignore
+git -C "$trusted" diff --stat <anchor> <released commit> -- .github/workflows/release.yml scripts/release .pnpmfile.cjs .npmrc .corepack.env pnpm-workspace.yaml pnpm-lock.yaml mrs.developer.json Makefile package.json packages/plone-glossary/package.json packages/plone-glossary/.npmrc packages/plone-glossary/.npmignore packages/plone-glossary/.gitignore
 gh run list -R bluedynamics/plone-glossary --workflow release.yml --event push --commit <released commit> --json headBranch,headSha,conclusion,url
 npm stage list @bluedynamics/plone-glossary --json
 npm view @bluedynamics/plone-glossary versions dist-tags --json | node "$trusted"/scripts/release/dist-tag.mjs <version>
@@ -300,8 +312,9 @@ staged=$(mktemp -d) && (cd "$staged" && npm stage download <stage-id>) && sha1su
 checkout=$(mktemp -d)/plone-glossary && git clone --quiet --no-local "$trusted" "$checkout" && cd "$checkout" && git switch --quiet --detach <released commit>
 volto_url=$(node -p 'require("./mrs.developer.json").core.https') && volto_tag=$(node -p 'require("./mrs.developer.json").core.tag')
 git init --quiet core && git -C core fetch --quiet --depth 1 -- "$volto_url" "+refs/tags/$volto_tag:refs/tags/$volto_tag" && git -C core checkout --quiet --detach "refs/tags/$volto_tag^{commit}"
-corepack pnpm install --frozen-lockfile --ignore-scripts --filter @bluedynamics/plone-glossary
-folder=$(mktemp -d) && (cd packages/plone-glossary && corepack pnpm pack --pack-destination "$folder")
+corepack_home=$(mktemp -d)   # corepack downloads pnpm anew and checks its hash
+env -i PATH="$PATH" HOME="$HOME" COREPACK_ENV_FILE=0 COREPACK_HOME="$corepack_home" corepack pnpm install --frozen-lockfile --ignore-scripts --filter @bluedynamics/plone-glossary
+folder=$(mktemp -d) && (cd packages/plone-glossary && env -i PATH="$PATH" HOME="$HOME" COREPACK_ENV_FILE=0 COREPACK_HOME="$corepack_home" corepack pnpm pack --pack-destination "$folder")
 sha1sum "$staged"/* && git status --short   # the same SHA-1 as before the pack, then nothing
 node "$trusted"/scripts/release/compare-tarballs.mjs "$staged"/*-<stage-id>.tgz "$folder"/bluedynamics-plone-glossary-<version>.tgz
 ```
@@ -315,7 +328,7 @@ git -C "$trusted" diff --stat <anchor> <released commit> -- .github/workflows/re
 The checks:
 
 1. The released commit is on `main`: the `merge-base` line prints "on main".
-2. Nothing that the pack job, or your own setup and pack, runs or reads changed unnoticed since the anchor. The diff covers the workflow, the release scripts, pnpm's configuration (`.pnpmfile.cjs`, `.npmrc`, `pnpm-workspace.yaml`), the lockfile, `mrs.developer.json` and the `Makefile`, both `package.json` files, and the package's `.npmrc`, `.npmignore`, and `.gitignore`, which npm and pnpm read when they pack. The package has no `.npmrc` and no `.npmignore` today, so a line for either means that one appeared. Between two releases, expect the version in both `package.json` files, and the lockfile when dependencies changed. Read every other change with `git -C "$trusted" diff <anchor> <released commit> -- <path>`; in `package.json` look at `scripts` (`prepack`, `postpack`), `files`, `publishConfig`, and `packageManager`.
+2. Nothing that the pack job, or your own setup and pack, runs or reads changed unnoticed since the anchor. The diff covers the workflow, the release scripts, pnpm's configuration (`.pnpmfile.cjs`, `.npmrc`, `pnpm-workspace.yaml`), corepack's `.corepack.env`, which nothing should have, the lockfile, `mrs.developer.json` and the `Makefile`, both `package.json` files, and the package's `.npmrc`, `.npmignore`, and `.gitignore`, which npm and pnpm read when they pack. The package has no `.npmrc` and no `.npmignore` today, so a line for either means that one appeared. Between two releases, expect the version in both `package.json` files, and the lockfile when dependencies changed. Read every other change with `git -C "$trusted" diff <anchor> <released commit> -- <path>`; in `package.json` look at `scripts` (`prepack`, `postpack`), `files`, `publishConfig`, and `packageManager`.
 3. The push of the tag started the run that staged: `gh` lists exactly one run, with `headBranch` the version, `headSha` the released commit, and `conclusion` success.
 4. npm lists exactly one staged version, and of this package. Its version is the tag, and its tag is the dist-tag that the trusted `dist-tag.mjs` prints.
 5. The staged tarball has the contents of your own pack of the released commit: the trusted comparison prints "The tarballs have the same contents". When it refuses the staged tarball, which a pack would not produce, reject the version.
