@@ -196,7 +196,7 @@ Set up both on the day of the first release through the workflow, the environmen
    A new trusted publisher expires unless a publish through it succeeds within two days; delete an expired one and add it again.
    npm's documentation does not say whether staging alone counts as that publish, so approve the first staged version within the two days.
    npm does not check the values when they are saved, and they are case-sensitive.
-   A trusted publisher cannot be changed, only deleted and added again.
+   The package's settings page offers to edit a trusted publisher; npm's documentation describes deleting it and adding it again.
 
 | Field | Value |
 | --- | --- |
@@ -234,6 +234,7 @@ Before you approve, check facts that a run cannot write itself.
 Anyone with write access to the repository can start a run that stages, push or move a tag, and change `main`, this file included. The trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
 The steps protect against such an account, not against a compromised machine of yours: `make release` and every development command run the project's tools and dependencies there, with your logins. `git show --stat 'refs/tags/<version>^{commit}'` in step 2, and the list of check 2, show what `make release` wrote.
 `scripts/release/verify-staged.mjs` checks those facts. Follow these steps on release day, top to bottom.
+The commands of the steps are written for bash; in another shell, such as fish, start `bash` first.
 When a step prints anything else than it says, stop and do not approve; reject the staged version if you cannot explain the difference, see "Staged, but wrong" below.
 
 1. Find the previous release, because the anchor of every check is its commit: `npm view @bluedynamics/plone-glossary versions --json` lists the published versions; take the highest below `<version>`, never `0.0.0-stage`.
