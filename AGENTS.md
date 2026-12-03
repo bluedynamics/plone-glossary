@@ -145,7 +145,7 @@ The root `package.json` pins Cypress to 15.21.2 with a pnpm override.
 Cypress 15.16.0, which Volto 19.8.2 brings, crashes in Chrome 158 between two specs.
 Remove the override when Volto's catalog pins 15.21.2 or later.
 
-Coverage thresholds: `src/core/**` 100 percent, the whole package at least 90 percent.
+Coverage thresholds: `src/core/**` and `src/react/**` 100 percent, the whole package at least 90 percent.
 Do not add unreachable guard branches to satisfy them.
 
 ## How we work
