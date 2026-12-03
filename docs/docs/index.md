@@ -13,7 +13,34 @@ It also provides the views for a glossary and for a single term.
 Readers open a tooltip with the mouse, by touch, or with the keyboard.
 
 The package is an add-on for Volto 19, from version 19.5.1 on.
-It reads the terms from the backend add-on `collective.glossary` 3.x.
+It reads the terms from the backend add-on `collective.glossary`, version 3.0.1 or a later version 3.
+The first final version, 1.0.0, follows a series of prerelease versions.
+A version with a suffix, such as `-alpha.1`, is a prerelease.
+The [changelog](https://github.com/bluedynamics/plone-glossary/blob/main/CHANGELOG.md) lists every release and what changed in it.
+
+(index-start)=
+
+## Where to start
+
+- To see the package work on a new site, follow the tutorial {doc}`tutorials/first-glossary-tooltip`.
+- To add the package to your project, follow {doc}`how-to-guides/install`.
+- To move a project from `@rohberg/volto-slate-glossary`, follow {doc}`how-to-guides/migrate-from-volto-slate-glossary`.
+
+(index-cost)=
+
+## What the tooltips cost
+
+- Tooltips need JavaScript.
+  They appear once the page has become interactive and the terms have arrived.
+  The server's HTML holds the text without them, see {ref}`limits-client-only`.
+- The browser downloads all terms of the page's navigation root with their definitions in one request, see {ref}`limits-download`.
+- The package is built and tested for glossaries of up to about 1000 terms.
+  A crafted set of terms can make matching slow within that size, see {ref}`limits-size`.
+- A term inside a link or another control gets no tooltip, see {ref}`limits-links`.
+
+(index-sections)=
+
+## Sections of this documentation
 
 ````{grid} 1 1 2 2
 :gutter: 3

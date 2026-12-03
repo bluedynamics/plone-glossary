@@ -1,8 +1,8 @@
 ---
 myst:
   html_meta:
-    "description": "The known limits of plone-glossary: matching, where tooltips appear, the popover, the first-occurrence setting, the glossary views, and the supported size of a glossary."
-    "property=og:description": "The known limits of plone-glossary: matching, where tooltips appear, the popover, the first-occurrence setting, the glossary views, and the supported size of a glossary."
+    "description": "The known limits of plone-glossary, grouped by their source: the design of the package, the backend and Volto, the browsers, and the size of a glossary."
+    "property=og:description": "The known limits of plone-glossary, grouped by their source: the design of the package, the backend and Volto, the browsers, and the size of a glossary."
     "property=og:title": "Known limits"
     "keywords": "Plone, Volto, glossary, limits, performance, browsers"
 ---
@@ -10,17 +10,41 @@ myst:
 # Known limits
 
 This page lists the known limits of the package.
-Each limit is one of the following:
+It groups them by their source:
 
-- a behavior that the package has by design
-- a behavior that comes from React, Volto, or the backend
-- a behavior whose fix would need a redesign or would cost something else
+- {ref}`limits-design` lists behavior that the package has on purpose, or whose fix would need a redesign or cost something else.
+- {ref}`limits-first-occurrence` lists the limits that exist only with this setting.
+- {ref}`limits-backend` lists behavior that comes from the backend, from Volto, or from other add-ons.
+- {ref}`limits-browsers` lists behavior that depends on the browser.
+- {ref}`limits-size` lists what the size of a glossary costs.
 
 None of the limits breaks the page, except in the cases that {ref}`limits-rewritten-text` describes.
 
-(limits-matching)=
+(limits-design)=
 
-## Matching
+## Limits by design
+
+(limits-links)=
+
+### No tooltips inside links and controls
+
+A term inside a link, a button, or another control gets no tooltip.
+{ref}`components-activation` lists the elements and roles that count as controls.
+Volto's teaser block and listing block render the title and the description of each item inside a link.
+Their terms get no tooltips.
+A card keeps its tooltips when only its title is the link, see {doc}`/how-to-guides/tooltips-in-cards`.
+{ref}`accessibility-links` explains the reason.
+
+(limits-client-only)=
+
+### Tooltips need JavaScript
+
+Tooltips exist in the browser only.
+The server's HTML holds the text without tooltips.
+The tooltips appear once the page has become interactive and the terms of its navigation root have arrived.
+Until then, and in a browser without JavaScript, readers see plain text.
+The glossary view and the term view are rendered on the server and need no JavaScript.
+{ref}`architecture-browser` explains the reason.
 
 (limits-formatting)=
 
@@ -31,13 +55,6 @@ Formatting, such as bold text, splits a text into runs.
 A word that formatting splits is not found as a whole.
 For example, with `Klima` in bold followed by `wandel` in plain text, the package does not find the term `Klimawandel`.
 The first part of such a word can be found as a term of its own, here `Klima`.
-
-(limits-jamo)=
-
-### Korean text in conjoining jamo
-
-Text and terms match each other whether they use composed or decomposed characters.
-Korean text written with separate conjoining jamo matches no term.
 
 (limits-scripts)=
 
@@ -55,6 +72,13 @@ Matching regardless of case uses simple case folding.
 `Straße` does not match `STRASSE`.
 The Turkish `İ` does not match `i`.
 
+(limits-jamo)=
+
+### Korean text in conjoining jamo
+
+Text and terms match each other whether they use composed or decomposed characters.
+Korean text written with separate conjoining jamo matches no term.
+
 (limits-long-terms)=
 
 ### Terms longer than 100 characters
@@ -64,18 +88,6 @@ The glossary view and the term view show it as usual.
 {ref}`matching-rules-dropped` says how the package counts the characters.
 A reader may count fewer characters than the package.
 This happens in a term with emoji sequences, or with combining marks that have no composed form.
-
-(limits-lookbehind)=
-
-### Browsers without lookbehind
-
-The package needs lookbehind in regular expressions.
-Browsers without it, such as Safari before version 16.4, show no tooltips.
-The page still works.
-
-(limits-where)=
-
-## Where tooltips appear
 
 (limits-hidden-content)=
 
@@ -123,34 +135,6 @@ The package follows changes of the page within one animation frame.
 It does not follow a change of any other attribute, such as `class` or `id`, that the selector in `tooltipRootSelector` depends on.
 Such a change takes effect at the next change of the page that the package follows.
 
-(limits-cms-route-names)=
-
-### Paths that contain a Volto route name
-
-Volto treats a path as a page of its editing interface when it contains the name of an editing route followed by more characters.
-Editing routes are, for example, `sharing` and `contents`.
-Examples of such paths are `/de/sharing-economy` and `/de/contents-overview`.
-Such pages get no tooltips.
-Volto itself also renders them as pages of its editing interface, see [Volto issue 870](https://github.com/plone/volto/issues/870).
-
-(limits-navroot-expander)=
-
-### Volto without the `navroot` expander
-
-The package needs the `navroot` API expander, which Volto's default configuration requests.
-A project that replaces `config.settings.apiExpanders` without `navroot` makes every page count as the site root.
-The package then loads the terms of the site root.
-They hold the terms of all languages, and all of them get tooltips.
-
-(limits-slate-leafs)=
-
-### Slate leafs of other add-ons
-
-An add-on loaded after this package can put its own Slate leaf before the package's text leaf.
-That leaf then gets the text first.
-Text runs with its mark get no tooltips.
-Add-ons that append their leaf after the existing ones do not have this effect.
-
 (limits-loading)=
 
 ### Terms that cannot be loaded
@@ -179,25 +163,6 @@ Such a change reaches an open page with the next request for the terms, see {ref
 Loading the page again always requests them.
 For a reader who is not logged in, a cache may answer that request, see {ref}`limits-caches`.
 
-(limits-caches)=
-
-### Cached terms for readers who are not logged in
-
-The backend can let browsers and caching proxies keep its answers.
-`collective.glossary` 3.1.0 does so when `plone.app.caching` is installed and caching is enabled.
-Its setting keeps the terms for ten seconds in the browser and for five minutes in a caching proxy.
-After a term is changed, deleted, or unpublished, a reader who is not logged in may see it as it was for that long.
-The page shows the change only with the package's next request for the terms.
-
-Requests of a logged-in reader carry a query parameter that keeps every cache from answering them, see {ref}`components-requests`.
-The following cases defeat it:
-
-- A caching proxy or a content delivery network that removes query strings from addresses answers such requests from its cache as well.
-- The package reads the cookies `auth_token` and `__ac` to tell that a reader is logged in.
-  It cannot read a cookie that the backend marks as `HttpOnly`.
-  If such an `__ac` cookie logs a reader in while Volto holds no login token, their requests carry no parameter.
-  Only the backend can close this case, for example by keeping caches from storing answers to logged-in requests.
-
 (limits-other-tabs)=
 
 ### Logins that the package does not notice
@@ -216,10 +181,6 @@ After a logout, they stay on the page until the package requests the terms again
 Such a reason is another navigation root or a write.
 Caches may also keep them, see {ref}`limits-caches`.
 
-(limits-popover)=
-
-## Tooltips and popover
-
 (limits-double-click)=
 
 ### Double click on a term
@@ -235,25 +196,29 @@ In a popover opened by a click or a key press, {kbd}`Tab` moves the focus only b
 {kbd}`Escape` closes the popover.
 The next {kbd}`Tab` then goes on after the term.
 
-(limits-page-down)=
+(limits-wide-content)=
 
-### Scrolling past the end of a popover in Firefox
+### Wide content in definitions
 
-In Firefox, a key that scrolls, such as {kbd}`Page Down`, scrolls the page once a popover shows the end of its definition.
-A scroll of the page closes the popover.
-The focus returns to the term.
-Chrome keeps the page where it is.
+The package makes a definition fit the width of its container, see {ref}`components-classes`.
+Long words and the text in table cells break.
+Images and videos shrink.
+Some content cannot shrink to the width of the container:
 
-(limits-activation-after-focus)=
+- a table with more columns than fit the container
+- a table whose cell padding or borders alone are wider than the container, such as one with a large `cellpadding`
+- an element whose own inline style keeps it wide, such as a `min-width`, or a table cell with `white-space: nowrap`
 
-### Activating a term in the moment it gets the focus
+Such content is cut off at the edge of the container.
+The part beyond the edge cannot be reached, neither by scrolling nor with the keyboard.
+Readers lose it first on narrow screens and at high zoom levels.
+A table that breaks the text in its cells to fit can also become hard to read.
 
-When the focus moves to a term outside the visible part of the page, the browser scrolls the page.
-The browser reports that scroll a few milliseconds later.
-A scroll of the page closes an open popover.
-A popover that opens before that report closes again at once.
-A person who presses a key after the focus has moved does not meet this.
-Assistive technology that moves the focus and activates the term in one step may meet it.
+Editors can avoid this:
+
+- Keep tables in definitions to a few columns.
+- Do not give elements in definitions fixed widths, minimum widths, or large padding.
+- Put a table that needs more room on a page, and link to that page from the definition.
 
 (limits-first-occurrence)=
 
@@ -286,49 +251,55 @@ That popover then closes.
 If the focus was in the popover, it falls back to the `body` element of the page.
 Where the next {kbd}`Tab` goes depends on the browser.
 
-(limits-views)=
+(limits-backend)=
 
-## Glossary and term view
+## Limits of the backend, Volto, and other add-ons
 
-(limits-same-letter)=
+(limits-filter)=
 
-### The letter already in the address bar
+### What the backend's filter lets through in definitions
 
-Following the link of the letter whose section is already in the address bar moves the focus to its heading after the browser's own jump.
-This relies on the order in which the browser handles the jump.
-It was checked in Chromium and Firefox.
-Other browsers are not tested.
+People who may edit terms write the definitions as rich text.
+The package inserts a definition as HTML after the backend's output filter has passed it.
+It does not filter the definition again.
+The HTML filter settings of the Plone site decide what a definition may contain, as they do for every rich text field of the site.
+A definition is as trusted as the other rich text of the site.
 
-(limits-wide-content)=
+With the default filter settings of Plone 6.2.3 and `collective.glossary` 3.1.0, a definition keeps the following:
 
-### Wide content in definitions
+- the attributes `style`, `class`, `id`, `name`, `title`, `lang`, `dir`, `role`, `tabindex`, and `aria-*`, with every CSS property in `style`
+- the elements `iframe`, `video`, `audio`, `details`, and `dialog`
+- images and tables of any size, with their attributes `width`, `height`, and `nowrap`
 
-The package makes a definition fit the width of its container, see {ref}`components-classes`.
-Long words and the text in table cells break.
-Images and videos shrink.
-Some content cannot shrink to the width of the container:
+The filter removes the following:
 
-- a table with more columns than fit the container
-- a table whose cell padding or borders alone are wider than the container, such as one with a large `cellpadding`
-- an element whose own inline style keeps it wide, such as a `min-width`, or a table cell with `white-space: nowrap`
+- the attributes `data-*`, `hidden`, and `popover`
+- the elements `script`, `style`, `link`, `meta`, and `base`, with their content
+- the elements `object`, `embed`, and `svg`
+- form elements, such as `form`, `input`, and `button`, and the elements `marquee`, `font`, and `center`, whose text stays
 
-Such content is cut off at the edge of the container.
-The part beyond the edge cannot be reached, neither by scrolling nor with the keyboard.
-Readers lose it first on narrow screens and at high zoom levels.
-A table that breaks the text in its cells to fit can also become hard to read.
+The package keeps a definition inside its container, see {ref}`components-classes`.
+Positioned elements of a definition stay inside the popover or the view.
+Content that cannot shrink to the width of the container is cut off, see {ref}`limits-wide-content`.
 
-Editors can avoid this:
+(limits-caches)=
 
-- Keep tables in definitions to a few columns.
-- Do not give elements in definitions fixed widths, minimum widths, or large padding.
-- Put a table that needs more room on a page, and link to that page from the definition.
+### Cached terms for readers who are not logged in
 
-(limits-definition-links)=
+The backend can let browsers and caching proxies keep its answers.
+`collective.glossary` 3.1.0 does so when `plone.app.caching` is installed and caching is enabled.
+Its setting keeps the terms for ten seconds in the browser and for five minutes in a caching proxy.
+After a term is changed, deleted, or unpublished, a reader who is not logged in may see it as it was for that long.
+The page shows the change only with the package's next request for the terms.
 
-### Links in definitions
+Requests of a logged-in reader carry a query parameter that keeps every cache from answering them, see {ref}`components-requests`.
+The following cases defeat it:
 
-A link inside a definition always loads the whole page.
-Links in rich text fields behave the same way in Volto's views.
+- A caching proxy or a content delivery network that removes query strings from addresses answers such requests from its cache as well.
+- The package reads the cookies `auth_token` and `__ac` to tell that a reader is logged in.
+  It cannot read a cookie that the backend marks as `HttpOnly`.
+  If such an `__ac` cookie logs a reader in while Volto holds no login token, their requests carry no parameter.
+  Only the backend can close this case, for example by keeping caches from storing answers to logged-in requests.
 
 (limits-shared-definitions)=
 
@@ -354,12 +325,111 @@ Readers who may not see the term, for example because it is not published, get t
 Such a term does not affect the tooltips.
 Add a letter or a digit to its title.
 
+(limits-definition-links)=
+
+### Links in definitions
+
+A link inside a definition always loads the whole page.
+Links in rich text fields behave the same way in Volto's views.
+
+(limits-cms-route-names)=
+
+### Paths that contain a Volto route name
+
+Volto treats a path as a page of its editing interface when it contains the name of an editing route followed by more characters.
+Editing routes are, for example, `sharing` and `contents`.
+Examples of such paths are `/de/sharing-economy` and `/de/contents-overview`.
+Such pages get no tooltips.
+Volto itself also renders them as pages of its editing interface, see [Volto issue 870](https://github.com/plone/volto/issues/870).
+
+(limits-navroot-expander)=
+
+### Volto without the `navroot` expander
+
+The package needs the `navroot` API expander, which Volto's default configuration requests.
+A project that replaces `config.settings.apiExpanders` without `navroot` makes every page count as the site root.
+The package then loads the terms of the site root.
+They hold the terms of all languages, and all of them get tooltips.
+
+(limits-slate-leafs)=
+
+### Slate leafs of other add-ons
+
+An add-on loaded after this package can put its own Slate leaf before the package's text leaf.
+That leaf then gets the text first.
+Text runs with its mark get no tooltips.
+Add-ons that append their leaf after the existing ones do not have this effect.
+
+(limits-browsers)=
+
+## Limits of browsers
+
+(limits-lookbehind)=
+
+### Browsers without lookbehind
+
+The package needs lookbehind in regular expressions.
+Browsers without it, such as Safari before version 16.4, show no tooltips.
+The page still works.
+
+(limits-page-down)=
+
+### Scrolling past the end of a popover in Firefox
+
+In Firefox, a key that scrolls, such as {kbd}`Page Down`, scrolls the page once a popover shows the end of its definition.
+A scroll of the page closes the popover.
+The focus returns to the term.
+Chrome keeps the page where it is.
+
+(limits-activation-after-focus)=
+
+### Activating a term in the moment it gets the focus
+
+When the focus moves to a term outside the visible part of the page, the browser scrolls the page.
+The browser reports that scroll a few milliseconds later.
+A scroll of the page closes an open popover.
+A popover that opens before that report closes again at once.
+A person who presses a key after the focus has moved does not meet this.
+Assistive technology that moves the focus and activates the term in one step may meet it.
+
+(limits-same-letter)=
+
+### The letter already in the address bar
+
+Following the link of the letter whose section is already in the address bar moves the focus to its heading after the browser's own jump.
+This relies on the order in which the browser handles the jump.
+It was checked in Chromium and Firefox.
+Other browsers are not tested.
+
 (limits-size)=
 
 ## Size of the glossary
 
 The package is built and tested for glossaries of up to about 1000 terms.
-A glossary of ordinary terms of that size stays fast, see the measurements below.
+A larger glossary is outside that design.
+It still gets tooltips.
+Its size costs time twice, in the download of the terms and in matching.
+
+(limits-download)=
+
+### Download of the terms
+
+The browser downloads all terms of the page's navigation root in one request, each with all its definitions.
+`@tooltip_terms` lists the definitions under each title and again under each variant.
+A term with three variants therefore sends its definitions four times.
+The browser downloads them again in these cases:
+
+- The reader moves to another navigation root and back.
+- The reader logs in or out.
+- Content is written in the same browser tab.
+
+{ref}`components-requests` lists when the package requests the terms.
+
+(limits-matching-time)=
+
+### Time to match
+
+A glossary of ordinary terms of up to about 1000 terms stays fast, see the measurements below.
 
 A crafted set of terms can make matching slow within that size.
 Such a set has hundreds of terms of several words that all begin with the same words.
@@ -371,8 +441,7 @@ Marking a page whose texts repeat the common beginning took 190 seconds.
 When the common beginning was a phrase that occurs in ordinary text, every page took about a second longer.
 Only a person who may add terms to a glossary can create such a set.
 
-Larger glossaries work.
-Matching can take noticeably long for them.
+In a larger glossary, matching takes longer.
 The cost comes from terms of several words that begin alike.
 Examples are terms that begin with the same word, or with the same letters as many words of the text.
 With several thousand such terms, marking a page can take a second or more.

@@ -189,6 +189,7 @@ A non-breaking hyphen is a word boundary, like a hyphen.
 
 ## Limits
 
-{ref}`limits-matching` lists the limits of matching.
-They concern text split by formatting, scripts written without spaces, case folding, Korean text in conjoining jamo, and browsers without lookbehind in regular expressions.
+The limits of matching are text split by formatting, scripts written without spaces, case folding, and Korean text in conjoining jamo.
+{ref}`limits-design` describes them.
+{ref}`limits-lookbehind` describes browsers without lookbehind in regular expressions.
 {ref}`limits-size` describes the size of a glossary that the package supports.

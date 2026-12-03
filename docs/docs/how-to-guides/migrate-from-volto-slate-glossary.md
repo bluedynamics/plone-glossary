@@ -13,6 +13,26 @@ This guide shows you how to move a project from `@rohberg/volto-slate-glossary` 
 The package owes the old add-on no backward compatibility.
 {ref}`settings-old-names` maps every old name to its successor.
 
+(migrate-backend)=
+
+## Upgrade the backend first
+
+The package needs `collective.glossary` 3.0.1 or a later version 3 in the backend.
+Older versions send every page the terms of the whole site, on a multilingual site those of every language.
+Upgrade the backend before you change the frontend.
+The old add-on reads the same two endpoints, `@tooltip_terms` and `@glossary_terms`, whose answers keep their format in version 3.
+Your current frontend keeps working with the upgraded backend.
+
+1. Require `collective.glossary` 3.0.1 or later in the dependencies of your backend.
+   On Plone 6.2, also add `horse-with-no-namespace`, see {ref}`compatibility-backend`.
+2. Install the dependencies and restart the backend.
+3. Open {menuselection}`Site Setup --> Add-ons`.
+   If it offers an update for `collective.glossary`, run it.
+4. Open a page with a glossary term in your current frontend.
+   The term still has its tooltip.
+
+With `plone.app.caching`, version 3.1.0 lets caches keep the terms for readers who are not logged in, see {ref}`compatibility-caching`.
+
 (migrate-package)=
 
 ## Swap the package
@@ -52,10 +72,6 @@ Then run `pnpm install`.
 The two filtered commands resolve only your policy add-on.
 They can report missing peer dependencies, such as `react`, that `pnpm install` then resolves.
 Judge the warnings about peer dependencies after `pnpm install`.
-
-The package needs `collective.glossary` 3.x in the backend.
-Upgrade the backend first if it runs an older version.
-{ref}`compatibility-backend` lists the tested version.
 
 (migrate-imports)=
 

@@ -273,7 +273,7 @@ The package's trigger behaves as follows:
 - The trigger has `aria-expanded="true"` while its popover is open.
   Its `aria-controls` then points to the dialog.
 
-{ref}`limits-popover` lists the limits of the trigger and the popover.
+{ref}`limits-double-click`, {ref}`limits-tab-in-popover`, {ref}`limits-page-down`, and {ref}`limits-activation-after-focus` describe the limits of the trigger and the popover.
 {doc}`/concepts/accessibility` explains the reasons for this behavior.
 
 (components-text)=

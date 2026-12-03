@@ -241,7 +241,7 @@ Matching when the text is rendered leaves the second level possible later.
 
 The cost is that the controls appear only after hydration and after the terms have arrived.
 The server's HTML holds no tooltips.
-Deciding in the browser also has limits, listed in {ref}`limits-where` and {ref}`limits-first-occurrence`.
+Deciding in the browser also has limits, listed in {ref}`limits-design` and {ref}`limits-first-occurrence`.
 
 (architecture-registry)=
 

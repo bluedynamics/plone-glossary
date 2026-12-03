@@ -21,8 +21,10 @@ Check these requirements before you start:
 - The project uses Volto 19.5.1 or a later version 19.
 - The project has a policy add-on, as a project from Cookieplone's `project` template has.
   In a project from Cookieplone's `frontend_addon` template, the add-on in the folder {file}`packages/` takes the place of the policy add-on.
-- The Plone site has `collective.glossary` 3.x installed and activated.
+- The Plone site has `collective.glossary` 3.0.1 or a later version 3 installed and activated.
   See the [README of `collective.glossary`](https://github.com/collective/collective.glossary).
+  On Plone 6.2, the backend also needs `horse-with-no-namespace`, see {ref}`compatibility-backend`.
+- If the backend runs `plone.app.caching`, readers who are not logged in may get the terms from a cache, see {ref}`compatibility-caching`.
 
 {doc}`/reference/compatibility` lists the tested versions.
 
@@ -104,7 +106,9 @@ If the term has no underline, check whether the package loaded the term:
 - The package requests the terms of the page's navigation root.
   A glossary in another navigation root, such as another language folder, gives the page no terms.
 - A reader who is not logged in gets only published terms.
-- The package requests the terms when the page loads, and again after you change content in the same browser tab.
+- The package requests the terms when a page loads and when the reader moves to another navigation root.
+  It requests them again after a login or a logout, and after a change of content in the same browser tab.
   A term that someone added in another tab or window, in another browser, or directly in the backend appears after you reload the page.
+  {ref}`components-requests` lists when the package requests the terms.
 
-If the package loaded the term, check the conditions in {ref}`components-activation`.
+{doc}`/reference/known-limits` lists the known limits of the package.
