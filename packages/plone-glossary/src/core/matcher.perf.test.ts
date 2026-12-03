@@ -96,6 +96,8 @@ it('matches 5000 terms against 300 texts within a coarse budget', () => {
   expect(elapsedMs).toBeLessThan(BUDGETS_MS.manyTerms);
 });
 
+// A term longer than 100 characters gets no tooltip: the term of 5000
+// characters is left out, the longest term that gets one is matched.
 it.each([
   [
     'many words',
@@ -104,13 +106,18 @@ it.each([
   ],
   ['one word', 'longTermWord', 'x'.repeat(5000)],
 ] as const)(
-  'matches a term of 5000 characters (%s)',
+  'leaves out a term of 5000 characters and matches one of 100 (%s)',
   (_name, budget, source) => {
-    const term = source.slice(0, 5000).trim();
-    expect(term.length).toBeGreaterThanOrEqual(4999);
-    const text = `before ${term} after`;
+    const long = source.slice(0, 5000).trim();
+    const term = source.slice(0, 100).trim();
+    expect(long.length).toBeGreaterThanOrEqual(4999);
+    expect(term.length).toBeGreaterThanOrEqual(99);
+    const text = `before ${long} between ${term} after`;
     const run300 = () => {
-      const matcher = createMatcher([{ term, definition: ['<p>d</p>'] }]);
+      const matcher = createMatcher([
+        { term: long, definition: ['<p>d</p>'] },
+        { term, definition: ['<p>d</p>'] },
+      ]);
       let found = matcher.match(text);
       for (let k = 1; k < 300; k += 1) found = matcher.match(text);
       return found;

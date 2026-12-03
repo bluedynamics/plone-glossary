@@ -110,9 +110,10 @@ Characters that have a meaning in regular expressions have none in a term.
 
 (matching-rules-dropped)=
 
-### 7. Empty terms and terms without a definition are dropped
+### 7. Empty terms, long terms, and terms without a definition are dropped
 
 The package drops a term that is empty or holds only whitespace.
+It drops a term that is longer than 100 characters.
 It drops definitions that are empty, blank, or not a string, and a term that has no definition left.
 Entries with the same spelling become one term with the definitions of all of them, in the backend's order.
 
@@ -120,18 +121,33 @@ Entries with the same spelling become one term with the definitions of all of th
 | --- | --- | --- | --- |
 | `Leer` | none | `Leer` | `Leer` |
 | `Klima` twice | `<p>1</p>` and `<p>2</p>` | `Klima` | `[Klima]` with both definitions |
+| a term of 100 characters | `<p>d</p>` | the same 100 characters | one match |
+| a term of 101 characters | `<p>d</p>` | the same 101 characters | no match |
+
+The limit applies to each title and to each variant on its own.
+A dropped variant does not affect the title of its term.
+The glossary view and the term view show a long term like any other.
+
+The package counts the Unicode code points of a term in the form in which it compares terms with texts, see {ref}`matching-rules-equivalent`.
+In that form, each run of whitespace counts as one character.
+Whitespace at the start and at the end does not count, and neither do soft hyphens.
+A letter with an accent counts once when Unicode has a composed form for it, such as `é`.
+Otherwise, the letter and each of its combining marks count as one character each.
+An emoji such as 😀 counts once.
+An emoji that joins several emoji, such as 👩‍🔬, counts each emoji and each joiner.
 
 (matching-rules-never-throws)=
 
 ### 8. The matcher never throws
 
-A term that the package cannot process is left out.
+A term that the package cannot use is left out, see {ref}`matching-rules-dropped`.
 The other terms still match.
 When no search can be built from the remaining terms, the text stays plain.
+This happens when the terms together are too large for the JavaScript engine.
 
 | Terms | Text | Result |
 | --- | --- | --- |
-| a term of 40,000 characters, too long for the JavaScript engine, and `ok` | `Das ok` | `Das [ok]` |
+| 3000 terms of 100 characters each, which begin with the same 48 words, too large for the JavaScript engine together | any text | the text stays plain |
 
 (matching-rules-one-search)=
 

@@ -55,6 +55,16 @@ Matching regardless of case uses simple case folding.
 `Straße` does not match `STRASSE`.
 The Turkish `İ` does not match `i`.
 
+(limits-long-terms)=
+
+### Terms longer than 100 characters
+
+A term or a variant that is longer than 100 characters gets no tooltip.
+The glossary view and the term view show it as usual.
+{ref}`matching-rules-dropped` says how the package counts the characters.
+A reader may count fewer characters than the package.
+This happens in a term with emoji sequences, or with combining marks that have no composed form.
+
 (limits-lookbehind)=
 
 ### Browsers without lookbehind
@@ -287,6 +297,19 @@ Add a letter or a digit to its title.
 ## Size of the glossary
 
 The package is built and tested for glossaries of up to about 1000 terms.
+
+Terms of many words that begin alike can make matching slow in a smaller glossary too.
+The cost grows with the number of such terms and with the length of their common beginning.
+The limit of 100 characters per term bounds that length, see {ref}`limits-long-terms`.
+The following values come from single runs in a fresh Node.js process.
+The texts are 300 texts of 300 characters, like those of the measurements further below.
+
+| Terms | Create the matcher | Mark the texts the first time | Mark the texts again |
+| --- | --- | --- | --- |
+| 1000 terms that begin with the same 20 one-letter words, such as `a a a … a u1` | 1.9 seconds | 0.9 seconds | 0.14 seconds |
+| 1000 terms with a common beginning of 94 characters, whose first eight words occur several times in each text | 1.6 seconds | 1.7 seconds | 1.1 seconds |
+
+When each text begins with the 20 common words of the first set, marking the texts again takes 7.3 seconds.
 
 Larger glossaries work.
 Matching can take noticeably long for them.

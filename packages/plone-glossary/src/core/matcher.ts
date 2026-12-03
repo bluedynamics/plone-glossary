@@ -7,6 +7,14 @@ import type { GlossaryTerm, Matcher, MatcherOptions, Segment } from './types';
 const FLAGS = { folded: 'iu', exact: 'u' } as const;
 type Rule = keyof typeof FLAGS;
 
+/**
+ * The longest term that gets a tooltip, in code points of the spelling the
+ * matcher compares (see `collect`). The cost of matching grows with the
+ * length of the terms; a longer term is left out. Code points, not grapheme
+ * clusters: a single cluster can hold any number of combining marks.
+ */
+const MAX_TERM_LENGTH = 100;
+
 interface Entry {
   key: string;
   definitions: string[];
@@ -119,7 +127,10 @@ const append = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
 };
 
 /**
- * Normalizes the input: drops unusable terms, merges repeated spellings.
+ * Normalizes the input: drops unusable terms and terms longer than
+ * `MAX_TERM_LENGTH`, merges repeated spellings. The length is that of the
+ * spelling: composed, without soft hyphens, every run of whitespace as one
+ * space, none at the ends.
  * The input comes from a backend response, so its runtime shape is checked.
  */
 const collect = (
@@ -137,6 +148,7 @@ const collect = (
     const text = canonical(term);
     if (text.trim() === '' || definitions.length === 0) continue;
     const identity = spelling(text);
+    if ([...identity].length > MAX_TERM_LENGTH) continue;
     const known = entries.get(identity);
     if (known) {
       for (const definition of definitions) known.definitions.push(definition);
@@ -207,9 +219,10 @@ const NOTHING: Matcher = {
  * Composed and decomposed characters, soft hyphens and the kinds of hyphen
  * do not tell spellings apart; segments keep the text as it was.
  * At most one search expression per case rule, never one pass per term.
- * Never throws: a term that cannot be processed is left out, also one that
- * is too long for the engine. If no search can be built from the remaining
- * terms, no text is marked.
+ * A term longer than `MAX_TERM_LENGTH` is left out.
+ * Never throws: a term that cannot be processed is left out. If no search
+ * can be built from the remaining terms, for example because together they
+ * are too large for the engine, no text is marked.
  */
 export function createMatcher(
   terms: readonly GlossaryTerm[],
@@ -218,15 +231,9 @@ export function createMatcher(
   const entries = collect(terms, options?.caseSensitive === true);
   if (entries.size === 0) return NOTHING;
 
-  let searches = searchesFor(entries);
-  if (!searches) {
-    // Leave out the terms the engine cannot compile, then try once more.
-    // A healthy glossary never gets here and pays nothing per term.
-    for (const [identity, entry] of entries) {
-      if (!runs(entry.own)) entries.delete(identity);
-    }
-    searches = entries.size > 0 ? searchesFor(entries) : undefined;
-  }
+  // No term is too long for the engine on its own; all of them together can
+  // be, in a glossary of many long terms.
+  const searches = searchesFor(entries);
   if (!searches) return NOTHING;
 
   // Candidates per size, in backend order.

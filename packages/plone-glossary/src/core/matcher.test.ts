@@ -251,6 +251,27 @@ describe('createMatcher: failure paths', () => {
     }
     expect({ built, failed }).toEqual({ built: 0, failed: 0 });
   });
+  it('marks nothing when the terms together are too large for the engine', () => {
+    // Every term is short enough for a tooltip, 100 characters at most, but
+    // V8 rejects one search over 3000 of them.
+    const shared = Array.from({ length: 48 }, () => 'a').join(' ');
+    const terms = Array.from({ length: 3000 }, (_, i) =>
+      t(`${shared} u${i.toString(36)}`),
+    );
+    expect(Math.max(...terms.map(({ term }) => [...term].length))).toBe(100);
+    const m = createMatcher(terms);
+    const exec = vi.spyOn(RegExp.prototype, 'exec');
+    try {
+      expect(m.match(`${shared} u1`)).toEqual([
+        { type: 'text', text: `${shared} u1` },
+      ]);
+      // The search was rejected when the matcher was created, so matching
+      // runs no expression at all instead of failing on every call.
+      expect(exec).not.toHaveBeenCalled();
+    } finally {
+      exec.mockRestore();
+    }
+  });
   it('survives a failure while building the search source', () => {
     const join = Array.prototype.join;
     const spy = vi.spyOn(Array.prototype, 'join').mockImplementation(function (
@@ -267,6 +288,95 @@ describe('createMatcher: failure paths', () => {
       spy.mockRestore();
     }
     expect(out).toEqual([{ type: 'text', text: 'a b' }]);
+  });
+});
+
+describe('createMatcher: length of a term', () => {
+  // A term longer than 100 characters gets no tooltip. The length is counted
+  // in code points of the spelling the matcher compares: composed, without
+  // soft hyphens, every run of whitespace as one space, none at the ends.
+  const found = (terms: GlossaryTerm[], text: string) =>
+    createMatcher(terms)
+      .match(text)
+      .filter((s) => s.type === 'term')
+      .map((s) => s.text);
+
+  it('matches a term of 100 characters and leaves out one of 101', () => {
+    const x100 = 'x'.repeat(100);
+    const x101 = 'x'.repeat(101);
+    expect(found([t(x100)], `a ${x100} b`)).toEqual([x100]);
+    expect(found([t(x101), t('ok')], `a ${x101} ok`)).toEqual(['ok']);
+  });
+  it('counts a run of whitespace as one character and none at the ends', () => {
+    const x = 'x'.repeat(49);
+    const y50 = 'y'.repeat(50);
+    const y51 = 'y'.repeat(51);
+    expect(found([t(`  ${x} \n\u00a0 ${y50}  `)], `a ${x} ${y50} b`)).toEqual([
+      `${x} ${y50}`,
+    ]);
+    expect(found([t(`${x} ${y51}`), t('ok')], `a ${x} ${y51} ok`)).toEqual([
+      'ok',
+    ]);
+  });
+  it('does not count soft hyphens', () => {
+    const x100 = 'x'.repeat(100);
+    const hyphenated = x100.replace(/x{10}/g, '$&\u00ad');
+    expect(found([t(hyphenated)], `a ${x100} b`)).toEqual([x100]);
+    const x101 = `${hyphenated}x`;
+    expect(found([t(x101), t('ok')], `a ${x100}x ok`)).toEqual(['ok']);
+  });
+  it('counts a decomposed character once, as the matcher composes it', () => {
+    const e100 = 'e\u0301'.repeat(100);
+    const e101 = 'e\u0301'.repeat(101);
+    expect(e100).toHaveLength(200);
+    expect(found([t(e100)], `a ${'\u00e9'.repeat(100)} b`)).toEqual([
+      '\u00e9'.repeat(100),
+    ]);
+    expect(found([t(e101), t('ok')], `a ${'\u00e9'.repeat(101)} ok`)).toEqual([
+      'ok',
+    ]);
+  });
+  it('counts a combining mark without a composed form as a character of its own', () => {
+    // x with a combining acute accent has no composed form: two code points.
+    const marked50 = 'x\u0301'.repeat(50);
+    expect(found([t(marked50)], `a ${marked50} b`)).toEqual([marked50]);
+    expect(found([t(`${marked50}x`), t('ok')], `a ${marked50}x ok`)).toEqual([
+      'ok',
+    ]);
+  });
+  it('counts an emoji once, and an emoji sequence by its parts', () => {
+    const smile100 = '\u{1F600}'.repeat(100);
+    const smile101 = '\u{1F600}'.repeat(101);
+    expect(smile100).toHaveLength(200);
+    expect(found([t(smile100)], `a ${smile100} b`)).toEqual([smile100]);
+    expect(found([t(smile101), t('ok')], `a ${smile101} ok`)).toEqual(['ok']);
+    // A woman scientist: woman, zero width joiner, microscope.
+    const scientist = '\u{1F469}\u200D\u{1F52C}';
+    expect([...scientist]).toHaveLength(3);
+    const sequence100 = `${scientist.repeat(33)}x`;
+    expect(found([t(sequence100)], `a ${sequence100} b`)).toEqual([
+      sequence100,
+    ]);
+    expect(
+      found([t(`${sequence100}x`), t('ok')], `a ${sequence100}x ok`),
+    ).toEqual(['ok']);
+  });
+  it('leaves out a variant of 101 characters and keeps its title', () => {
+    const variant = 'k'.repeat(101);
+    const m = createMatcher([t('Klima', '<p>k</p>'), t(variant, '<p>k</p>')]);
+    expect(mark(m.match(`Klima ${variant}`))).toBe(`[Klima] ${variant}`);
+  });
+  it('leaves out a long term without an error and without a log line', () => {
+    const spies = (['error', 'warn', 'info', 'log', 'debug'] as const).map(
+      (method) => vi.spyOn(console, method).mockImplementation(() => {}),
+    );
+    try {
+      const m = createMatcher([t('x'.repeat(101)), t('ok')]);
+      expect(mark(m.match('ok'))).toBe('[ok]');
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 });
 
