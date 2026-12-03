@@ -55,6 +55,8 @@ Keep these rules in mind:
   The trigger stays the only control of the term.
 - Give the marker its look with a rule of your own on its class, such as `my-glossary-marker`.
 
+The marker sits inside the wrapper `span.glossary-term` of the occurrence, after the trigger.
+
 The exported `GlossaryTrigger` is the package's own component.
 Your wrapper can therefore take its place in the registry without rendering itself.
 {ref}`components-trigger` lists the props.
@@ -105,15 +107,21 @@ Your component must keep the trigger accessible:
   Show each line break in it as a `br` element.
 - Give the control the role `button`.
 - Make it reachable with {kbd}`Tab`.
+  Show a visible focus indicator on it.
 - Make its accessible name the visible text.
   Voice control users then say what they see.
 - Open the definitions with the mouse, by touch, and with {kbd}`Enter` and {kbd}`Space`.
-- Move the focus into the opened definitions.
-  Name that dialog after the prop `term`.
+  Keep {kbd}`Space` from scrolling the page.
+- Show the definitions in an element with the role `dialog`.
+  Name the dialog after the prop `term`.
+  When `showTermHeading` is `true`, show the term as the heading of the dialog, which then names it.
+- When a press opens the definitions, move the focus into the dialog.
 - Close the definitions with {kbd}`Escape`.
   Return the focus to the control.
-- Set `aria-expanded` on the control while the definitions are open.
-- If the definitions open on hover as well, let {kbd}`Escape` close them wherever the focus is.
+- Set `aria-expanded="false"` on the control, and `aria-expanded="true"` while the definitions are open.
+- While the definitions are open, point the control's `aria-controls` to the dialog.
+- If the definitions open on hover as well, leave the focus where it is.
+  Let {kbd}`Escape` close them wherever the focus is.
   Keep them open while the pointer rests on the control or on the definitions.
 - You may insert the values of `definitions` as HTML.
   They have passed the backend's output filter.
@@ -139,4 +147,5 @@ Check yours with axe, and by hand as {doc}`test-accessibility-by-hand` describes
    The popover closes.
    The focus returns to the term.
 6. Check the page with axe, for example with its browser extension, while the popover is closed and while it is open.
-   Axe reports no violation of the WCAG A and AA rules.
+   Axe reports no violation of the WCAG A and AA rules in the text with the term and in the popover.
+   On a site with Volto's default theme, axe also reports two violations of the theme itself, on its login link and on its search button.
