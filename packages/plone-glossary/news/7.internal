@@ -1,3 +1,0 @@
-Releases are published from GitHub Actions through npm's trusted publishing, with provenance: a workflow stages each version, and a maintainer approves it on npmjs.com with a second factor.
-Until version 1.0.0, prereleases are published under the dist-tag `latest`, so a plain `pnpm add @bluedynamics/plone-glossary` installs the newest prerelease.
-[Install the package](https://bluedynamics.github.io/plone-glossary/how-to-guides/install.html#install-add) shows how to update to it with `@latest`.
