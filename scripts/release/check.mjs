@@ -24,7 +24,6 @@
 // version, dist-tag, published, published-integrity, and published-tarball.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import {
   MAIN_REF,
   PACKAGE_DIR,
@@ -34,6 +33,7 @@ import {
 } from './constants.mjs';
 import { backwardsMessage, distTag, prereleaseOf } from './dist-tag.mjs';
 import { report, setOutputs } from './report.mjs';
+import { isMain } from './main.mjs';
 
 const PACKAGE_JSON = `${PACKAGE_DIR}/package.json`;
 
@@ -217,7 +217,7 @@ async function main(args) {
   return result;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   try {
     const result = await main(process.argv.slice(2));
     for (const warning of result.warnings) {

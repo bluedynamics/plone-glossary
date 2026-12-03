@@ -13,7 +13,7 @@
 // It requires the dist-tags, refuses a version that would move its dist-tag
 // backwards, and names the dist-tag to publish such a version under by hand.
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './main.mjs';
 
 export const PRERELEASE_NAMES = ['alpha', 'beta', 'rc'];
 
@@ -160,7 +160,7 @@ export function parseRegistryView(text) {
   );
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   try {
     const version = process.argv[2];
     if (!version) {

@@ -6,10 +6,10 @@
 // entries of devDependencies in a random order; tarball.mjs says what counts,
 // and which tarballs it refuses to read.
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { compareContents, readTarball } from './tarball.mjs';
+import { isMain } from './main.mjs';
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   const [first, second, ...rest] = process.argv.slice(2);
   if (!first || !second || rest.length > 0) {
     console.error(

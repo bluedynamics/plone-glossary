@@ -23,10 +23,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { PACKAGE_DIR, PACKAGE_NAME, PUBLISH_CONFIG } from './constants.mjs';
 import { report, setOutputs } from './report.mjs';
 import { compareContents, readTarball, sameData } from './tarball.mjs';
+import { isMain } from './main.mjs';
 
 const REQUIRED = ['package.json', 'README.md', 'LICENSE'];
 const DEPENDENCY_FIELDS = [
@@ -219,7 +219,7 @@ async function check(folder, version) {
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   try {
     const [folder, version, ...rest] = process.argv.slice(2);
     if (!folder || !version || rest.length > 0) {
