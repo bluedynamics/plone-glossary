@@ -99,7 +99,8 @@ describe('GlossaryText', () => {
   });
 
   it('renders a registered wrapper of the exported trigger with its behavior', async () => {
-    // The example of the reference page, with the import renamed.
+    // The wrapper of the guide "Replace or wrap the trigger", with the import
+    // renamed.
     function MarkedTrigger(props: GlossaryTriggerProps) {
       return (
         <>

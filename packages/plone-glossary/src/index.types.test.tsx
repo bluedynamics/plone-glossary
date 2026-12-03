@@ -20,7 +20,7 @@ import type {
   TooltipRoute as VoltoTooltipRoute,
 } from './volto/settings';
 
-// The example of the reference page.
+// The wrapper of the guide "Replace or wrap the trigger".
 function MarkedTrigger(props: GlossaryTriggerProps) {
   return (
     <>

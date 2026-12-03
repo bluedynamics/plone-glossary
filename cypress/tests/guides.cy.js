@@ -12,6 +12,21 @@ const THEME = Cypress.spec.absolute.replace(
   'packages/demo/src/glossary-theme.css',
 );
 
+// In Chromium and Electron, the DevTools protocol switches the page to the
+// dark color scheme, so the theme's own media query applies. Cypress has no
+// such switch for Firefox: there the test replaces the media query by `all`.
+const EMULATES_COLOR_SCHEME = Cypress.browser.family === 'chromium';
+
+function emulateDarkScheme(dark) {
+  return Cypress.automation('remote:debugger:protocol', {
+    command: 'Emulation.setEmulatedMedia',
+    params: {
+      media: '',
+      features: dark ? [{ name: 'prefers-color-scheme', value: 'dark' }] : [],
+    },
+  });
+}
+
 describe('The wrapped trigger of the guide', () => {
   it('keeps the keyboard use of the trigger and has no accessibility violations', () => {
     cy.visit('/en');
@@ -39,18 +54,30 @@ describe('The wrapped trigger of the guide', () => {
 });
 
 describe('The dark theme of the guide', () => {
+  afterEach(() => {
+    if (EMULATES_COLOR_SCHEME) {
+      cy.then(() => emulateDarkScheme(false));
+    }
+  });
+
   it('overrides the package before its stylesheet and keeps the contrast', () => {
     cy.visit('/en/page');
     cy.findAllByRole('button', { name: 'climate' }).should('have.length', 4);
-    // The rules of the dark color scheme, put before every other stylesheet:
-    // the selectors that start with :root must win all the same.
+    if (EMULATES_COLOR_SCHEME) {
+      cy.then(() => emulateDarkScheme(true));
+      cy.window()
+        .invoke('matchMedia', '(prefers-color-scheme: dark)')
+        .its('matches')
+        .should('equal', true);
+    }
+    // The stylesheet, put before every other stylesheet: the selectors that
+    // start with :root must win all the same.
     cy.readFile(THEME).then((css) => {
       cy.document().then((doc) => {
         const style = doc.createElement('style');
-        style.textContent = css.replace(
-          '@media (prefers-color-scheme: dark)',
-          '@media all',
-        );
+        style.textContent = EMULATES_COLOR_SCHEME
+          ? css
+          : css.replace('@media (prefers-color-scheme: dark)', '@media all');
         doc.head.prepend(style);
       });
     });
