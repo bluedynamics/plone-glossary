@@ -30,6 +30,7 @@ const blockCounts = {
   'style-the-tooltips.md': 2,
   'choose-where-tooltips-appear.md': 3,
   'troubleshoot-a-missing-tooltip.md': 0,
+  'write-a-glossary.md': 0,
 };
 
 const checks = [

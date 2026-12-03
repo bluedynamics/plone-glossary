@@ -25,6 +25,7 @@ The [changelog](https://github.com/bluedynamics/plone-glossary/blob/main/CHANGEL
 - To see the package work on a new site, follow the tutorial {doc}`tutorials/first-glossary-tooltip`.
 - To add the package to your project, follow {doc}`how-to-guides/install`.
 - To move a project from `@rohberg/volto-slate-glossary`, follow {doc}`how-to-guides/migrate-from-volto-slate-glossary`.
+- To write a glossary as an editor, follow {doc}`how-to-guides/write-a-glossary`.
 
 (index-cost)=
 

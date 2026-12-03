@@ -13,6 +13,7 @@ They assume that you know how to work with Volto and Plone.
 
 - {doc}`install` installs the package in an existing Volto project.
 - {doc}`troubleshoot-a-missing-tooltip` finds out why a term on a page has no tooltip.
+- {doc}`write-a-glossary` shows editors how to set up a glossary and write terms that help readers.
 - {doc}`choose-where-tooltips-appear` excludes an area of a page, changes the area that gets tooltips, and adds tooltips to the title and the description.
 - {doc}`limit-tooltips-to-routes` shows tooltips on selected routes only.
 - {doc}`add-tooltips-to-a-block` shows tooltips in the text of your own block.
@@ -28,6 +29,7 @@ They assume that you know how to work with Volto and Plone.
 
 install
 troubleshoot-a-missing-tooltip
+write-a-glossary
 choose-where-tooltips-appear
 limit-tooltips-to-routes
 add-tooltips-to-a-block
