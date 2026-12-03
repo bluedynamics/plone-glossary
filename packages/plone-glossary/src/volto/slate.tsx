@@ -18,11 +18,7 @@ import GlossaryText from './GlossaryText';
  * key `text` exactly once per render (every Slate text has that key), so the
  * order of hooks inside `Leaf` never changes.
  */
-export function useGlossaryLeaf({
-  children,
-}: {
-  children: ReactNode;
-}): ReactNode {
+function useGlossaryLeaf({ children }: { children: ReactNode }): ReactNode {
   const redux = useContext(ReactReduxContext);
   const state = redux?.store.getState() as
     | { router?: { location?: unknown } }

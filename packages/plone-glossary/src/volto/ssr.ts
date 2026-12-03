@@ -6,7 +6,7 @@ import {
 import { getGlossaryTerms } from './actions';
 import { sessionOf } from './selectors';
 
-export interface AsyncItem {
+interface AsyncItem {
   key: string;
   promise(options: {
     store: any; // eslint-disable-line @typescript-eslint/no-explicit-any

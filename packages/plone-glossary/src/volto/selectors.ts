@@ -66,7 +66,7 @@ export function needsReload(
  * keeps the session. A token whose user id cannot be read counts as a
  * session of its own, the token itself.
  */
-export function readSession(token: string): string {
+function readSession(token: string): string {
   try {
     // The payload is the token's second part. A token without one gives an
     // empty string here, which JSON.parse rejects below.

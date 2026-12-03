@@ -16,7 +16,7 @@ import { PlainText } from './PlainText';
  */
 type TriggerOptions = Pick<GlossaryTriggerProps, 'showTermHeading'>;
 
-export interface GlossaryTextViewProps extends TriggerOptions {
+interface GlossaryTextViewProps extends TriggerOptions {
   text: ReactNode;
   /** `null` switches the glossary off. */
   matcher: Matcher | null;

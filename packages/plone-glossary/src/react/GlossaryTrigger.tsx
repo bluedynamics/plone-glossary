@@ -15,8 +15,8 @@ import {
 } from 'react-aria-components';
 import { PlainText } from './PlainText';
 
-export const HOVER_OPEN_DELAY = 300; // ms
-export const HOVER_CLOSE_DELAY = 200; // ms
+const HOVER_OPEN_DELAY = 300; // ms
+const HOVER_CLOSE_DELAY = 200; // ms
 // After a touch ends, iOS lets a pointer of type "mouse" enter the element
 // (https://bugs.webkit.org/show_bug.cgi?id=214609). For this long after a
 // touch, a mouse pointer is not taken for a hover, as react-aria's useHover

@@ -7,13 +7,12 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {
-  GlossaryTrigger,
-  HOVER_CLOSE_DELAY,
-  HOVER_OPEN_DELAY,
-  type GlossaryTriggerProps,
-} from './GlossaryTrigger';
+import { GlossaryTrigger, type GlossaryTriggerProps } from './GlossaryTrigger';
 import { expectNoA11yViolations } from './test-utils';
+
+// The delays that the reference documents for the popover opened by hover.
+const HOVER_OPEN_DELAY = 300; // ms
+const HOVER_CLOSE_DELAY = 200; // ms
 
 const DEFINITION = '<p>Wetter über lange Zeit</p>';
 

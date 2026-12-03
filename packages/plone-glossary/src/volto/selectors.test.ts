@@ -1,5 +1,5 @@
 import config from '@plone/volto/registry';
-import { getNavroot, mayShow, readSession, sessionOf } from './selectors';
+import { getNavroot, mayShow, sessionOf } from './selectors';
 import { jwt } from './test-utils';
 
 describe('getNavroot', () => {
@@ -140,25 +140,24 @@ describe('sessionOf remembers the last token', () => {
     expect(decode).toHaveBeenCalledTimes(1);
   });
 
-  it('gives the same result with and without the memory', () => {
+  it('gives every token of a sequence its own session, as without the memory', () => {
     const admin = jwt({ sub: 'admin', exp: 1 });
-    const sequence = [
-      admin,
-      admin,
-      jwt({ sub: 'editor', exp: 1 }),
-      'not-a-token',
-      'not-a-token',
-      'a.!!!.c',
-      jwt({ exp: 1 }),
-      admin,
-      jwt({ sub: 'admin', exp: 2 }),
-      null,
-      admin,
+    const withoutUser = jwt({ exp: 1 });
+    const sequence: [string | null, string | undefined][] = [
+      [admin, 'admin'],
+      [admin, 'admin'],
+      [jwt({ sub: 'editor', exp: 1 }), 'editor'],
+      ['not-a-token', 'not-a-token'],
+      ['not-a-token', 'not-a-token'],
+      ['a.!!!.c', 'a.!!!.c'],
+      [withoutUser, withoutUser],
+      [admin, 'admin'],
+      [jwt({ sub: 'admin', exp: 2 }), 'admin'],
+      [null, undefined],
+      [admin, 'admin'],
     ];
-    for (const token of sequence) {
-      expect(sessionOf(state(token))).toBe(
-        token ? readSession(token) : undefined,
-      );
+    for (const [token, session] of sequence) {
+      expect(sessionOf(state(token))).toBe(session);
     }
   });
 });

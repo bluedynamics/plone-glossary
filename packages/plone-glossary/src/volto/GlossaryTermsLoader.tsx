@@ -7,7 +7,7 @@ import { getNavroot, needsReload, sessionOf } from './selectors';
 import { getGlossarySettings } from './settings';
 import type { TooltipTermsState } from './reducers';
 
-export interface GlossaryTermsLoaderProps {
+interface GlossaryTermsLoaderProps {
   content?: unknown;
   pathname: string;
 }
