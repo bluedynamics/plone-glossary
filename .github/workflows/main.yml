@@ -121,7 +121,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup uv
-        uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
+        uses: plone/meta/.github/actions/setup_uv@7b22b74f8bb85489f4e5cb1773189706bfa79be7 # 2.x
 
       - name: Setup codebase
         uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
@@ -194,7 +194,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup uv
-        uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
+        uses: plone/meta/.github/actions/setup_uv@7b22b74f8bb85489f4e5cb1773189706bfa79be7 # 2.x
 
       - name: Setup codebase
         uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
