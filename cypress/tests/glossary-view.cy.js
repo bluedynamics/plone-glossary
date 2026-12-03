@@ -316,6 +316,14 @@ describe('Glossary view', () => {
     cy.findByRole('dialog', { name: 'Weather' }).within(() => {
       link().should('have.attr', 'href', '/en/page');
     });
+    cy.markWindow();
+    cy.findByRole('dialog', { name: 'Weather' }).within(() => {
+      link().click();
+    });
+    cy.location('pathname').should('eq', '/en/page');
+    cy.window().should((win) => {
+      expect(win.__acceptanceMarker, 'same window').to.equal(undefined);
+    });
   });
 
   it('has no accessibility violations', () => {
