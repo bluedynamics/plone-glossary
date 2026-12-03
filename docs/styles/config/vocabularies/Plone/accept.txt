@@ -43,6 +43,7 @@ RichText
 Sass
 Schuko
 subfolder
+[Ss]ubsite('s|s)?
 [Tt]owncrier
 transpile[dr]{0,1}
 [Uu]ncomment

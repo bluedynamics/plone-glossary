@@ -17,15 +17,20 @@ You need an account that may add and publish content.
 
 ## Put the glossary in the right folder
 
-A page shows the terms of the glossaries in its own language folder, such as `/en` or `/de`.
-On a site without language folders, every page shows the terms of every glossary.
+A page shows the terms of the glossaries in its part of the site.
+On a multilingual site, each language folder, such as `/en` or `/de`, is such a part.
+A subsite can be a part of its own.
+A page in a subsite shows only the terms of the glossaries inside the subsite.
+A page outside the subsite shows the terms of the subsite's glossaries as well.
+On a site without language folders and subsites, every page shows the terms of every glossary.
+Ask the administrator of your site which folders are subsites.
 
-1. Go to the language folder of the pages that should get the tooltips.
+1. Go to the language folder or the subsite of the pages that should get the tooltips.
 2. In the toolbar, select {guilabel}`Add`, then {guilabel}`Glossary`.
 3. Enter a {guilabel}`Title`, such as `Glossary`.
 4. Select {guilabel}`Save`.
 
-Repeat these steps in each language folder.
+Repeat these steps in each language folder and in each subsite that needs tooltips.
 A page in `/de` gets no tooltips from a glossary in `/en`.
 You may put more than one glossary in a language folder.
 The pages in that folder then get the terms of all of them.
@@ -38,6 +43,7 @@ The pages in that folder then get the terms of all of them.
 2. In the toolbar, select {guilabel}`Add`, then {guilabel}`Term`.
 3. Enter the word in {guilabel}`Glossary Term`, as your pages spell it.
 4. Write the explanation in {guilabel}`Definition`.
+   A term without a definition gets no tooltip.
 5. Add other forms of the word under {guilabel}`Variants`, see {ref}`editors-variants`.
 6. Select {guilabel}`Save`.
 
@@ -127,11 +133,11 @@ Ask the administrator of your site whether it caches the terms.
 
 ## Check a term
 
-1. Add a page whose text contains the term, and save it.
+1. Open a page whose text contains the term.
    The term in the text has a dotted underline.
 2. Press {kbd}`Tab` until the term has the focus, then press {kbd}`Enter`.
    The definition opens.
 3. Press {kbd}`Escape`.
    The definition closes.
-4. Open the page in a private window of your browser.
-   If the term is published, it has a dotted underline there as well.
+4. Open the same page in a private window of your browser.
+   If the page and the term are published, the term has a dotted underline there as well.

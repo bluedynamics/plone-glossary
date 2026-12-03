@@ -18,7 +18,9 @@ Each section says how to check the cause and what to do about it.
 ## Look at the word in the developer tools
 
 Open the page in your browser.
-Right-click the word and choose {guilabel}`Inspect` to open the developer tools of your browser.
+Open the developer tools of your browser with {kbd}`F12`, or with {kbd}`Cmd+Option+I` on macOS.
+In the panel {guilabel}`Elements` or {guilabel}`Inspector`, search for the word with {kbd}`Ctrl+F`, or {kbd}`Cmd+F` on macOS.
+You can also right-click the word and choose {guilabel}`Inspect`.
 The elements around the word tell you where to look further:
 
 - A `span` with the classes `glossary-term` and `glossary-term--active` holds the word.
@@ -47,8 +49,22 @@ Filter the requests for `tooltip_terms`.
 Select the request and look at its response.
 Its key `items` lists every title and every variant of the terms under `term`, each with its definitions under `definition`.
 If the term is missing there, the backend did not send it to this reader.
+If the term is there with an empty definition, see {ref}`trouble-definition`.
+If the request answers with the status `404`, see {ref}`trouble-backend`.
 
 To fix it, publish the glossary and the term.
+
+(trouble-definition)=
+
+## The term has no definition
+
+A term without a definition gets no tooltip.
+
+To check, find the term in the response of the request for `tooltip_terms`.
+Its list under `definition` holds only empty text.
+
+To fix it, write a definition for the term.
+{ref}`matching-rules-dropped` lists the terms that the package leaves out.
 
 (trouble-newer)=
 
@@ -69,13 +85,15 @@ There is nothing to fix.
 
 The package requests the terms of the navigation root of the page only.
 On a multilingual site, each language folder is a navigation root.
+A subsite can be a navigation root of its own.
 A glossary in `/de` gives no tooltips to a page in `/en`.
+A page inside a subsite gets only the terms of the glossaries inside the subsite.
 
 To check, look at the address of the request for `tooltip_terms` in the {guilabel}`Network` panel.
-Its path before `@tooltip_terms` is the navigation root of the page, such as `/en`.
-The glossary with the term must be inside that folder.
+Its path ends with the navigation root of the page and `/@tooltip_terms`, such as `/++api++/en/@tooltip_terms`.
+The glossary with the term must be inside that navigation root.
 
-To fix it, add a glossary with the term to each language folder that needs it.
+To fix it, add a glossary with the term to the navigation root of the page, such as its language folder or its subsite.
 
 (trouble-not-rendered)=
 
@@ -89,6 +107,9 @@ Examples are the following texts:
 - the title and the description of a page without the package's optional block views
 - the titles and descriptions in Volto's teaser and listing blocks
 - the texts of the edit form
+
+Volto's teaser and listing blocks render these texts inside a link.
+A text inside a link gets no tooltip, also through `GlossaryText`, see {ref}`trouble-control`.
 
 To check, look for a `span` with the class `glossary-text` around the word in the developer tools.
 Without it, the text does not go through the package.

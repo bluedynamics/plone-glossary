@@ -112,5 +112,5 @@ If the term has no underline, check whether the package loaded the term:
   A term that someone added in another tab or window, in another browser, or directly in the backend appears after you reload the page.
   {ref}`components-requests` lists when the package requests the terms.
 
-{doc}`troubleshoot-a-missing-tooltip` goes through every cause, from the most likely to the least likely.
+{doc}`troubleshoot-a-missing-tooltip` goes through the causes, from the most likely to the least likely.
 {doc}`/reference/known-limits` lists the known limits of the package.
