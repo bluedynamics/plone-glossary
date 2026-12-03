@@ -219,7 +219,7 @@ The following parts of the old add-on have no successor:
 ## Behavior that changes for readers and editors
 
 The following behavior changes without a renamed setting.
-Tell your editors about it.
+Tell your editors about it, and point them to {doc}`write-a-glossary`.
 
 - The old trigger was a `span` that the keyboard could not reach.
   It opened on a click or when the mouse pointer rested on it.
@@ -230,7 +230,7 @@ Tell your editors about it.
 - Every term with a tooltip is a tab stop.
   A long text with frequent terms gets many of them.
   {ref}`accessibility-tab-stops` explains the trade-off and the setting `matchOnlyFirstOccurrence`.
-  Review the terms and their variants before the switch.
+  Review the terms and their variants before the switch, see {ref}`editors-good-terms`.
   A variant that matches a frequent word or a name was a hover target in the old add-on.
   Now each of its matches is a tab stop.
 - A term inside a link, a button, or another interactive element gets no tooltip.

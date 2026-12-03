@@ -9,7 +9,8 @@ myst:
 # How-to guides
 
 The how-to guides show you the steps to one goal in your own Volto project.
-They assume that you know how to work with Volto and Plone.
+Most of them assume that you know how to work with Volto and Plone.
+{doc}`write-a-glossary` is for editors.
 
 - {doc}`install` installs the package in an existing Volto project.
 - {doc}`troubleshoot-a-missing-tooltip` finds out why a term on a page has no tooltip.

@@ -14,8 +14,8 @@ Readers open a tooltip with the mouse, by touch, or with the keyboard.
 
 The package is an add-on for Volto 19, from version 19.5.1 on.
 It reads the terms from the backend add-on `collective.glossary`, version 3.0.2 or a later version 3.
-The first final version, 1.0.0, follows a series of prerelease versions.
-A version with a suffix, such as `-alpha.1`, is a prerelease.
+{doc}`reference/compatibility` lists the supported and the tested versions, also of Plone.
+Until version 1.0.0, every version is a prerelease, marked by a suffix such as `-alpha.1`.
 The [changelog](https://github.com/bluedynamics/plone-glossary/blob/main/CHANGELOG.md) lists every release and what changed in it.
 
 (index-start)=

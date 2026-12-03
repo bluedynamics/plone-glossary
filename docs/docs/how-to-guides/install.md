@@ -25,9 +25,9 @@ Check these requirements before you start:
   See the [README of `collective.glossary`](https://github.com/collective/collective.glossary).
   {ref}`compatibility-backend-floor` says why older versions do not work.
   On Plone 6.2, the backend also needs `horse-with-no-namespace`, see {ref}`compatibility-backend`.
-- If the backend runs `plone.app.caching`, readers who are not logged in may get the terms from a cache, see {ref}`compatibility-caching`.
 
 {doc}`/reference/compatibility` lists the tested versions.
+If the backend runs `plone.app.caching`, readers who are not logged in may get the terms from a cache, see {ref}`compatibility-caching`.
 
 (install-add)=
 

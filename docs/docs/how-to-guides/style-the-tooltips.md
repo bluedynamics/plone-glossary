@@ -31,9 +31,6 @@ Set the package's custom properties on `:root`:
 }
 ```
 
-The trigger takes the color of the text around it.
-The package draws its focus outline in that color.
-Volto's default theme replaces that outline with its own focus style for every element, a black outline with a white ring.
 The underline shows that the term is a control.
 Give it a contrast of at least 3:1 against the page background, as WCAG success criterion 1.4.11 asks for parts of controls.
 The blue in the example has a contrast of 7.83:1 against white.
@@ -51,7 +48,7 @@ It must keep at least 3:1 for the border of the popover, as success criterion 1.
 Links in a definition take the link color of your theme.
 Check them against the background of the popover as well.
 
-Add the rules of the dark theme for the color scheme `dark`:
+Add the following rules if your theme has a dark color scheme that follows the system's setting:
 
 ```css
 @media (prefers-color-scheme: dark) {
@@ -75,6 +72,12 @@ Add the rules of the dark theme for the color scheme `dark`:
   }
 }
 ```
+
+Volto's default theme has no dark color scheme.
+With it, these rules make the popover dark on a light page whenever the system uses the dark color scheme.
+
+To try the dark theme, switch your operating system or your browser to the dark color scheme.
+In Chrome or Edge, you can instead emulate `prefers-color-scheme: dark` in the panel {guilabel}`Rendering` of the developer tools.
 
 Each selector starts with `:root`.
 The rule then wins over the package's rule for the same class, whatever the order of the stylesheets.

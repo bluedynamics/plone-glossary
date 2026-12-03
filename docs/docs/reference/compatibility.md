@@ -47,7 +47,15 @@ The source imports `react-router` and `react-router-dom`, which ship no types of
 Their types are in `@types/react-router` and `@types/react-router-dom`, version 5.
 Volto lists `@types/react-router-dom` among its development dependencies, which brings `@types/react-router` along.
 In the two projects checked by hand, Volto was a workspace package of the project, as in the projects that Cookieplone generates.
-There the types resolved from Volto's development dependencies, and the projects needed no types of their own.
+There the types resolved from Volto's development dependencies.
+The projects needed no types of their own.
+
+A scratch project that installs Volto 19.8.2 from npm was checked as well.
+Without `strict`, its type check passed.
+With `strict`, the compiler found no types for `react-router` and `react-router-dom`.
+`@types/react-router-dom` 5 as a development dependency of the project fixed that.
+The compiler still reported the modules of Volto that the package imports, such as `@plone/volto/registry`.
+TypeScript reads no types from JavaScript files below `node_modules`.
 
 (compatibility-node)=
 

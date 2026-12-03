@@ -75,8 +75,10 @@ The example adds the footer, which has the `id` `footer` in Volto's default them
 Text in the footer gets tooltips only if your theme renders it as Slate text or through `GlossaryText`.
 
 Test the selector in the console of your browser's developer tools with `document.querySelectorAll`.
-An invalid selector raises no error.
-With it, no term on the page gets a tooltip.
+It lists the elements that the selector matches.
+It throws an error for an invalid selector.
+The package raises no error for an invalid selector.
+With such a selector, no term on the page gets a tooltip.
 {ref}`settings-tooltiprootselector` describes the setting.
 
 (area-title-description)=

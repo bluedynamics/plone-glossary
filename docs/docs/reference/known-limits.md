@@ -13,7 +13,7 @@ This page lists the known limits of the package.
 It groups them by their source:
 
 - {ref}`limits-design` lists behavior that the package has on purpose, or whose fix would need a redesign or cost something else.
-- {ref}`limits-first-occurrence` lists the limits that exist only with this setting.
+- {ref}`limits-first-occurrence` lists the limits that exist only when `matchOnlyFirstOccurrence` is `true`.
 - {ref}`limits-backend` lists behavior that comes from the backend, from Volto, or from other add-ons.
 - {ref}`limits-browsers` lists behavior that depends on the browser.
 - {ref}`limits-size` lists what the size of a glossary costs.
@@ -411,7 +411,7 @@ Other browsers are not tested.
 
 The package is built and tested for glossaries of up to about 1000 terms.
 A larger glossary is outside that design.
-It still gets tooltips.
+It still gets tooltips, unless its terms together are too large for the browser's JavaScript engine, see {ref}`matching-rules-never-throws`.
 Its size costs time twice, in the download of the terms and in matching.
 
 (limits-download)=
