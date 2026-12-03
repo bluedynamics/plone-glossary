@@ -643,8 +643,8 @@ describe('A long definition in the popover', () => {
     it(`stays readable with the keyboard in a viewport of ${width} by ${height}`, () => {
       cy.viewport(width, height);
       cy.visit('/en/terms');
-      // Focusing the trigger can scroll the page. Chrome reports that scroll
-      // a few milliseconds later, and react-aria closes an open popover on
+      // Focusing the trigger can scroll the page. The browser reports that
+      // scroll a few milliseconds later, and react-aria closes an open popover on
       // a scroll of the page: a key press before the report opens the
       // popover and closes it again, a documented limit. A person presses
       // later; the test waits for the report.

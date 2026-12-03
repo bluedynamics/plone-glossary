@@ -249,7 +249,7 @@ Chrome keeps the page where it is.
 ### Activating a term in the moment it gets the focus
 
 When the focus moves to a term outside the visible part of the page, the browser scrolls the page.
-Chrome reports that scroll a few milliseconds later.
+The browser reports that scroll a few milliseconds later.
 A scroll of the page closes an open popover.
 A popover that opens before that report closes again at once.
 A person who presses a key after the focus has moved does not meet this.
@@ -366,7 +366,8 @@ Such a set has hundreds of terms of several words that all begin with the same w
 The cost grows with the number of such terms and with the length of their common beginning.
 The limit of 100 characters per term bounds that length, see {ref}`limits-long-terms`.
 In the measurements behind this page, 1000 such terms took up to 10 seconds to prepare in Node.js.
-Marking a page whose texts contain their common beginning took up to 45 seconds more.
+Marking a page whose texts each begin with the common beginning took another 45 seconds.
+Marking a page whose texts repeat the common beginning took 190 seconds.
 When the common beginning was a phrase that occurs in ordinary text, every page took about a second longer.
 Only a person who may add terms to a glossary can create such a set.
 
