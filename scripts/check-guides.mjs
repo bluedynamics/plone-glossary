@@ -27,6 +27,7 @@ const blockCounts = {
   'add-tooltips-to-a-block.md': 3,
   'tooltips-in-cards.md': 4,
   'replace-or-wrap-the-trigger.md': 2,
+  'style-the-tooltips.md': 2,
 };
 
 const checks = [
@@ -92,6 +93,20 @@ const checks = [
     lang: 'ts',
     file: 'trigger.ts',
     mode: 'equal',
+  },
+  {
+    guide: 'style-the-tooltips.md',
+    block: 0,
+    lang: 'css',
+    file: 'glossary-theme.css',
+    mode: 'part',
+  },
+  {
+    guide: 'style-the-tooltips.md',
+    block: 1,
+    lang: 'css',
+    file: 'glossary-theme.css',
+    mode: 'part',
   },
 ];
 

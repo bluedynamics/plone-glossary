@@ -444,7 +444,7 @@ describe('the command line', () => {
   it('passes the guides of the repository', () => {
     const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^The guides show the demo's code: 9 checks /);
+    assert.match(result.stdout, /^The guides show the demo's code: 11 checks /);
   });
 
   it('runs when it is started through a symlinked path', (t) => {

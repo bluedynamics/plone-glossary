@@ -470,10 +470,16 @@ The stylesheet gives the elements this appearance:
 
 - The trigger stays inline, inherits the typography and color of its text, and has an underline.
 - A trigger with keyboard focus has an outline of 2 pixels in the current text color.
+  Volto's default theme Pastanaga replaces it with its own focus style for every element with keyboard focus.
+  That style is a black outline with a white ring, both marked `!important`.
 - The popover is at most `24rem` wide and never wider than the viewport minus `2rem`.
   Up to that width, it is as wide as its content, also in a page that is scrolled sideways.
-- The popover has a white background, dark text, a gray border, and a shadow.
-  These colors are fixed.
+- The popover has a white background `#fff`, text in `#1a1a1a`, a border of 1 pixel in `#767676`, and a shadow.
+  The text has a contrast of 17.40:1 against the background, the border 4.54:1.
+  The package has no custom properties for these colors.
+  {doc}`/how-to-guides/style-the-tooltips` shows how a project overrides them.
+- The letters without terms in the letter navigation of the glossary view have the color `#595959`.
+  On a white background, their contrast is 7.00:1.
 - A long definition scrolls up and down inside the popover.
   The popover never scrolls sideways.
 - The popover, and the `div` with the class `definition` in the glossary view and in the term view, hold the definitions inside them.

@@ -1,0 +1,31 @@
+/*
+ * The styles of the guide "Style the tooltips". The demo add-on does not
+ * import this file: the acceptance tests run with the package's own styles.
+ */
+
+:root {
+  --glossary-term-underline-color: #0b5394;
+  --glossary-term-underline-style: solid;
+  --glossary-popover-max-width: 30rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glossary-term-underline-color: currentcolor;
+  }
+
+  :root .glossary-popover {
+    border-color: #8f8f8f;
+    background: #1e1e1e;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 60%);
+    color: #ececec;
+  }
+
+  :root .glossary-popover a {
+    color: #9ecbff;
+  }
+
+  :root .glossary-alphabet .unmatched {
+    color: #a6a6a6;
+  }
+}
