@@ -28,6 +28,7 @@ Check these requirements before you start:
 
 {doc}`/reference/compatibility` lists the tested versions.
 If the backend runs `plone.app.caching`, readers who are not logged in may get the terms from a cache, see {ref}`compatibility-caching`.
+With `plone.app.caching`, install `collective.glossary` 3.2.0 or later.
 
 (install-add)=
 

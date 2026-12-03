@@ -412,6 +412,9 @@ A logged-in person may see every term that a reader who is not logged in sees.
 The session rule also needs the browser's cache and any caching proxy to stay out of the way.
 The backend can let caches keep its answers without telling logged-in requests apart.
 `collective.glossary` 3.1.0 does so with `plone.app.caching`.
+Version 3.2.0 keeps the answers to logged-in requests private.
+The package also supports the versions before it.
+A login without an `Authorization` header is not part of the `Vary` header of version 3.2.0.
 A request for terms made while the reader is logged in therefore carries a query parameter whose value changes with every request.
 No cache holds an answer for such an address.
 A request without a login carries no such parameter.

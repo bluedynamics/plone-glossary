@@ -31,7 +31,8 @@ Your current frontend keeps working with the upgraded backend.
 4. Open a page with a glossary term in your current frontend.
    The term still has its tooltip.
 
-With `plone.app.caching`, version 3.1.0 lets caches keep the terms for readers who are not logged in, see {ref}`compatibility-caching`.
+With `plone.app.caching`, require version 3.2.0 or later.
+Version 3.1.0 also lets caches keep the answers to logged-in requests, see {ref}`compatibility-caching`.
 
 (migrate-package)=
 

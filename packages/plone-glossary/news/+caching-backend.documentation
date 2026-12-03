@@ -1,0 +1,3 @@
+The install guide, the migration guide, and [Compatibility](https://bluedynamics.github.io/plone-glossary/reference/compatibility.html#compatibility-caching) recommend `collective.glossary` 3.2.0 or later with `plone.app.caching`: version 3.1.0 also lets caches keep the answers to logged-in requests.
+Version 3.2.0 keeps these answers private and purges changed terms from a caching proxy; [Known limits](https://bluedynamics.github.io/plone-glossary/reference/known-limits.html#limits-caches) says what remains.
+The tutorial and the acceptance tests use version 3.2.0.

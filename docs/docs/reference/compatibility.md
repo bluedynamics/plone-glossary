@@ -117,7 +117,7 @@ Every version 3 of `collective.glossary` declares its namespace package with `pk
 The acceptance setup installs `horse-with-no-namespace` next to it, on Plone 6.2.3.
 That package makes the declaration work.
 
-The acceptance tests run with `collective.glossary` 3.1.0 on Plone 6.2.3, in the container image `plone/server-acceptance:6.2.3`.
+The acceptance tests run with `collective.glossary` 3.2.0 on Plone 6.2.3, in the container image `plone/server-acceptance:6.2.3`.
 Their site is multilingual, with the language roots `/en`, `/de`, and `/it`.
 Its answers carry no `Cache-Control` header.
 
@@ -135,6 +135,15 @@ When `plone.app.caching` is installed, installing or upgrading `collective.gloss
 With caching enabled, both endpoints then answer with `Cache-Control: max-age=10, s-maxage=300, proxy-revalidate, public`.
 Browsers keep an answer for ten seconds, caching proxies for five minutes.
 
+Version 3.1.0 sends this header to logged-in requests as well.
+A caching proxy may then serve terms that only a logged-in person may see to readers who are not logged in.
+Use version 3.2.0 or later with `plone.app.caching`.
+
+Version 3.2.0 answers logged-in requests with `Cache-Control: max-age=0, must-revalidate, private`.
+Its other answers carry `Vary: Accept, Authorization, Origin`.
+When `plone.app.caching` purges a caching proxy, changing, retracting, moving, or deleting a term purges the cached answers that contain it.
+The section "Caching" in the [README of `collective.glossary`](https://github.com/collective/collective.glossary) lists the changes that it does not purge.
+
 The package bypasses these caches for a logged-in reader.
 Each request for terms made while the reader is logged in carries a query parameter whose value changes with every request.
 Requests without a login carry none.
@@ -145,7 +154,8 @@ Caches answer them as the headers allow.
 The tests of requests after a write and after a change of the logged-in person also run against a second site.
 The continuous integration runs them there in Electron and in Firefox.
 That site has `plone.app.caching` installed and caching enabled.
-Only the ruleset of `collective.glossary` for its two endpoints is mapped, to terse caching, with the settings that `collective.glossary` 3.1.0 installs.
+Only the ruleset of `collective.glossary` for its two endpoints is mapped, to terse caching, with the settings that `collective.glossary` 3.2.0 installs.
+A check at the start of each test file fails the run when the two endpoints answer with other headers, with or without a login.
 The other answers of the backend carry no `Cache-Control` header there.
 The other tests do not run against that site.
 The browser keeps answers to requests without a login from one test to the next, and most tests create new terms.

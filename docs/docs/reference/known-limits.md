@@ -291,9 +291,11 @@ Content that cannot shrink to the width of the container is cut off, see {ref}`l
 ### Cached terms for readers who are not logged in
 
 The backend can let browsers and caching proxies keep its answers.
-`collective.glossary` 3.1.0 does so when `plone.app.caching` is installed and caching is enabled.
-Its setting keeps the terms for ten seconds in the browser and for five minutes in a caching proxy.
+`collective.glossary` 3.1.0 and later do so when `plone.app.caching` is installed and caching is enabled.
+The setting keeps the terms for ten seconds in the browser and for five minutes in a caching proxy.
 After a term is changed, deleted, or unpublished, a reader who is not logged in may see it as it was for that long.
+From version 3.2.0 on, the change also purges a caching proxy that `plone.app.caching` purges.
+The browser can still show the old terms for ten seconds.
 The page shows the change only with the package's next request for the terms.
 
 Requests of a logged-in reader carry a query parameter that keeps every cache from answering them, see {ref}`components-requests`.
@@ -303,7 +305,9 @@ The following cases defeat it:
 - The package reads the cookies `auth_token` and `__ac` to tell that a reader is logged in.
   It cannot read a cookie that the backend marks as `HttpOnly`.
   If such an `__ac` cookie logs a reader in while Volto holds no login token, their requests carry no parameter.
-  Only the backend can close this case, for example by keeping caches from storing answers to logged-in requests.
+  From version 3.2.0 on, `collective.glossary` keeps caches from storing answers to logged-in requests.
+  A caching proxy can still answer such a request with the terms for readers who are not logged in.
+  Terms that only the logged-in reader may see are then missing.
 
 (limits-shared-definitions)=
 
