@@ -71,7 +71,7 @@ describe('applyConfig', () => {
     });
     expect(c.settings.appExtras).toEqual([
       old,
-      { match: '', component: GlossaryTermsLoader },
+      { match: '', component: GlossaryTermsLoader, props: {} },
     ]);
     expect(c.getComponent('GlossaryTrigger').component).toBe(GlossaryTrigger);
   });
@@ -98,7 +98,7 @@ describe('applyConfig', () => {
     });
     applyConfig(c);
     expect(c.settings.appExtras).toEqual([
-      { match: '', component: GlossaryTermsLoader },
+      { match: '', component: GlossaryTermsLoader, props: {} },
     ]);
     expect(c.settings.asyncPropsExtenders).toEqual([
       glossaryAsyncPropsExtender,

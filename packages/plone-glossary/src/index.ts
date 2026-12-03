@@ -17,15 +17,23 @@ function applyConfig(config: ConfigType) {
     glossaryTerms,
   };
   config.settings['glossary'] = withDefaults(config.settings['glossary']);
-  installSlateLeaf(config as never);
+  installSlateLeaf(config);
   // Applied twice, the configuration still holds one loader and one
   // extender, so the terms are requested once.
   const appExtras = config.settings.appExtras ?? [];
   if (!appExtras.some((extra) => extra.component === GlossaryTermsLoader)) {
     config.settings.appExtras = [
       ...appExtras,
-      // Volto passes `props` only when an entry has them.
-      { match: '', component: GlossaryTermsLoader } as never,
+      // Volto types the components of its configuration without props, and
+      // a component with required props is not assignable to that type
+      // under `strict`. Volto passes the props at runtime, each cast to
+      // `ComponentType` here changes nothing there. Volto spreads `props`
+      // into the loader's props, the empty object adds none.
+      {
+        match: '',
+        component: GlossaryTermsLoader as ComponentType,
+        props: {},
+      },
     ];
   }
   const extenders = config.settings.asyncPropsExtenders ?? [];
@@ -35,9 +43,7 @@ function applyConfig(config: ConfigType) {
       glossaryAsyncPropsExtender,
     ];
   }
-  // Volto types these components without props, and a component with
-  // required props is not assignable to that type under `strict`. Volto
-  // passes the props at runtime, the cast changes nothing there.
+  // Typed without props by Volto, see the loader above.
   config.views.contentTypesViews = {
     ...config.views.contentTypesViews,
     Glossary: GlossaryView as ComponentType,
@@ -45,7 +51,7 @@ function applyConfig(config: ConfigType) {
   };
   config.registerComponent({
     name: 'GlossaryTrigger',
-    // Typed without props by the registry, see above.
+    // Typed without props by the registry, see the loader above.
     component: GlossaryTrigger as ComponentType,
   });
   return config;

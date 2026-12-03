@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react';
 import { ReactReduxContext } from 'react-redux';
+import type { ConfigType } from '@plone/registry';
 import GlossaryText from './GlossaryText';
 import type { StoreState } from './selectors';
 
@@ -32,12 +33,14 @@ function useGlossaryLeaf({ children }: { children: ReactNode }): ReactNode {
  * gets tooltips. Children that are not a string (the editor) pass through
  * unchanged.
  */
-export function installSlateLeaf(config: {
-  settings: { slate: { leafs: Record<string, unknown> } };
-}): void {
-  const { leafs } = config.settings.slate;
-  config.settings.slate.leafs = {
+export function installSlateLeaf(config: ConfigType): void {
+  // volto-slate adds its settings to Volto's, whose type does not declare
+  // them.
+  const slate = config.settings['slate'] as {
+    leafs: Record<string, unknown>;
+  };
+  slate.leafs = {
     text: useGlossaryLeaf,
-    ...leafs,
+    ...slate.leafs,
   };
 }
