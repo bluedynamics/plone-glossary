@@ -1,5 +1,7 @@
 import {
   API_PATH,
+  apiLogin,
+  apiRequest,
   apiUrl,
   createPublished,
   documentWithBlocks,
@@ -8,20 +10,22 @@ import {
 } from '../support/fixture';
 
 // The glossary view, the term view and the popover insert only definitions
-// that the backend's output filter has passed. Two terms hold markup that the
+// that the backend's output filter has passed. Terms hold markup that the
 // filter removes: an image whose error handler would set a marker on the
-// window, and an unclosed textarea, which in the server's HTML would take in
-// the rest of the page.
+// window, a script that would set another one, and an unclosed textarea,
+// which in the server's HTML would take in the rest of the page.
 
 const MARKER = '__glossaryDefinitionMarker';
+const SCRIPT_MARKER = '__glossaryScriptMarker';
 
 // The image data cannot be decoded, so the image fails without a request.
-const BREEZE_DEFINITION =
-  '<p>A gentle wind.</p>' +
-  `<img src="data:image/png;base64,AAAA" alt="" onerror="window.${MARKER}=true">`;
+const FAILING_IMAGE = `<img src="data:image/png;base64,AAAA" alt="" onerror="window.${MARKER}=true">`;
+const SCRIPT = `<script>window.${SCRIPT_MARKER}=true</script>`;
+const BREEZE_DEFINITION = `<p>A gentle wind.</p>${FAILING_IMAGE}`;
 const WIND_DEFINITION = '<p>Moving air.</p><textarea>';
+const GALE_DEFINITION = `<p>A strong wind.</p>${FAILING_IMAGE}${SCRIPT}`;
 
-const TEXT = 'A breeze is a kind of wind.';
+const TEXT = 'A breeze is a kind of wind, a gale a strong one.';
 
 /** The definitions of a term in the glossary list. */
 function listedDefinition(title) {
@@ -50,11 +54,75 @@ function nothingRan(selector) {
     expect(
       {
         marker: win[MARKER],
+        script: win[SCRIPT_MARKER],
         state: typeof win.__data,
         footers: win.document.querySelectorAll('#footer').length,
       },
-      'marker, application state, footer',
-    ).to.deep.equal({ marker: undefined, state: 'object', footers: 1 });
+      'markers, application state, footer',
+    ).to.deep.equal({
+      marker: undefined,
+      script: undefined,
+      state: 'object',
+      footers: 1,
+    });
+  });
+}
+
+/**
+ * The HTML that Volto's server sends for `path`, with the session of the
+ * browser's cookies. It holds the page and its serialized state,
+ * `window.__data`.
+ */
+function sourceOf(path) {
+  return cy
+    .request({ url: path, headers: { Accept: 'text/html' } })
+    .its('body');
+}
+
+/**
+ * Which planted markers the HTML `source` holds: the error handler's
+ * attribute, the marker that the handler sets, and the script's text. The
+ * serialized state escapes markup but keeps these words.
+ */
+function plantedIn(source) {
+  return [
+    /onerror/i.test(source) && 'onerror',
+    source.includes(MARKER) && MARKER,
+    source.includes(SCRIPT_MARKER) && SCRIPT_MARKER,
+  ].filter(Boolean);
+}
+
+/**
+ * Loads the glossary, the term view of Gale, and the page with its terms on
+ * the server and asserts that their sources hold the filtered definition
+ * and the page, and nothing of the planted markup. `token`, when given, is
+ * the session the pages must have been rendered for.
+ */
+function sourcesHoldNothingPlanted(token) {
+  const found = {};
+  const pages = {
+    glossary: ['/en/glossary', 'A strong wind.'],
+    term: ['/en/glossary/gale', 'A strong wind.'],
+    page: ['/en/weather', TEXT],
+  };
+  Object.entries(pages).forEach(([name, [path, content]]) => {
+    sourceOf(path).then((source) => {
+      expect(source, `${name}: content`).to.include(content);
+      if (token) {
+        expect(
+          source.includes(token),
+          `${name}: rendered for the session`,
+        ).to.equal(true);
+      }
+      found[name] = plantedIn(source);
+    });
+  });
+  cy.then(() => {
+    expect(found, 'planted markers in the source of each page').to.deep.equal({
+      glossary: [],
+      term: [],
+      page: [],
+    });
   });
 }
 
@@ -172,5 +240,86 @@ describe('Definitions with markup that the backend filters', () => {
     cy.get('main .definition').should('contain.text', 'A gentle wind.');
     nothingRan('main .definition img');
     cy.windowIsMarked();
+  });
+
+  // Volto's server writes the store into every page it renders. The raw
+  // definition must not reach it, neither for a private term that only a
+  // logged-in reader may see, nor after publishing for everyone.
+  it('holds nothing of them in the source of server-rendered pages, logged in', () => {
+    apiRequest('POST', '/en/glossary', {
+      '@type': 'Term',
+      id: 'gale',
+      title: 'Gale',
+      definition: richText(GALE_DEFINITION),
+    });
+    apiLogin().then((token) => {
+      cy.setCookie('auth_token', token);
+      sourcesHoldNothingPlanted(token);
+    });
+  });
+
+  it('holds nothing of them in the source of server-rendered pages after publishing', () => {
+    createPublished('/en/glossary', {
+      '@type': 'Term',
+      id: 'gale',
+      title: 'Gale',
+      definition: richText(GALE_DEFINITION),
+    });
+    sourcesHoldNothingPlanted();
+  });
+
+  // Terms of the same title share their definitions, and the list shows
+  // them as an ordered list. The backend lists the definitions of one title
+  // in an order of its own, which differs from run to run, so both hold the
+  // planted markup: whichever comes second holds it.
+  describe('in the second of several definitions', () => {
+    const PLANTED = `${FAILING_IMAGE}${SCRIPT}<textarea>`;
+    const TEXTS = ['A short burst of wind.', 'A sudden rush of air.'];
+
+    beforeEach(() => {
+      ['gust', 'another-gust'].forEach((id, index) => {
+        createPublished('/en/glossary', {
+          '@type': 'Term',
+          id,
+          title: 'Gust',
+          definition: richText(`<p>${TEXTS[index]}</p>${PLANTED}`),
+        });
+      });
+    });
+
+    /** Both entries of Gust list both definitions, filtered. */
+    function listsBothDefinitions() {
+      listedDefinition('Gust')
+        .should('have.length', 2)
+        .each((definition) => {
+          cy.wrap(definition)
+            .find('ol > li')
+            .should('have.length', 2)
+            .then((items) => {
+              const texts = items.toArray().map((item) => item.textContent);
+              expect(texts.sort()).to.deep.equal(TEXTS);
+            });
+        });
+      cy.get('main .definition textarea').should('not.exist');
+    }
+
+    it('runs nothing of it on the server-rendered list', () => {
+      cy.visit('/en/glossary');
+      cy.get('main article.term').should('have.length', 7);
+      nothingRan('main .definition img');
+      listsBothDefinitions();
+    });
+
+    it('runs nothing of it in the list after navigation inside the app', () => {
+      cy.visit('/en/weather');
+      cy.wait('@started');
+      cy.markWindow();
+      cy.findByRole('link', { name: 'Open the glossary' }).click();
+      cy.location('pathname').should('eq', '/en/glossary');
+      cy.get('main article.term').should('have.length', 7);
+      nothingRan('main .definition img');
+      listsBothDefinitions();
+      cy.windowIsMarked();
+    });
   });
 });
