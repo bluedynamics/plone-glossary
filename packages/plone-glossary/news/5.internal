@@ -1,0 +1,3 @@
+The package no longer ships the message catalogs `es` and `pt_BR`.
+Spanish and Portuguese (Brazil) had no translations: every message in them was empty, and readers in these languages saw the English texts, as they still do.
+The package has its texts in English and German.

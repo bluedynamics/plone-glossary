@@ -323,7 +323,8 @@ The package adds, removes, and replaces nodes only inside elements that it rende
 This holds while the text of `GlossaryText` is a string or a value that React renders as nothing.
 The exception is the popover, which react-aria-components renders in a portal at the end of `body`.
 In the element that holds `GlossaryText`, the package renders the wrapper once and leaves it there until `GlossaryText` goes away.
-A text that changes between a string and a value that passes through, such as a number or an element, creates or removes the wrapper there.
+A text can change between a string and a value that passes through, such as a number or an element.
+Such a change creates or removes the wrapper there.
 A script that replaces the content of that element, such as `shave`, removes the wrapper.
 The text there then loses its tooltips.
 Apply such a script to the element that holds `GlossaryText`, never to the wrapper or to its content.
@@ -456,7 +457,7 @@ The glossary view shows these messages in a status region:
 | The glossary has no terms. | "This glossary has no terms yet." |
 
 The texts of the views exist in English and German.
-The package also has message catalogs for Spanish and Brazilian Portuguese, `es` and `pt_BR`, whose messages are empty.
+In other languages, the views show the English texts.
 
 (components-classes)=
 
