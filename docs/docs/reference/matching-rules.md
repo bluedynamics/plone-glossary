@@ -143,11 +143,15 @@ An emoji that joins several emoji, such as 👩‍🔬, counts each emoji and ea
 A term that the package cannot use is left out, see {ref}`matching-rules-dropped`.
 The other terms still match.
 When no search can be built from the remaining terms, the text stays plain.
-This happens when the terms together are too large for the JavaScript engine.
+This happens in a browser without lookbehind in regular expressions, see {ref}`limits-lookbehind`.
+It also happens when the terms together are too large for the JavaScript engine.
+V8, the engine of Chrome, Edge, and Node.js, rejects the search over enough long terms that begin alike.
+Other engines may build such a search.
+Matching with it then takes long, see {ref}`limits-size`.
 
 | Terms | Text | Result |
 | --- | --- | --- |
-| 3000 terms of 100 characters each, which begin with the same 48 words, too large for the JavaScript engine together | any text | the text stays plain |
+| terms that together are too large for the JavaScript engine, and `ok` | `Das ok` | `Das ok` |
 
 (matching-rules-one-search)=
 

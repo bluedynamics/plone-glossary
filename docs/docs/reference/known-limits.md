@@ -203,7 +203,8 @@ The following cases defeat it:
 ### Logins that the package does not notice
 
 The package follows a login and a logout through Volto's cookie `auth_token`, see {ref}`components-requests`.
-A login or a logout in another tab of the same browser counts from the next navigation in this tab.
+A login or a logout in another tab of the same browser counts from the next change of Volto's store in this tab.
+A navigation always changes the store.
 Until then, the page keeps the tooltips that it shows.
 
 The package does not notice a login through Plone's cookie `__ac` alone.
@@ -233,6 +234,26 @@ You can select a term by dragging over it or with the keyboard.
 In a popover opened by a click or a key press, {kbd}`Tab` moves the focus only between the elements inside the popover.
 {kbd}`Escape` closes the popover.
 The next {kbd}`Tab` then goes on after the term.
+
+(limits-page-down)=
+
+### Scrolling past the end of a popover in Firefox
+
+In Firefox, a key that scrolls, such as {kbd}`Page Down`, scrolls the page once a popover shows the end of its definition.
+A scroll of the page closes the popover.
+The focus returns to the term.
+Chrome keeps the page where it is.
+
+(limits-activation-after-focus)=
+
+### Activating a term in the moment it gets the focus
+
+When the focus moves to a term outside the visible part of the page, the browser scrolls the page.
+Chrome reports that scroll a few milliseconds later.
+A scroll of the page closes an open popover.
+A popover that opens before that report closes again at once.
+A person who presses a key after the focus has moved does not meet this.
+Assistive technology that moves the focus and activates the term in one step may meet it.
 
 (limits-first-occurrence)=
 
@@ -323,19 +344,16 @@ Add a letter or a digit to its title.
 ## Size of the glossary
 
 The package is built and tested for glossaries of up to about 1000 terms.
+A glossary of ordinary terms of that size stays fast, see the measurements below.
 
-Terms of many words that begin alike can make matching slow in a smaller glossary too.
+A crafted set of terms can make matching slow within that size.
+Such a set has hundreds of terms of several words that all begin with the same words.
 The cost grows with the number of such terms and with the length of their common beginning.
 The limit of 100 characters per term bounds that length, see {ref}`limits-long-terms`.
-The following values come from single runs in a fresh Node.js process.
-The texts are 300 texts of 300 characters, like those of the measurements further below.
-
-| Terms | Create the matcher | Mark the texts the first time | Mark the texts again |
-| --- | --- | --- | --- |
-| 1000 terms that begin with the same 20 one-letter words, such as `a a a … a u1` | 1.9 seconds | 0.9 seconds | 0.14 seconds |
-| 1000 terms with a common beginning of 94 characters, whose first eight words occur several times in each text | 1.6 seconds | 1.7 seconds | 1.1 seconds |
-
-When each text begins with the 20 common words of the first set, marking the texts again takes 7.3 seconds.
+In the measurements behind this page, 1000 such terms took up to 10 seconds to prepare in Node.js.
+Marking a page whose texts contain their common beginning took up to 45 seconds more.
+When the common beginning was a phrase that occurs in ordinary text, every page took about a second longer.
+Only a person who may add terms to a glossary can create such a set.
 
 Larger glossaries work.
 Matching can take noticeably long for them.

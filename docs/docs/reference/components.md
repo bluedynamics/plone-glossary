@@ -504,6 +504,7 @@ The stylesheet gives the elements this appearance:
 - The trigger stays inline, inherits the typography and color of its text, and has an underline.
 - A trigger with keyboard focus has an outline of 2 pixels in the current text color.
 - The popover is at most `24rem` wide and never wider than the viewport minus `2rem`.
+  Up to that width, it is as wide as its content, also in a page that is scrolled sideways.
 - The popover has a white background, dark text, a gray border, and a shadow.
   These colors are fixed.
 - A long definition scrolls up and down inside the popover.
@@ -516,7 +517,7 @@ The stylesheet gives the elements this appearance:
   No element of a definition is wider than its container.
   Images, videos, and canvases shrink and keep their proportions.
   Long words and the text in table cells break where they must, also in a cell that the markup keeps on one line.
-  Preformatted text wraps.
+  The lines of a `pre` element wrap.
   A table that fits keeps its own width.
 - An element can keep itself wider than the container with its own inline style, for example with `min-width`.
   Such an element is cut off at the edge of the container.

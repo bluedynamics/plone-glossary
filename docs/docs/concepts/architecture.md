@@ -171,6 +171,8 @@ The alternative would be a case conversion of the package's own.
 {ref}`matching-rules-one-search` states the rule.
 
 The package is built and tested for glossaries of up to about 1000 terms.
+Within that size, a crafted set of many terms of several words that share their beginning can still make matching slow.
+Ordinary glossaries are not affected, and the matcher keeps its design for version 1, see {ref}`limits-size`.
 The endpoint for tooltips sends every term on every page.
 A glossary of several thousand terms is outside the design, even before the matcher becomes the bottleneck.
 Supporting such sizes would change the design of the matcher.

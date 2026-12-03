@@ -643,8 +643,11 @@ describe('A long definition in the popover', () => {
     it(`stays readable with the keyboard in a viewport of ${width} by ${height}`, () => {
       cy.viewport(width, height);
       cy.visit('/en/terms');
-      // Focusing the trigger can scroll the page, and a scroll of the page
-      // closes an open popover: let the scrolling end before the key press.
+      // Focusing the trigger can scroll the page. Chrome reports that scroll
+      // a few milliseconds later, and react-aria closes an open popover on
+      // a scroll of the page: a key press before the report opens the
+      // popover and closes it again, a documented limit. A person presses
+      // later; the test waits for the report.
       cy.findByRole('button', { name: 'long' }).focus();
       cy.wait(300);
       cy.press(ENTER);
@@ -664,8 +667,8 @@ describe('A long definition in the popover', () => {
         expect(popover.scrollHeight).to.be.greaterThan(popover.clientHeight);
       });
       // Page down until the end of the definition is in view, and no
-      // further: a key that the popover can no longer use may scroll the
-      // page, which closes the popover.
+      // further: in Firefox, a further key scrolls the page, which closes the
+      // popover, a documented limit.
       const lastParagraphVisible = (popover) => {
         const rect = [...popover.querySelectorAll('p')]
           .at(-1)
