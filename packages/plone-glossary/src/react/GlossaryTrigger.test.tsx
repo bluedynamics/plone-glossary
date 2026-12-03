@@ -648,4 +648,34 @@ describe('popover behavior', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(elsewhere);
   });
+
+  // A press on text that cannot take the focus moves no focus out of the
+  // popover to an element, so react-aria's close on blur does not close it:
+  // the trigger's own listener for presses outside does. Checked before the
+  // close delay of a popover opened by hover runs out.
+  it.each(['hover', 'press'])(
+    'closes a popover opened by %s on a press on plain text outside',
+    async (opened) => {
+      const user = newUser();
+      render(
+        <main>
+          <GlossaryTrigger
+            text="Klima"
+            term="Klima"
+            definitions={[DEFINITION]}
+          />
+          <p>Plain text</p>
+        </main>,
+      );
+      const button = screen.getByRole('button', { name: 'Klima' });
+      if (opened === 'hover') {
+        await hoverOpen(user, button);
+      } else {
+        await user.click(button);
+      }
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      await user.click(screen.getByText('Plain text'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
 });
