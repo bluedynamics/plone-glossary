@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 // Check that the how-to guides show the demo add-on's code.
-// The guides "Add tooltips to a block" and "Show tooltips in cards" present
-// files of packages/demo/src. Each entry below names a code block of a guide
-// (counted from 0 in the order of the page) and the demo file it shows:
+// The guides present files of packages/demo/src, and the guide "Choose
+// where tooltips appear" the development setup's volto.config.js. Each
+// entry below names a code block of a guide (counted from 0 in the order of
+// the page) and the file it shows: `file`, a file of the demo add-on, or
+// `path`, a file of the repository. It compares them in one of three modes:
 // - "equal": the block is the whole file, byte for byte;
 // - "part": the block's lines appear in the file as one run of lines;
 // - "excerpt": every line of the block appears in the file, in the same
 //   order, with other lines of the file allowed between them.
 // Each guide must have exactly the number of code blocks given in
 // `blockCounts`, so a block added later does not go unchecked; a check of a
-// guide without a number there is a problem too. The blocks are counted as
-// MyST reads them, see `codeBlocks`.
+// guide without a number there is a problem too. A guide without code
+// blocks has the number 0. The blocks are counted as MyST reads them, see
+// `codeBlocks`.
 // Usage: node scripts/check-guides.mjs
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -459,7 +462,7 @@ export function checkGuides({ blockCounts, checks, read }) {
   let ran = 0;
   for (const check of checks) {
     const guidePath = `${guides}/${check.guide}`;
-    const filePath = `${demo}/${check.file}`;
+    const filePath = check.path ?? `${demo}/${check.file}`;
     if (!Object.hasOwn(blockCounts, check.guide)) {
       problems.push(
         `${guidePath}: blockCounts gives no number of code blocks for this guide, which a check names. Add it, so a block added later does not go unchecked.`,
@@ -480,7 +483,7 @@ export function checkGuides({ blockCounts, checks, read }) {
     } else if (block.lang !== check.lang) {
       problem = `the block is "${block.lang}", expected "${check.lang}"; did the guide's blocks move?`;
     } else if (fileText === null) {
-      problem = 'the demo file does not exist';
+      problem = 'the file does not exist';
     } else {
       problem = compare[check.mode](block.lines, linesOf(fileText));
     }

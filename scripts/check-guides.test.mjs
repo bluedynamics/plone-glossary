@@ -360,10 +360,68 @@ describe('checkGuides', () => {
       problems.map((problem) => problem.replace(/^.*?: /, '')),
       [
         'the guide has no such code block',
-        'the demo file does not exist',
+        'the file does not exist',
         'the check has an unknown mode "similar"',
       ],
     );
+  });
+
+  it('reads a file of the repository that a check gives as its path', () => {
+    const repositoryFiles = {
+      ...files,
+      'volto.config.js': 'const addons = [\n  "a",\n  "b",\n];\n',
+      [`${GUIDES}/three.md`]: page(
+        '```js',
+        'const addons = [',
+        '  "a",',
+        '];',
+        '```',
+      ),
+    };
+    const readRepository = (path) => repositoryFiles[path] ?? null;
+    assert.deepEqual(
+      checkGuides({
+        blockCounts: { 'three.md': 1 },
+        checks: [
+          check({
+            guide: 'three.md',
+            lang: 'js',
+            file: undefined,
+            path: 'volto.config.js',
+            mode: 'excerpt',
+          }),
+        ],
+        read: readRepository,
+      }),
+      { problems: [], ran: 1 },
+    );
+    const { problems } = checkGuides({
+      blockCounts: { 'one.md': 1 },
+      checks: [check({ file: undefined, path: 'gone.js' })],
+      read,
+    });
+    assert.deepEqual(problems, [
+      'docs/docs/how-to-guides/one.md, code block 1 (starts at line 4) does not show gone.js: the file does not exist',
+    ]);
+  });
+
+  it('accepts a guide without code blocks, and reports a block added to it', () => {
+    const empty = { [`${GUIDES}/four.md`]: page('# Four', '', 'Text.', '') };
+    const readEmpty = (path) => empty[path] ?? null;
+    assert.deepEqual(
+      checkGuides({
+        blockCounts: { 'four.md': 0 },
+        checks: [],
+        read: readEmpty,
+      }),
+      { problems: [], ran: 0 },
+    );
+    const { problems } = checkGuides({
+      blockCounts: { 'one.md': 0 },
+      checks: [],
+      read,
+    });
+    assert.match(problems[0], /one.md has 1 code blocks, the check expects 0/);
   });
 
   it('reports a guide whose code blocks it cannot read', () => {
