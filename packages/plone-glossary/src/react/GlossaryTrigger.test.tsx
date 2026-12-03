@@ -601,6 +601,26 @@ describe('popover behavior', () => {
     expect(image.contains(dialog)).toBe(false);
   });
 
+  it('positions its popover against the body when an element of a definition shadows document.body', async () => {
+    // As above, an own property of the document stands in for the image.
+    const { user, button } = setup();
+    const image = document.createElement('img');
+    document.body.append(image);
+    Object.defineProperty(document, 'body', {
+      value: image,
+      configurable: true,
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'body');
+      image.remove();
+    });
+    // react-aria measures the element it keeps the popover inside.
+    const measured = vi.spyOn(image, 'getBoundingClientRect');
+    await user.click(button);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(measured).not.toHaveBeenCalled();
+  });
+
   it('keeps broken definition markup inside its definition', async () => {
     const { user, button } = setup({
       definitions: ['<p>offen <b>fett', '<p>zu</div></span></li></ol> danach'],

@@ -12,6 +12,7 @@ import {
   Popover,
   PopoverContext,
   Pressable,
+  type PopoverProps,
 } from 'react-aria-components';
 import { documentBody } from './dom';
 import { PlainText } from './PlainText';
@@ -270,12 +271,22 @@ export function GlossaryTrigger({
   // One definition is shown as it is, several as a list.
   const [first, ...others] = definitions;
 
-  // react-aria places the popover in `document.body` and keeps it inside
-  // its bounds. A definition with an image named `body` replaces
-  // `document.body` while its popover is open, see `documentBody`: the next
-  // popover would go into that image, and positioning against it never
-  // settles. The popover gets the body itself, read while it is open.
+  // react-aria renders the popover into `document.body` and positions it
+  // within the bounds of `document.body`. A definition with an image named
+  // `body` replaces `document.body` once it is inserted, see `documentBody`:
+  // react-aria would move the open popover into that image, where nothing
+  // is displayed, and would position it against the image, above its
+  // trigger with a small maximum height. The popover gets the body itself
+  // for both, read while it is open.
+  // `UNSTABLE_portalContainer` is deprecated in favor of react-aria's
+  // `UNSAFE_PortalProvider`, which react-aria-components does not export.
+  // When a version drops the prop, this type stops compiling: then add
+  // `react-aria` as a peer dependency and wrap the popover in that provider.
   const body = mode === 'closed' ? null : documentBody();
+  const inBody: Pick<
+    PopoverProps,
+    'boundaryElement' | 'UNSTABLE_portalContainer'
+  > = body ? { boundaryElement: body, UNSTABLE_portalContainer: body } : {};
 
   return (
     // `aria-expanded` and `aria-controls` follow every open popover, also one
@@ -331,9 +342,7 @@ export function GlossaryTrigger({
           key={pins}
           ref={popoverRef}
           triggerRef={triggerRef}
-          {...(body
-            ? { boundaryElement: body, UNSTABLE_portalContainer: body }
-            : {})}
+          {...inBody}
           className="glossary-popover"
           isNonModal
           isOpen={mode !== 'closed'}

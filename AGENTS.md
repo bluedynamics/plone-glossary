@@ -54,6 +54,7 @@ Dependencies:
 - The package has no `dependencies` of its own. Every imported third-party library is listed in `peerDependencies`.
 - Peer ranges follow Volto 19.5.1. Use only APIs that exist there.
 - A new dependency, including a development dependency, needs a written justification in the commit message. A few lines of code are not a justification. The same holds for an override of a tool's version in the root `package.json`.
+- The popover passes react-aria-components' `UNSTABLE_portalContainer`, which is deprecated and outside semver. Its type in `GlossaryTrigger.tsx` stops compiling when a version drops it; then add `react-aria` as a peer dependency and use its `UNSAFE_PortalProvider` instead.
 
 Decisions that were made on purpose.
 Do not change them without the maintainer:

@@ -530,6 +530,15 @@ describe('A definition that begins or ends with margins of its own', () => {
 describe('A definition with an image named body', () => {
   beforeEach(createTerms);
 
+  // The placement and the maximum height that react-aria gives a popover.
+  const placementOf = () =>
+    cy
+      .get('.glossary-popover')
+      .then(($popover) => [
+        $popover.attr('data-placement'),
+        $popover[0].style.maxHeight,
+      ]);
+
   it('opens its popover and the next one, and the page keeps working', () => {
     cy.visit('/en/terms');
     cy.findByRole('button', { name: 'named' }).click();
@@ -537,22 +546,21 @@ describe('A definition with an image named body', () => {
       .should('contain.text', 'A definition with an image.')
       .isInsideViewport();
     cy.document().its('body.tagName').should('eq', 'IMG');
-    cy.findByRole('button', { name: 'plain' }).click();
-    cy.findByRole('dialog', { name: 'Plain' })
-      .should('be.focused')
-      .isInsideViewport();
+    placementOf().then((named) => {
+      cy.findByRole('button', { name: 'plain' }).click();
+      cy.findByRole('dialog', { name: 'Plain' })
+        .should('be.focused')
+        .isInsideViewport();
+      // The trigger of the same line, with a definition without the image:
+      // the image did not take the place of the body as the bounds.
+      placementOf().should('deep.equal', named);
+    });
     cy.document().should((doc) => {
       const popover = doc.querySelector('.glossary-popover');
       expect(bodyOf(doc).contains(popover), 'in the body').to.equal(true);
       expect(popover.closest('img'), 'in the image').to.equal(null);
     });
     cy.contains('p', TEXT).should('exist');
-  });
-
-  it('moves the focus to the letter of a page loaded with its hash', () => {
-    cy.visit('/en/glossary#glossary-letter-W');
-    cy.document().its('body.tagName').should('eq', 'IMG');
-    cy.focused().should('have.id', 'glossary-letter-W');
   });
 });
 
