@@ -1,6 +1,12 @@
 version: 2
 updates:
 
+  # The workflows pin every action and every workflow of plone/meta to a
+  # commit, with its release as a comment, such as "# v7.0.1". For such a pin
+  # Dependabot proposes the commit of the newest release and rewrites the
+  # comment. plone/meta is pinned to a commit of its branch 2.x, which carries
+  # no release tag, with the comment "# 2.x": for it Dependabot proposes the
+  # newest commit of that branch and keeps the comment.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

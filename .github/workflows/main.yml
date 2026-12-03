@@ -8,6 +8,9 @@ on:
   workflow_dispatch:
 
 # The jobs and the plone/meta workflows they call only read the repository.
+# Actions and plone/meta are pinned to commits, see .github/dependabot.yml.
+# The pins do not reach inside plone/meta: its workflows and actions call
+# further actions by tags, and its own actions by its branch 2.x.
 permissions:
   contents: read
 
@@ -19,7 +22,7 @@ jobs:
 
   code-analysis:
     name: "Code analysis checks"
-    uses: plone/meta/.github/workflows/frontend-code.yml@2.x
+    uses: plone/meta/.github/workflows/frontend-code.yml@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
     needs:
         - config
     with:
@@ -31,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         node-version: ["24.x", "26.x"]
-    uses: plone/meta/.github/workflows/frontend-unit.yml@2.x
+    uses: plone/meta/.github/workflows/frontend-unit.yml@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
     needs:
         - config
     with:
@@ -46,12 +49,12 @@ jobs:
       VOLTO_FLOOR: "19.5.1"
     steps:
       - name: Main checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Use Node.js 24.x
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.x"
 
@@ -90,7 +93,7 @@ jobs:
 
   i18n:
     name: "Run i18n checks"
-    uses: plone/meta/.github/workflows/frontend-i18n.yml@2.x
+    uses: plone/meta/.github/workflows/frontend-i18n.yml@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
     needs:
         - config
     with:
@@ -98,7 +101,7 @@ jobs:
 
   acceptance:
     name: "Run acceptance tests"
-    uses: plone/meta/.github/workflows/frontend-acceptance.yml@2.x
+    uses: plone/meta/.github/workflows/frontend-acceptance.yml@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
     needs:
         - config
     with:
@@ -113,21 +116,21 @@ jobs:
       - config
     steps:
       - name: Main checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup uv
-        uses: plone/meta/.github/actions/setup_uv@2.x
+        uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
 
       - name: Setup codebase
-        uses: plone/meta/.github/actions/setup_frontend@2.x
+        uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
         with:
           node-version: ${{ needs.config.outputs.node-version }}
 
       - name: Cache Cypress binary
         id: cache-cypress-binary
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/Cypress
           key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -140,7 +143,7 @@ jobs:
       - name: Show the browsers that Cypress finds
         run: pnpm --filter @plone/volto exec cypress info
 
-      - uses: JarvusInnovations/background-action@v2
+      - uses: JarvusInnovations/background-action@1f5e5fa2462e48a95f97b54b4842d076d1008e3b # v2.0.0
         name: Start servers
         with:
           run: |
@@ -159,13 +162,13 @@ jobs:
       - name: Run acceptance tests in Firefox
         run: make ci-acceptance-test ACCEPTANCE_BROWSER=firefox
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: cypress-screenshots-acceptance-firefox
           path: acceptance/cypress/screenshots
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: cypress-videos-acceptance-firefox
@@ -186,21 +189,21 @@ jobs:
         browser: [electron, firefox]
     steps:
       - name: Main checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup uv
-        uses: plone/meta/.github/actions/setup_uv@2.x
+        uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
 
       - name: Setup codebase
-        uses: plone/meta/.github/actions/setup_frontend@2.x
+        uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
         with:
           node-version: ${{ needs.config.outputs.node-version }}
 
       - name: Cache Cypress binary
         id: cache-cypress-binary
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/Cypress
           key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -213,7 +216,7 @@ jobs:
       - name: Show the browsers that Cypress finds
         run: pnpm --filter @plone/volto exec cypress info
 
-      - uses: JarvusInnovations/background-action@v2
+      - uses: JarvusInnovations/background-action@1f5e5fa2462e48a95f97b54b4842d076d1008e3b # v2.0.0
         name: Start servers
         with:
           run: |
@@ -232,13 +235,13 @@ jobs:
       - name: Run the acceptance tests with caching
         run: make ci-acceptance-test-caching ACCEPTANCE_BROWSER=${{ matrix.browser }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: cypress-screenshots-acceptance-caching-${{ matrix.browser }}
           path: acceptance/cypress/screenshots
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: cypress-videos-acceptance-caching-${{ matrix.browser }}

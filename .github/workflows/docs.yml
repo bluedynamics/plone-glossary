@@ -36,12 +36,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup uv
-        uses: plone/meta/.github/actions/setup_uv@2.x
+        uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
 
       - name: Build HTML, a warning fails the build
         run: make docs-html
@@ -51,7 +51,7 @@ jobs:
 
       - name: Upload the site for GitHub Pages
         if: ${{ github.event_name != 'pull_request' }}
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs/_build/html
 
@@ -62,12 +62,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup uv
-        uses: plone/meta/.github/actions/setup_uv@2.x
+        uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
 
       - name: Check links
         run: make docs-linkcheckbroken
@@ -87,4 +87,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

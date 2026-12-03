@@ -22,13 +22,13 @@ jobs:
     needs:
       - config
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Fetch all history
           fetch-depth: '0'
 
       - name: Setup uv
-        uses: plone/meta/.github/actions/setup_uv@2.x
+        uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
         with:
           working-directory: '.'
 
@@ -45,7 +45,7 @@ jobs:
       - name: "Report check"
         if: ${{ always() }}
         run: |
-          echo '# Workflow Report' >> $GITHUB_STEP_SUMMARY
-          echo '| Job ID | Conclusion |' >> $GITHUB_STEP_SUMMARY
-          echo '| --- | --- |' >> $GITHUB_STEP_SUMMARY
-          echo '| frontend |${{ steps.frontend-changelog.conclusion }} |' >> $GITHUB_STEP_SUMMARY
+          echo '# Workflow Report' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Job ID | Conclusion |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| --- | --- |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| frontend |${{ steps.frontend-changelog.conclusion }} |' >> "$GITHUB_STEP_SUMMARY"
