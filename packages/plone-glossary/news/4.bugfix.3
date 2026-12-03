@@ -1,0 +1,3 @@
+After a login as another person in another tab of the same browser, the tooltips of the first person go away at the next navigation in this tab, and the terms of the new person are requested.
+The package now takes the logged-in person from Volto's cookie `auth_token`, whose token Volto sends with every request, and from Volto's store only without that cookie.
+Before, the terms that only the first person may see stayed on the page for the new person.

@@ -1,5 +1,6 @@
 import { ploneAuth } from '@plone/volto/cypress/support/constants';
 import {
+  API_PATH,
   apiRequest,
   apiUrl,
   createPublished,
@@ -13,6 +14,7 @@ import {
 // after the login it is back, and the page is never reloaded.
 
 const TEXT = 'The climate forecast says rain.';
+const MEMBER_PASSWORD = 'member-secret-1';
 
 describe('Logging out and in', () => {
   beforeEach(() => {
@@ -65,6 +67,64 @@ describe('Logging out and in', () => {
     // One request for each session: the editor, the reader, the editor.
     cy.get('@terms.all').then((calls) => {
       expect(calls, 'requests for the terms of /en').to.have.length(3);
+    });
+  });
+});
+
+describe('Logging in as another person in another tab', () => {
+  beforeEach(() => {
+    apiRequest('POST', '/en/glossary', {
+      '@type': 'Term',
+      id: 'forecast',
+      title: 'Forecast',
+      definition: richText('<p>What the weather will be.</p>'),
+    });
+    ['outlook', 'later'].forEach((id) => {
+      createPublished(
+        '/en',
+        documentWithBlocks(id, id, [
+          ['title', { '@type': 'title' }],
+          ['text', slate(TEXT)],
+        ]),
+      );
+    });
+    // A member may not see the unpublished term.
+    apiRequest('POST', '/@users', {
+      username: 'member',
+      email: 'member@example.org',
+      password: MEMBER_PASSWORD,
+    });
+    cy.loginAsAdmin();
+    cy.intercept('GET', apiUrl('en/@tooltip_terms')).as('terms');
+  });
+
+  /** A navigation inside the app, as a link makes it. */
+  function navigate(path) {
+    cy.window().then((win) => win.appHistory.push(path));
+    cy.location('pathname').should('eq', path);
+  }
+
+  it('hides the terms of the first person at the next navigation in this tab', () => {
+    cy.visit('/en/outlook');
+    cy.findByRole('button', { name: 'forecast' }).should('exist');
+    cy.markWindow();
+    // Another tab logs in as the member: Volto's cookie changes, the store
+    // of this tab keeps the first person's token.
+    cy.request({
+      method: 'POST',
+      url: `${API_PATH}/@login`,
+      headers: { Accept: 'application/json' },
+      body: { login: 'member', password: MEMBER_PASSWORD },
+    })
+      .its('body.token')
+      .then((token) => cy.setCookie('auth_token', token));
+    navigate('/en/later');
+    cy.contains('p', TEXT).should('exist');
+    cy.findByRole('button', { name: 'climate' }).should('exist');
+    cy.findByRole('button', { name: 'forecast' }).should('not.exist');
+    cy.windowIsMarked();
+    cy.get('@terms.all').then((calls) => {
+      expect(calls, 'requests for the terms of /en').to.have.length(2);
     });
   });
 });

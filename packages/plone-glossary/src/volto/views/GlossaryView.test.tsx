@@ -841,6 +841,19 @@ describe('GlossaryView and the session', () => {
     ]);
   });
 
+  it('requests the terms for the user of the cookie auth_token, which another tab set', () => {
+    document.cookie = `auth_token=${jwt({ sub: 'editor', exp: 1796072915 })}; path=/`;
+    onTestFinished(() => {
+      document.cookie =
+        'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    });
+    const store = mockStore({ userSession: { token: null } });
+    render(ui({}, store));
+    expect(store.getActions()).toEqual([
+      expect.objectContaining({ path: '/en/glossary', session: 'editor' }),
+    ]);
+  });
+
   it('requests the terms of "Try again" for the current session', async () => {
     const store = makeStore(reducer);
     store.dispatch({ type: 'TOKEN', token: admin });

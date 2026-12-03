@@ -100,6 +100,16 @@ After a login, the tooltips from the terms for readers who are not logged in sta
 After a login as another person, the terms of the first person are hidden at once.
 A renewal of the login token keeps the terms and requests nothing.
 
+The package takes the logged-in person from Volto's cookie `auth_token`, whose token Volto sends with every request from the browser.
+Without that cookie, it takes the person from the login token in Volto's store.
+A login or a logout in another tab of the same browser changes the cookie.
+It does not change the store of this tab.
+At the next navigation in this tab, Volto takes a new login into its store, or removes a login whose cookie is gone.
+Volto keeps its login when the other tab logs in as another person.
+The package notices that person from the cookie at the next change of Volto's store in this tab.
+It treats the change like a login as another person in this tab.
+{ref}`limits-other-tabs` describes the logins that the package does not notice.
+
 The glossary view requests the terms of its glossary and their definitions in the browser:
 
 - when the store holds no terms for this glossary

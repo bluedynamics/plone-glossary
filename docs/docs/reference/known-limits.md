@@ -198,6 +198,23 @@ The following cases defeat it:
   If such an `__ac` cookie logs a reader in while Volto holds no login token, their requests carry no parameter.
   Only the backend can close this case, for example by keeping caches from storing answers to logged-in requests.
 
+(limits-other-tabs)=
+
+### Logins that the package does not notice
+
+The package follows a login and a logout through Volto's cookie `auth_token`, see {ref}`components-requests`.
+A login or a logout in another tab of the same browser counts from the next navigation in this tab.
+Until then, the page keeps the tooltips that it shows.
+
+The package does not notice a login through Plone's cookie `__ac` alone.
+Plone sets only this cookie when you log in another way than through Volto, for example through Plone's classic user interface on the same domain.
+Plone's session plugin marks the cookie as `HttpOnly`, and scripts cannot read such a cookie.
+The backend answers the package's requests with the terms that you may see.
+The package counts these terms as terms for readers who are not logged in.
+After a logout, they stay on the page until the package requests the terms again for another reason.
+Such a reason is another navigation root or a write.
+Caches may also keep them, see {ref}`limits-caches`.
+
 (limits-popover)=
 
 ## Tooltips and popover

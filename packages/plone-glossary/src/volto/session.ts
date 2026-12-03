@@ -29,9 +29,33 @@ function readSession(token: string): string {
 let lastToken: string | undefined;
 let lastSession: string | undefined;
 
-/** The session of the store's token, `undefined` without a token. */
+/** Volto's login cookie, whose token Volto's API client sends with every request. */
+const LOGIN_TOKEN = /(?:^|;)\s*auth_token=([^;]+)/;
+
+/**
+ * The token of the cookie `auth_token`, if the browser has one that scripts
+ * may read. Without a document, as on the server, or when the browser
+ * blocks reading the cookies, the access throws and there is none.
+ */
+function cookieToken(): string | undefined {
+  try {
+    return LOGIN_TOKEN.exec(document.cookie)?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The session of the requests made now, `undefined` without a login. In the
+ * browser, Volto's API client sends the token of the cookie `auth_token`,
+ * and a login or a logout in another tab changes that cookie and not this
+ * tab's store: the cookie decides while it exists, the store's token
+ * otherwise. On the server, the store holds the token of the page request's
+ * cookie. Read at every store update, so a change of the cookie counts from
+ * the next one, for example a navigation.
+ */
 export function sessionOf(state: StoreState | undefined): string | undefined {
-  const token = state?.userSession?.token;
+  const token = cookieToken() ?? state?.userSession?.token;
   if (!token) return undefined;
   if (token !== lastToken) {
     lastToken = token;

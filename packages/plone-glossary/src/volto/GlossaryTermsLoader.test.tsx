@@ -701,6 +701,50 @@ describe('GlossaryTermsLoader and the session', () => {
     expect(wrappersOf('Wetter')).toHaveLength(0);
   });
 
+  // A login or a logout in another tab of the same browser changes the
+  // cookie auth_token, whose token Volto's API client sends, and not the
+  // store of this tab.
+  function setCookie(token: string | null) {
+    document.cookie = token
+      ? `auth_token=${token}; path=/`
+      : 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  }
+  /** Any change of the store, as a navigation makes one. */
+  function storeChanges(store: Store) {
+    act(() => {
+      store.dispatch({ type: 'NAVIGATION' });
+    });
+  }
+
+  it('follows a login and a logout in another tab from the next change of the store', async () => {
+    onTestFinished(() => setCookie(null));
+    const store = loadedPage(null, [klima]);
+    await screen.findByRole('button', { name: 'Klima' });
+    setCookie(editor);
+    storeChanges(store);
+    expect(termRequests(store)).toHaveLength(2);
+    expect(termRequests(store)[1]).toMatchObject({ session: 'editor' });
+    answerLatest(store, [klima, wetter]);
+    expect(await screen.findByRole('button', { name: 'Wetter' })).toBeTruthy();
+    setCookie(null);
+    storeChanges(store);
+    // Without waiting for any answer.
+    expect(screen.queryByRole('button', { name: 'Wetter' })).toBeNull();
+    expect(termRequests(store)).toHaveLength(3);
+    expect(termRequests(store)[2].session).toBeUndefined();
+  });
+
+  it("hides the terms of the store's user when the cookie belongs to another user", async () => {
+    onTestFinished(() => setCookie(null));
+    const store = loadedPage(admin, [klima, wetter]);
+    await screen.findByRole('button', { name: 'Wetter' });
+    setCookie(editor);
+    storeChanges(store);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(termRequests(store)).toHaveLength(2);
+    expect(termRequests(store)[1]).toMatchObject({ session: 'editor' });
+  });
+
   it('changes nothing and requests nothing when the token of the same user is renewed', async () => {
     const store = loadedPage(admin, [klima, wetter]);
     const trigger = await screen.findByRole('button', { name: 'Wetter' });

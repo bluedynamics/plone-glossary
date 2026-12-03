@@ -86,3 +86,48 @@ describe('sessionOf remembers the last token', () => {
     }
   });
 });
+
+// Volto's API client sends the token of the cookie `auth_token` from the
+// browser. A login or a logout in another tab changes the cookie and not
+// this tab's store.
+describe('sessionOf and the cookie auth_token', () => {
+  const state = (token: string | null) => ({ userSession: { token } });
+  const setCookie = (cookie: string) => {
+    document.cookie = `${cookie}; path=/`;
+    const name = cookie.split('=')[0];
+    onTestFinished(() => {
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+    });
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is the user id in the cookie while the cookie exists', () => {
+    setCookie(`auth_token=${jwt({ sub: 'editor', exp: 1 })}`);
+    expect(sessionOf(state(null))).toBe('editor');
+    expect(sessionOf(state(jwt({ sub: 'admin', exp: 1 })))).toBe('editor');
+    expect(sessionOf(undefined)).toBe('editor');
+  });
+
+  it("is the store's token without the cookie", () => {
+    setCookie('other=1');
+    setCookie(`xauth_token=${jwt({ sub: 'editor', exp: 1 })}`);
+    expect(sessionOf(state(jwt({ sub: 'admin', exp: 1 })))).toBe('admin');
+    expect(sessionOf(state(null))).toBeUndefined();
+  });
+
+  it('reads the cookie among others', () => {
+    setCookie('first=1');
+    setCookie(`auth_token=${jwt({ sub: 'editor', exp: 1 })}`);
+    setCookie('last=2');
+    expect(sessionOf(state(null))).toBe('editor');
+  });
+
+  it("is the store's token when reading the cookies throws", () => {
+    vi.spyOn(document, 'cookie', 'get').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    expect(sessionOf(state(jwt({ sub: 'admin', exp: 1 })))).toBe('admin');
+  });
+});
