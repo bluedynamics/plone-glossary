@@ -116,47 +116,47 @@ Wait until the terminal shows `Volto started at 127.0.0.1:3000`.
 Open `http://localhost:3000` in your browser.
 The start page of the new site opens, with "Plone Site" as its heading.
 
-Click {guilabel}`Log in` in the page header.
+Select {guilabel}`Log in` in the page header.
 Enter `admin` as {guilabel}`Login Name` and `admin` as {guilabel}`Password`.
-Click {guilabel}`Log in`, the arrow in a circle at the lower right of the form.
+Select {guilabel}`Log in`, the arrow in a circle at the lower right of the form.
 Notice the toolbar that appears on the left side of the page.
 
 (tutorial-glossary)=
 
 ## Create a glossary and a term
 
-In the toolbar, click {guilabel}`Add`, the icon of a page with a plus sign.
-Then click {guilabel}`Glossary`.
+In the toolbar, select {guilabel}`Add`, the icon of a page with a plus sign.
+Then select {guilabel}`Glossary`.
 Enter `Glossary` as {guilabel}`Title`.
-Click {guilabel}`Save`, the icon of a floppy disk at the top of the toolbar.
+Select {guilabel}`Save`, the icon of a floppy disk at the top of the toolbar.
 
 The new glossary opens.
 Notice the letters A to Z and the message "This glossary has no terms yet."
 The package renders this view.
 
-In the toolbar, click {guilabel}`Add`, then {guilabel}`Term`.
+In the toolbar, select {guilabel}`Add`, then {guilabel}`Term`.
 Enter `Climate` as {guilabel}`Glossary Term`.
-Click into the field {guilabel}`Definition` and type `The average weather over a long time.`
-Click {guilabel}`Save`.
+In the field {guilabel}`Definition`, type `The average weather over a long time.`
+Select {guilabel}`Save`.
 
 The term opens.
 It shows its title, its definition, and a link back to the glossary.
 
-Click {guilabel}`Back to glossary`.
+Select {guilabel}`Back to glossary`.
 Notice that the glossary now lists `Climate` under the letter C, with its definition.
 
 (tutorial-page)=
 
 ## Write a page
 
-Click the Plone logo in the page header to go to the start page.
-In the toolbar, click {guilabel}`Add`, then {guilabel}`Page`.
+Select the Plone logo in the page header to go to the start page.
+In the toolbar, select {guilabel}`Add`, then {guilabel}`Page`.
 
 The cursor is in the title of the new page.
 Type `Weather` and press {kbd}`Enter`.
 The cursor moves to a new text block.
 Type `The climate of a region changes slowly.`
-Click {guilabel}`Save`.
+Select {guilabel}`Save`.
 
 The page shows your title and your sentence.
 Notice that the word "climate" has a dotted underline.
