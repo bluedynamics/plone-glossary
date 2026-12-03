@@ -30,9 +30,10 @@
 // For check 5 it reads the staged tarball first, then sets up a checkout of
 // the released commit of its own exactly as the release workflow's pack job
 // does, and packs it: Volto at the tag that mrs.developer.json pins, an
-// install without scripts for the package, and pnpm's pack. The only code
-// of the commit that runs is what check 2 shows: .pnpmfile.cjs, and the
-// package's prepack and postpack.
+// install without scripts for the package, and the pack of pack.mjs, which
+// runs no script either. The only code of the commit that runs is
+// .pnpmfile.cjs, which pnpm loads in the install and in the pack, and
+// nothing of a dependency runs.
 //
 // It only reads: git, which fetches origin into the clone and Volto into
 // its own checkout, `gh run list`, `npm view`, `npm stage list`,
@@ -73,7 +74,10 @@ import {
   prereleaseOf,
 } from './dist-tag.mjs';
 import { isMain } from './main.mjs';
+import { COREPACK_SETTINGS, pack as packPackage } from './pack.mjs';
 import { compareContents, readTarball, sameData } from './tarball.mjs';
+
+export { COREPACK_SETTINGS };
 
 // What the pack job of the workflow, or your own setup and pack, runs or
 // reads: the paths of check 2. make install runs the Makefile.
@@ -144,8 +148,8 @@ const GIT_OPTIONS = [
 const DIFF = ['diff', '--stat', '--no-ext-diff', '--no-textconv'];
 
 // The commands of the pack job of .github/workflows/release.yml, after `git`
-// and `corepack`; a test compares them with the workflow. The Volto commands
-// run in the checkout, the pack in the package's folder.
+// and `corepack`; a test compares them with the workflow. They run in the
+// checkout. The pack is pack.mjs, which the workflow runs too.
 export const PACK_JOB = {
   voltoInit: ['init', '--quiet', 'core'],
   voltoFetch: (url, tag) => [
@@ -177,7 +181,6 @@ export const PACK_JOB = {
     '--filter',
     PACKAGE_NAME,
   ],
-  pack: (destination) => ['pnpm', 'pack', '--pack-destination', destination],
 };
 
 // What decides the code that the setup and the pack of check 5 run: these
@@ -194,18 +197,6 @@ const PACK_CODE_FILES = [
 ];
 const PACK_CODE_FIELDS = ['scripts', 'packageManager', 'pnpm', 'devEngines'];
 const MANIFESTS = ['package.json', `${PACKAGE_DIR}/package.json`];
-
-// corepack starts with these settings and none of the shell's: no
-// .corepack.env of the project or of a folder above it is read, and no
-// prompt waits. Each run also gets a new, empty COREPACK_HOME, so that
-// corepack downloads the pnpm that packageManager pins and checks it
-// against its hash: corepack 0.36 reuses a pnpm it has downloaded before
-// without checking that hash. The release workflow sets COREPACK_ENV_FILE
-// too, see the test of PACK_JOB.
-export const COREPACK_SETTINGS = {
-  COREPACK_ENV_FILE: '0',
-  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
-};
 
 export const USAGE =
   'Usage: node <clone>/scripts/release/verify-staged.mjs <version> <stage-id> --commit <released commit> [--anchor <commit>] [--reviewed-pack-code]';
@@ -1023,7 +1014,7 @@ export async function verifyStaged({
       [
         ...(changed.length > 0 ? changed : ['(no changes)']),
         'Expect the version in both package.json files, and pnpm-lock.yaml when dependencies changed.',
-        `Read every other change with git diff ${anchorCommit} ${commit} -- <path>; in package.json look at scripts (prepack, postpack), files, publishConfig, and packageManager.`,
+        `Read every other change with git diff ${anchorCommit} ${commit} -- <path>; in package.json look at files, publishConfig, packageManager, and the dependencies.`,
       ],
     );
   }
@@ -1111,8 +1102,9 @@ export async function verifyStaged({
   async function packAndCompare() {
     // The gate: nothing of the commit runs while what decides its pack code
     // changed since the anchor and the maintainer has not said that he read
-    // those changes. The lockfile changes with dependencies; the install
-    // runs no scripts, and check 2 shows it.
+    // those changes. The lockfile changes with dependencies; the install and
+    // the pack run no script, so no code of a dependency runs, and check 2
+    // shows it.
     const packCode = await cloneGit(
       'diff',
       '--name-only',
@@ -1180,7 +1172,7 @@ export async function verifyStaged({
     );
     if (lines(lockfile.stdout).length > 0) {
       gateNotes.push(
-        'pnpm-lock.yaml changed since the anchor; the install runs no scripts, and check 2 shows the change.',
+        'pnpm-lock.yaml changed since the anchor; the install and the pack run no script, so no code of a dependency runs, and check 2 shows the change.',
       );
     }
 
@@ -1321,8 +1313,11 @@ export async function verifyStaged({
     }
 
     // Only now does the commit's code run: pnpm, which packageManager pins
-    // by its hash, runs .pnpmfile.cjs in the install, and the package's
-    // prepack and postpack in the pack.
+    // by its hash, loads .pnpmfile.cjs in the install and in the pack. corepack
+    // starts with none of the shell's COREPACK_ settings and with a new, empty
+    // home, so that it downloads the pinned pnpm and checks it against its
+    // hash: corepack 0.36 reuses a pnpm it has downloaded before without
+    // checking that hash.
     folders.corepack = makeFolder('verify-staged-corepack-');
     const env = {
       ...Object.fromEntries(
@@ -1342,10 +1337,18 @@ export async function verifyStaged({
       return;
     }
     folders.pack = makeFolder('verify-staged-pack-');
-    const pack = await exec('corepack', PACK_JOB.pack(folders.pack), {
-      cwd: join(checkout, PACKAGE_DIR),
-      env,
-    });
+    let pack;
+    try {
+      pack = await packPackage({
+        root: checkout,
+        destination: folders.pack,
+        exec,
+        env,
+      });
+    } catch (error) {
+      record('5', 'fail', 'The pack failed.', [error.message]);
+      return;
+    }
     if (pack.status !== 0) {
       record('5', 'fail', 'pnpm pack failed.', said(pack));
       return;
@@ -1418,7 +1421,8 @@ export async function verifyStaged({
         ...notes,
         ...gateNotes,
         `The pack ran in a checkout of ${commit} of its own, with Volto ${voltoTag} at the tag that mrs.developer.json pins, installed with ${PACK_JOB.install.join(' ')}, by the pnpm that packageManager pins, which corepack downloaded into a new home and checked.`,
-        "It ran the commit's .pnpmfile.cjs, prepack, and postpack, with the configuration that check 2 shows. Their changes since the anchor are what --reviewed-pack-code confirms.",
+        'It copied README.md and LICENSE into the package and packed with pnpm pack --config.ignore-scripts=true: no script of the package or of a dependency ran.',
+        "It ran the commit's .pnpmfile.cjs, with the configuration that check 2 shows. Their changes since the anchor are what --reviewed-pack-code confirms.",
       ],
     );
   }

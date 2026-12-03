@@ -65,6 +65,12 @@ describe('the release scripts started through a symlinked path', () => {
     );
   });
 
+  it('pack.mjs reports its usage', () => {
+    const result = run('pack.mjs');
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /Usage: node scripts\/release\/pack.mjs/);
+  });
+
   it('dist-tag.mjs prints the dist-tag', () => {
     const view = JSON.stringify({
       versions: ['0.0.0-stage', '1.0.0-alpha.0', '1.0.0-alpha.1'],

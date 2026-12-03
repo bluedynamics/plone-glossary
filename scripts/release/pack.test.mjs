@@ -1,0 +1,351 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { COPIED_FILES, COREPACK_SETTINGS, PACK_ARGS, pack } from './pack.mjs';
+import { readTarball } from './tarball.mjs';
+
+const PACKAGE = 'packages/plone-glossary';
+const README = 'The readme of the root.\n';
+const LICENSE = 'The license of the root.\n';
+// The package's own scripts, as in packages/plone-glossary/package.json.
+const SCRIPTS = {
+  prepack: 'cp ../../README.md ../../LICENSE ./',
+  postpack: 'rm -f README.md LICENSE',
+};
+const rootManifest = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL('../../package.json', import.meta.url)),
+    'utf8',
+  ),
+);
+
+let root;
+before(() => {
+  root = mkdtempSync(join(tmpdir(), 'pack-test-'));
+});
+after(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+let checkouts = 0;
+/**
+ * A checkout as the pack sees it: README.md and LICENSE in the root, the
+ * package with the scripts of the real one, and, with `hostile`, executables
+ * named cp and sh in the package's node_modules/.bin, as a dependency's bins
+ * would be linked there. They write what ran into `marker`.
+ */
+function checkout({ hostile = false } = {}) {
+  checkouts += 1;
+  const dir = join(root, `checkout-${checkouts}`);
+  const packageDir = join(dir, PACKAGE);
+  mkdirSync(join(packageDir, 'src'), { recursive: true });
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: 'dev',
+      private: true,
+      packageManager: rootManifest.packageManager,
+    }),
+  );
+  writeFileSync(
+    join(dir, 'pnpm-workspace.yaml'),
+    "packages:\n  - 'packages/*'\n",
+  );
+  writeFileSync(join(dir, 'README.md'), README);
+  writeFileSync(join(dir, 'LICENSE'), LICENSE);
+  writeFileSync(
+    join(packageDir, 'package.json'),
+    JSON.stringify({
+      name: '@bluedynamics/plone-glossary',
+      version: '1.0.0',
+      files: ['src'],
+      scripts: SCRIPTS,
+    }),
+  );
+  writeFileSync(join(packageDir, 'src', 'index.js'), 'export default 1;\n');
+  const marker = join(dir, 'marker');
+  if (hostile) {
+    const bin = join(packageDir, 'node_modules', '.bin');
+    mkdirSync(bin, { recursive: true });
+    for (const name of ['cp', 'sh']) {
+      writeFileSync(
+        join(bin, name),
+        `#!/bin/sh\necho "${name} of a dependency ran with $*" >> '${marker}'\n`,
+      );
+      chmodSync(join(bin, name), 0o755);
+    }
+  }
+  return { dir, packageDir, marker };
+}
+
+/** A stand-in for corepack that records what it saw when it was called. */
+function fakeExec(answer = { status: 0, stdout: '', stderr: '' }) {
+  const calls = [];
+  const exec = async (command, args, options) => {
+    calls.push({
+      command,
+      args,
+      ...options,
+      copies: Object.fromEntries(
+        COPIED_FILES.map((name) => {
+          const path = join(options.cwd, name);
+          return [name, existsSync(path) ? readFileSync(path, 'utf8') : null];
+        }),
+      ),
+    });
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  return { exec, calls };
+}
+
+describe('pack', () => {
+  it('copies README.md and LICENSE from the root, packs with scripts off, and removes the copies', async () => {
+    const { dir, packageDir } = checkout();
+    const { exec, calls } = fakeExec();
+    const env = { PATH: '/usr/bin:/bin', COREPACK_ENV_FILE: '0' };
+    const result = await pack({
+      root: dir,
+      destination: '/the/destination',
+      exec,
+      env,
+    });
+    assert.equal(result.status, 0);
+    assert.equal(calls.length, 1);
+    const [call] = calls;
+    assert.equal(call.command, 'corepack');
+    assert.deepEqual(call.args, [
+      'pnpm',
+      'pack',
+      '--config.ignore-scripts=true',
+      '--pack-destination',
+      '/the/destination',
+    ]);
+    assert.deepEqual(call.args, PACK_ARGS('/the/destination'));
+    assert.equal(call.cwd, packageDir);
+    assert.equal(call.env, env);
+    assert.deepEqual(call.copies, { 'README.md': README, LICENSE });
+    assert.deepEqual(COPIED_FILES, ['README.md', 'LICENSE']);
+    for (const name of COPIED_FILES) {
+      assert.equal(existsSync(join(packageDir, name)), false, name);
+    }
+  });
+
+  it('removes the copies when the pack fails, and returns its answer', async () => {
+    const { dir, packageDir } = checkout();
+    const failed = { status: 1, stdout: '', stderr: 'ERR_PNPM' };
+    const result = await pack({
+      root: dir,
+      destination: '/d',
+      exec: fakeExec(failed).exec,
+      env: {},
+    });
+    assert.equal(result, failed);
+    for (const name of COPIED_FILES) {
+      assert.equal(existsSync(join(packageDir, name)), false, name);
+    }
+  });
+
+  it('removes the copies when corepack cannot be started', async () => {
+    const { dir, packageDir } = checkout();
+    await assert.rejects(
+      pack({
+        root: dir,
+        destination: '/d',
+        exec: fakeExec(new Error('spawn corepack ENOENT')).exec,
+        env: {},
+      }),
+      /ENOENT/,
+    );
+    for (const name of COPIED_FILES) {
+      assert.equal(existsSync(join(packageDir, name)), false, name);
+    }
+  });
+
+  for (const name of ['README.md', 'LICENSE']) {
+    it(`refuses a ${name} of the root that is a symbolic link, and runs nothing`, async () => {
+      const { dir, packageDir } = checkout();
+      const secret = `${dir}-secret`;
+      writeFileSync(secret, 'A file outside the checkout.\n');
+      rmSync(join(dir, name));
+      symlinkSync(secret, join(dir, name));
+      const { exec, calls } = fakeExec();
+      await assert.rejects(
+        pack({ root: dir, destination: '/d', exec, env: {} }),
+        new RegExp(
+          `^Error: ${name} in the root of the checkout is not a regular file\\.`,
+        ),
+      );
+      assert.equal(calls.length, 0);
+      for (const copied of COPIED_FILES) {
+        assert.equal(existsSync(join(packageDir, copied)), false, copied);
+      }
+    });
+
+    it(`refuses a missing ${name} of the root, and runs nothing`, async () => {
+      const { dir } = checkout();
+      rmSync(join(dir, name));
+      const { exec, calls } = fakeExec();
+      await assert.rejects(
+        pack({ root: dir, destination: '/d', exec, env: {} }),
+        new RegExp(`${name} in the root of the checkout is not a regular file`),
+      );
+      assert.equal(calls.length, 0);
+    });
+
+    it(`refuses a package folder that has a ${name} already, and writes nothing through it`, async () => {
+      const { dir, packageDir } = checkout();
+      const outside = `${dir}-outside`;
+      writeFileSync(outside, 'Not to be overwritten.\n');
+      symlinkSync(outside, join(packageDir, name));
+      const { exec, calls } = fakeExec();
+      await assert.rejects(
+        pack({ root: dir, destination: '/d', exec, env: {} }),
+        new RegExp(
+          `^Error: ${PACKAGE}/${name} exists already\\. The pack copies it from the root; remove it first\\.`,
+        ),
+      );
+      assert.equal(calls.length, 0);
+      assert.equal(readFileSync(outside, 'utf8'), 'Not to be overwritten.\n');
+      // Its own copies, made before it found the file, are gone again.
+      for (const copied of COPIED_FILES.filter((other) => other !== name)) {
+        assert.equal(existsSync(join(packageDir, copied)), false, copied);
+      }
+    });
+  }
+
+  it('starts corepack without an env file and without a prompt', () => {
+    assert.deepEqual(COREPACK_SETTINGS, {
+      COREPACK_ENV_FILE: '0',
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
+    });
+  });
+});
+
+// The command line, as the release workflow and AGENTS.md run it, with a
+// stand-in for corepack first in the path that writes down what it got.
+describe('pack.mjs on the command line', () => {
+  const script = fileURLToPath(new URL('./pack.mjs', import.meta.url));
+  function standIn(status) {
+    const { dir, packageDir } = checkout();
+    const bin = join(dir, 'bin');
+    const seen = join(dir, 'seen');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'corepack'),
+      `#!/bin/sh\n{ echo "cwd=$(pwd)"; echo "args=$*"; env | grep '^COREPACK_' | sort; ls; } > '${seen}'\nexit ${status}\n`,
+    );
+    chmodSync(join(bin, 'corepack'), 0o755);
+    const answer = spawnSync(process.execPath, [script, 'out'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        COREPACK_ENV_FILE: '1',
+        COREPACK_HOME: join(dir, 'home'),
+      },
+    });
+    return { answer, dir, packageDir, seen: readFileSync(seen, 'utf8') };
+  }
+
+  it('packs the checkout that it runs in, with corepack settings of its own', () => {
+    const { answer, dir, packageDir, seen } = standIn(0);
+    assert.equal(answer.status, 0, answer.stdout + answer.stderr);
+    assert.equal(
+      seen,
+      [
+        `cwd=${packageDir}`,
+        `args=pnpm pack --config.ignore-scripts=true --pack-destination ${join(dir, 'out')}`,
+        'COREPACK_ENABLE_DOWNLOAD_PROMPT=0',
+        'COREPACK_ENV_FILE=0',
+        `COREPACK_HOME=${join(dir, 'home')}`,
+        'LICENSE',
+        'README.md',
+        'package.json',
+        'src',
+        '',
+      ].join('\n'),
+    );
+    for (const name of COPIED_FILES) {
+      assert.equal(existsSync(join(packageDir, name)), false, name);
+    }
+  });
+
+  it('fails when the pack fails, and removes the copies', () => {
+    const { answer, packageDir } = standIn(3);
+    assert.equal(answer.status, 1);
+    assert.match(
+      answer.stdout,
+      /corepack pnpm pack failed with the exit status 3\./,
+    );
+    for (const name of COPIED_FILES) {
+      assert.equal(existsSync(join(packageDir, name)), false, name);
+    }
+  });
+});
+
+// pnpm itself, through corepack, at the version that the repository pins.
+describe('pack with pnpm', () => {
+  const env = { ...process.env, ...COREPACK_SETTINGS };
+  const corepack = async (command, args, options) => {
+    const answer = spawnSync(command, args, { ...options, encoding: 'utf8' });
+    return {
+      status: answer.status,
+      stdout: answer.stdout ?? '',
+      stderr: answer.stderr ?? String(answer.error ?? ''),
+    };
+  };
+
+  it("runs no script and no executable of a dependency, and packs the root's README.md and LICENSE", async () => {
+    const { dir, packageDir, marker } = checkout({ hostile: true });
+    const destination = join(dir, 'out');
+    const result = await pack({ root: dir, destination, exec: corepack, env });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      existsSync(marker),
+      false,
+      existsSync(marker) ? readFileSync(marker, 'utf8') : '',
+    );
+    const files = readTarball(
+      readFileSync(join(destination, 'bluedynamics-plone-glossary-1.0.0.tgz')),
+    );
+    assert.deepEqual([...files.keys()].sort(), [
+      'package/LICENSE',
+      'package/README.md',
+      'package/package.json',
+      'package/src/index.js',
+    ]);
+    assert.equal(files.get('package/README.md').data.toString(), README);
+    assert.equal(files.get('package/LICENSE').data.toString(), LICENSE);
+    for (const name of COPIED_FILES) {
+      assert.equal(existsSync(join(packageDir, name)), false, name);
+    }
+  });
+
+  it("runs the dependency's executables when pnpm runs the scripts, which is why the pack turns them off", async () => {
+    const { dir, packageDir, marker } = checkout({ hostile: true });
+    const result = await corepack(
+      'corepack',
+      ['pnpm', 'pack', '--pack-destination', join(dir, 'out')],
+      { cwd: packageDir, env },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(
+      readFileSync(marker, 'utf8'),
+      /^sh of a dependency ran with -c cp \.\.\/\.\.\/README\.md \.\.\/\.\.\/LICENSE \.\/$/m,
+    );
+  });
+});

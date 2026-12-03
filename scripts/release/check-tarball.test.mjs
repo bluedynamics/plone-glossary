@@ -1,8 +1,24 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  NPM_PACK_LIST,
   compareFiles,
+  copyErrors,
+  expectedFiles,
   manifestErrors,
   missingRequiredFiles,
   readPublished,
@@ -112,6 +128,148 @@ describe('missingRequiredFiles', () => {
   });
 });
 
+describe('expectedFiles', () => {
+  it("takes npm's list with scripts off, and README.md and LICENSE, which the pack copies in", () => {
+    const calls = [];
+    const runner = (command, args, options) => {
+      calls.push({ command, args, ...options });
+      return JSON.stringify([
+        { files: [{ path: 'package.json' }, { path: 'src/index.ts' }] },
+      ]);
+    };
+    assert.deepEqual(expectedFiles('packages/x', runner), [
+      'package.json',
+      'src/index.ts',
+      'README.md',
+      'LICENSE',
+    ]);
+    assert.deepEqual(calls, [
+      {
+        command: 'npm',
+        args: ['pack', '--dry-run', '--json', '--ignore-scripts'],
+        cwd: 'packages/x',
+      },
+    ]);
+    assert.deepEqual(NPM_PACK_LIST, calls[0].args);
+  });
+
+  it('names README.md and LICENSE once when npm lists them too', () => {
+    const runner = () =>
+      JSON.stringify([
+        { files: [{ path: 'LICENSE' }, { path: 'package.json' }] },
+      ]);
+    assert.deepEqual(expectedFiles('p', runner), [
+      'LICENSE',
+      'package.json',
+      'README.md',
+    ]);
+  });
+
+  // npm itself, in a package whose prepack and postpack are the real ones,
+  // with a dependency's executables named cp and sh in node_modules/.bin.
+  describe('with npm', () => {
+    let root;
+    before(() => {
+      root = mkdtempSync(join(tmpdir(), 'check-tarball-test-'));
+    });
+    after(() => {
+      rmSync(root, { recursive: true, force: true });
+    });
+    let packages = 0;
+    function hostilePackage() {
+      packages += 1;
+      const dir = join(root, `package-${packages}`);
+      const marker = join(root, `marker-${packages}`);
+      mkdirSync(join(dir, 'src'), { recursive: true });
+      mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({
+          name: '@bluedynamics/plone-glossary',
+          version: '1.0.0',
+          files: ['src'],
+          scripts: {
+            prepack: 'cp ../../README.md ../../LICENSE ./',
+            postpack: 'rm -f README.md LICENSE',
+          },
+        }),
+      );
+      writeFileSync(join(dir, 'src', 'index.js'), 'export default 1;\n');
+      for (const name of ['cp', 'sh']) {
+        const bin = join(dir, 'node_modules', '.bin', name);
+        writeFileSync(
+          bin,
+          `#!/bin/sh\necho "${name} of a dependency ran with $*" >> '${marker}'\n`,
+        );
+        chmodSync(bin, 0o755);
+      }
+      return { dir, marker };
+    }
+    // Its notices go to the test's output, not to the terminal.
+    const quiet = (command, args, options) =>
+      execFileSync(command, args, {
+        ...options,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+    it('runs no script and no executable of a dependency', () => {
+      const { dir, marker } = hostilePackage();
+      assert.deepEqual(expectedFiles(dir, quiet).sort(), [
+        'LICENSE',
+        'README.md',
+        'package.json',
+        'src/index.js',
+      ]);
+      assert.equal(
+        existsSync(marker),
+        false,
+        existsSync(marker) ? readFileSync(marker, 'utf8') : '',
+      );
+    });
+
+    it("runs the dependency's executables when npm runs the scripts, which is why the check turns them off", () => {
+      const { dir, marker } = hostilePackage();
+      quiet('npm', ['pack', '--dry-run', '--json'], { cwd: dir });
+      assert.match(
+        readFileSync(marker, 'utf8'),
+        /^sh of a dependency ran with -c cp \.\.\/\.\.\/README\.md \.\.\/\.\.\/LICENSE \.\/$/m,
+      );
+    });
+  });
+});
+
+describe('copyErrors', () => {
+  const root = {
+    'README.md': Buffer.from('The readme.\n'),
+    LICENSE: Buffer.from('The license.\n'),
+  };
+  const read = (name) => root[name];
+  const contents = (readme, license) =>
+    new Map([
+      ['package/README.md', { mode: 0o644, data: Buffer.from(readme) }],
+      ['package/LICENSE', { mode: 0o644, data: Buffer.from(license) }],
+    ]);
+
+  it("passes copies with the bytes of the root's files", () => {
+    assert.deepEqual(
+      copyErrors(contents('The readme.\n', 'The license.\n'), read),
+      [],
+    );
+  });
+
+  it('names each copy that differs', () => {
+    assert.deepEqual(copyErrors(contents('Other.\n', 'Other.\n'), read), [
+      "The tarball's README.md is not the README.md of the root.",
+      "The tarball's LICENSE is not the LICENSE of the root.",
+    ]);
+  });
+
+  it('leaves a missing copy to the check of required files', () => {
+    assert.deepEqual(copyErrors(new Map(), read), []);
+  });
+});
+
 describe('compareFiles', () => {
   it('passes the same files in any order', () => {
     assert.deepEqual(compareFiles(['b', 'a'], ['a', 'b']), {
@@ -154,6 +312,71 @@ describe('readPublished', () => {
     await assert.rejects(
       readPublished(url, integrity, answer(404, Buffer.alloc(0))),
       /answered 404/,
+    );
+  });
+});
+
+// The whole check, as the release workflow runs it in the root of the
+// checkout, with npm itself for the list of files.
+describe('check-tarball.mjs on the command line', () => {
+  const script = fileURLToPath(new URL('./check-tarball.mjs', import.meta.url));
+  let root;
+  before(() => {
+    root = mkdtempSync(join(tmpdir(), 'check-tarball-cli-'));
+  });
+  after(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  let checkouts = 0;
+  function check(readme) {
+    checkouts += 1;
+    const dir = join(root, `checkout-${checkouts}`);
+    const packageDir = join(dir, 'packages', 'plone-glossary');
+    mkdirSync(join(packageDir, 'src'), { recursive: true });
+    writeFileSync(
+      join(dir, 'mrs.developer.json'),
+      JSON.stringify({ core: { tag: voltoVersion } }),
+    );
+    writeFileSync(join(dir, 'README.md'), 'The readme.\n');
+    writeFileSync(join(dir, 'LICENSE'), 'The license.\n');
+    const packageJson = manifest({ files: ['src'] });
+    writeFileSync(join(packageDir, 'package.json'), packageJson);
+    writeFileSync(join(packageDir, 'src', 'index.js'), 'export default 1;\n');
+    const folder = join(dir, 'tarball');
+    mkdirSync(folder);
+    writeFileSync(
+      join(folder, tarballName(name, version)),
+      tarball([
+        ['package/package.json', packageJson],
+        ['package/README.md', readme],
+        ['package/LICENSE', 'The license.\n'],
+        ['package/src/index.js', 'export default 1;\n'],
+      ]),
+    );
+    return spawnSync(process.execPath, [script, folder, version], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GITHUB_ACTIONS: '',
+        GITHUB_OUTPUT: '',
+        PUBLISHED_TARBALL: '',
+      },
+    });
+  }
+
+  it('passes a tarball as pack.mjs writes it', () => {
+    const answer = check('The readme.\n');
+    assert.equal(answer.status, 0, answer.stdout + answer.stderr);
+    assert.match(answer.stdout, /Files: 4, as npm would pack \(4\)\./);
+  });
+
+  it("fails a tarball whose README.md is not the root's", () => {
+    const answer = check('Another readme.\n');
+    assert.equal(answer.status, 1);
+    assert.match(
+      answer.stdout,
+      /The tarball's README\.md is not the README\.md of the root\./,
     );
   });
 });

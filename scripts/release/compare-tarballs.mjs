@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Compares the contents of two npm tarballs, such as a staged tarball from
-// `npm stage download` and a `pnpm pack` of the tag on your own machine:
+// `npm stage download` and a pack of the tag with pack.mjs on your machine:
 //   node scripts/release/compare-tarballs.mjs <first.tgz> <second.tgz>
 // Their shasums may differ, because pnpm writes the replaced workspace:
 // entries of devDependencies in a random order; tarball.mjs says what counts,

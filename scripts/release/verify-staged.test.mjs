@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tarball } from './fixtures.mjs';
+import { PACK_ARGS } from './pack.mjs';
 import {
   COREPACK_SETTINGS,
   PACK_INPUTS,
@@ -82,6 +83,10 @@ function release(repository, version, files = {}) {
       name: '@bluedynamics/plone-glossary',
       version,
       files: ['src', '!src/**/*.test.js'],
+      scripts: {
+        prepack: 'cp ../../README.md ../../LICENSE ./',
+        postpack: 'rm -f README.md LICENSE',
+      },
     }),
     ...files,
   })) {
@@ -193,7 +198,9 @@ describe('verify-staged', () => {
       join(origin, 'packages', 'plone-glossary', 'link.js'),
     );
     commits.alpha1 = release(origin, '1.0.0-alpha.1', {
-      '.gitignore': '/core\n',
+      '.gitignore': '/core\nnode_modules\n',
+      'README.md': 'The readme.\n',
+      LICENSE: 'The license.\n',
       'mrs.developer.json': JSON.stringify({
         core: { tag: VOLTO, https: volto },
       }),
@@ -285,12 +292,42 @@ describe('verify-staged', () => {
         world.checkout = options.cwd;
         return world.install?.(options.cwd, world) ?? ok();
       }
-      if (line.startsWith('corepack pnpm pack --pack-destination ')) {
+      const pnpmPack =
+        /^corepack pnpm pack( --config\.ignore-scripts=true)? --pack-destination (\S+)$/.exec(
+          line,
+        );
+      if (pnpmPack) {
+        if (world.packAnswer) return world.packAnswer;
+        // As pnpm: unless scripts are off, it runs prepack and postpack
+        // through a shell that it looks up in a PATH that starts with
+        // node_modules/.bin.
+        const scripts = pnpmPack[1]
+          ? {}
+          : JSON.parse(readFileSync(join(options.cwd, 'package.json'), 'utf8'))
+              .scripts ?? {};
+        const script = (name) =>
+          scripts[name] &&
+          execFileSync('sh', ['-c', scripts[name]], {
+            cwd: options.cwd,
+            env: {
+              ...options.env,
+              PATH: `${join(options.cwd, 'node_modules', '.bin')}:${options.env.PATH}`,
+            },
+            stdio: 'ignore',
+          });
+        script('prepack');
+        world.atPack = Object.fromEntries(
+          ['README.md', 'LICENSE'].map((name) => {
+            const path = join(options.cwd, name);
+            return [name, existsSync(path) ? readFileSync(path, 'utf8') : null];
+          }),
+        );
         writeFileSync(
-          join(args[3], `bluedynamics-plone-glossary-${world.version}.tgz`),
+          join(pnpmPack[2], `bluedynamics-plone-glossary-${world.version}.tgz`),
           world.localTarball,
         );
         world.afterPack?.(options.cwd, world);
+        script('postpack');
         return ok();
       }
       throw new Error(`An unexpected command: ${line}`);
@@ -508,8 +545,13 @@ describe('verify-staged', () => {
       );
       assert.match(
         details,
-        /It ran the commit's \.pnpmfile\.cjs, prepack, and postpack, with the configuration that check 2 shows\./,
+        /It copied README\.md and LICENSE into the package and packed with pnpm pack --config\.ignore-scripts=true: no script of the package or of a dependency ran\./,
       );
+      assert.match(
+        details,
+        /It ran the commit's \.pnpmfile\.cjs, with the configuration that check 2 shows\./,
+      );
+      assert.doesNotMatch(details, /prepack|postpack/);
     });
 
     it('reads the provenance from the registry, for the previous release', () => {
@@ -692,6 +734,18 @@ describe('verify-staged', () => {
         pack.cwd,
         join(outcome.world.checkout, 'packages', 'plone-glossary'),
       );
+    });
+
+    it("packs as pack.mjs does: the commit's README.md and LICENSE copied in, pnpm with scripts off", () => {
+      const pack = outcome.calls.find(
+        ({ command, args }) => command === 'corepack' && args[1] === 'pack',
+      );
+      assert.deepEqual(pack.args, PACK_ARGS(pack.args.at(-1)));
+      assert.ok(pack.args.includes('--config.ignore-scripts=true'));
+      assert.deepEqual(outcome.world.atPack, {
+        'README.md': 'The readme.\n',
+        LICENSE: 'The license.\n',
+      });
     });
 
     it('removes its checkout and its folder for npm at the end, and keeps the tarballs', () => {
@@ -1465,6 +1519,40 @@ describe('verify-staged', () => {
       assert.equal(outcome.statuses[5], 'pass', outcome.text);
     });
 
+    it('keeps the gate open for keys reordered inside a field, and closes it for a changed value', async () => {
+      const manifestOf = (work) =>
+        join(work, 'packages', 'plone-glossary', 'package.json');
+      const reordered = await verify(
+        releaseWith((work) => {
+          const manifest = JSON.parse(readFileSync(manifestOf(work), 'utf8'));
+          manifest.scripts = Object.fromEntries(
+            Object.entries(manifest.scripts).reverse(),
+          );
+          assert.deepEqual(Object.keys(manifest.scripts), [
+            'postpack',
+            'prepack',
+          ]);
+          writeFileSync(manifestOf(work), JSON.stringify(manifest));
+        }),
+      );
+      assert.equal(reordered.statuses[5], 'pass', reordered.text);
+      const changed = await verify(
+        releaseWith((work) => {
+          const manifest = JSON.parse(readFileSync(manifestOf(work), 'utf8'));
+          manifest.scripts = {
+            postpack: manifest.scripts.postpack,
+            prepack: `${manifest.scripts.prepack} CHANGELOG.md`,
+          };
+          writeFileSync(manifestOf(work), JSON.stringify(manifest));
+        }),
+      );
+      assert.equal(changed.statuses[5], 'fail');
+      assert.deepEqual(changed.byCheck('5')[0].details, [
+        'packages/plone-glossary/package.json: scripts',
+      ]);
+      assert.equal(changed.ran('corepack'), false);
+    });
+
     it('runs the pack after a change of the lockfile, and says so', async () => {
       const outcome = await verify(
         releaseWith((work) =>
@@ -1474,7 +1562,7 @@ describe('verify-staged', () => {
       assert.equal(outcome.statuses[5], 'pass', outcome.text);
       assert.match(
         outcome.byCheck('5')[0].details.join('\n'),
-        /pnpm-lock\.yaml changed since the anchor/,
+        /pnpm-lock\.yaml changed since the anchor; the install and the pack run no script, so no code of a dependency runs/,
       );
     });
 
@@ -1695,6 +1783,69 @@ describe('verify-staged', () => {
       assert.match(outcome.text, /ERR_PNPM_OUTDATED_LOCKFILE/);
     });
 
+    it('runs no executable of a dependency in the pack, such as one named sh or cp', async () => {
+      const marker = join(root, 'a-dependency-ran');
+      const outcome = await verify({
+        world: {
+          // The install links the executables of the package's dependencies
+          // into its node_modules/.bin, as pnpm does.
+          install: (cwd) => {
+            const bin = join(
+              cwd,
+              'packages',
+              'plone-glossary',
+              'node_modules',
+              '.bin',
+            );
+            mkdirSync(bin, { recursive: true });
+            for (const name of ['cp', 'sh']) {
+              writeFileSync(
+                join(bin, name),
+                `#!/bin/sh\necho "${name} ran with $*" >> '${marker}'\n`,
+              );
+              chmodSync(join(bin, name), 0o755);
+            }
+            return undefined;
+          },
+        },
+      });
+      assert.equal(
+        existsSync(marker),
+        false,
+        existsSync(marker) ? readFileSync(marker, 'utf8') : '',
+      );
+      assert.equal(outcome.statuses[5], 'pass', outcome.text);
+    });
+
+    it('fails when the pack fails', async () => {
+      const outcome = await verify({
+        world: {
+          packAnswer: { status: 1, stdout: '', stderr: 'ERR_PNPM_PACK_FAILED' },
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(outcome.text, /^FAIL {2}Check 5: pnpm pack failed\./m);
+      assert.match(outcome.text, /ERR_PNPM_PACK_FAILED/);
+    });
+
+    it('fails, and packs nothing, when the package folder has a README.md before the pack', async () => {
+      const outcome = await verify({
+        world: {
+          install: (cwd) => {
+            write(cwd, 'packages/plone-glossary/README.md', 'Planted.\n');
+            return undefined;
+          },
+        },
+      });
+      assert.equal(outcome.statuses[5], 'fail');
+      assert.match(outcome.text, /^FAIL {2}Check 5: The pack failed\./m);
+      assert.match(
+        outcome.text,
+        /packages\/plone-glossary\/README\.md exists already/,
+      );
+      assert.equal(outcome.ran('corepack', 'pnpm pack'), false);
+    });
+
     it('fails when the files field has a pattern that it cannot follow', async () => {
       const outcome = await verify({
         world: {
@@ -1786,10 +1937,10 @@ describe('verify-staged', () => {
       'an untracked file': [
         (checkout) =>
           writeFileSync(
-            join(checkout, 'packages/plone-glossary/LICENSE'),
+            join(checkout, 'packages/plone-glossary/NOTICE'),
             'MIT\n',
           ),
-        /\?\? packages\/plone-glossary\/LICENSE/,
+        /\?\? packages\/plone-glossary\/NOTICE/,
       ],
       'a change that the index hides from git status': [
         (checkout) => {
@@ -2247,13 +2398,25 @@ describe('PACK_INPUTS', () => {
 });
 
 describe('PACK_JOB', () => {
+  const workflow = readFileSync(
+    fileURLToPath(
+      new URL('../../.github/workflows/release.yml', import.meta.url),
+    ),
+    'utf8',
+  );
+  // The steps of the job "Check and pack", each as its text without the
+  // comments.
+  const steps = workflow
+    .slice(workflow.indexOf('\n  pack:\n'), workflow.indexOf('\n  stage:\n'))
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n')
+    .split('\n      - name: ')
+    .slice(1);
+  const runs = (pattern) =>
+    steps.flatMap((step, index) => (pattern.test(step) ? [index] : []));
+
   it('runs the commands of the pack job of release.yml', () => {
-    const workflow = readFileSync(
-      fileURLToPath(
-        new URL('../../.github/workflows/release.yml', import.meta.url),
-      ),
-      'utf8',
-    );
     const lines = workflow.split('\n').map((line) =>
       line
         .trim()
@@ -2265,7 +2428,6 @@ describe('PACK_JOB', () => {
       `git ${PACK_JOB.voltoFetch('$volto_url', '$volto_tag').join(' ')}`,
       `git ${PACK_JOB.voltoCheckout('$volto_tag').join(' ')}`,
       `corepack ${PACK_JOB.install.join(' ').replace('@bluedynamics/plone-glossary', '$PACKAGE')}`,
-      `corepack ${PACK_JOB.pack('$RUNNER_TEMP/tarball').join(' ')}`,
     ];
     for (const line of expected) {
       assert.ok(lines.includes(line), `release.yml runs: ${line}`);
@@ -2286,6 +2448,36 @@ describe('PACK_JOB', () => {
       workflow,
       /volto_tag=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.tag'\)/,
     );
+  });
+
+  it('packs with pack.mjs of the release scripts, as the command does, and runs no pack of its own', () => {
+    const [pack, ...others] = runs(/pack\.mjs/);
+    assert.equal(others.length, 0);
+    assert.match(steps[pack], /\n {8}working-directory: source\n/);
+    assert.match(
+      steps[pack],
+      /\n {10}node \.\.\/tools\/scripts\/release\/pack\.mjs "\$RUNNER_TEMP\/tarball"\n/,
+    );
+    // pnpm pack and npm pack would run the package's scripts. The tarball
+    // check runs npm's with scripts off, see check-tarball.mjs.
+    const commands = steps
+      .map((step) => step.slice(step.indexOf('\n')))
+      .join('\n');
+    assert.doesNotMatch(commands, /pnpm pack|npm pack|pnpm publish/);
+    const [check] = runs(/check-tarball\.mjs/);
+    assert.ok(check > pack);
+  });
+
+  it('gives corepack a new, empty home before any step that runs it', () => {
+    const [home, ...others] = runs(
+      /\n {10}mkdir "\$RUNNER_TEMP\/corepack"\n {10}echo "COREPACK_HOME=\$RUNNER_TEMP\/corepack" >> "\$GITHUB_ENV"\n/,
+    );
+    assert.equal(others.length, 0);
+    const corepack = runs(/corepack pnpm|pack\.mjs/);
+    assert.ok(corepack.length >= 2);
+    assert.ok(corepack.every((index) => index > home));
+    // No env: of the workflow, a job, or a step may set another one.
+    assert.doesNotMatch(workflow, /^\s+COREPACK_HOME:/m);
   });
 });
 

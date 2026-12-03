@@ -10,9 +10,10 @@
 //   a `workspace:` specifier, has a field `tag` or a publishConfig other than
 //   public access (npm would take them as options), or a development
 //   dependency on another Volto than the core entry of mrs.developer.json,
-// - README.md or LICENSE is missing,
-// - the files differ from the list that `npm pack --dry-run` derives from the
-//   `files` field of packages/plone-glossary/package.json,
+// - README.md or LICENSE is missing, or is not the root's file of that name,
+// - the files differ from the list that `npm pack --dry-run --ignore-scripts`
+//   derives from the `files` field of packages/plone-glossary/package.json,
+//   together with README.md and LICENSE, which pack.mjs copies in,
 // - PUBLISHED_TARBALL and PUBLISHED_INTEGRITY are set, as for a dry run of a
 //   version on the registry, and the tarball does not have the contents of
 //   the published one (see tarball.mjs; the bytes may differ).
@@ -24,6 +25,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PACKAGE_DIR, PACKAGE_NAME, PUBLISH_CONFIG } from './constants.mjs';
+import { COPIED_FILES } from './pack.mjs';
 import { report, setOutputs } from './report.mjs';
 import { compareContents, readTarball, sameData } from './tarball.mjs';
 import { isMain } from './main.mjs';
@@ -98,6 +100,48 @@ export function missingRequiredFiles(files) {
   return REQUIRED.filter((file) => !files.includes(file));
 }
 
+const run = (command, args, options = {}) =>
+  execFileSync(command, args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'inherit'],
+    ...options,
+  });
+
+// npm derives the list from the `files` field on its own, with scripts off:
+// it would run the package's prepack and postpack through a PATH that starts
+// with node_modules/.bin, where a dependency's executables are.
+export const NPM_PACK_LIST = [
+  'pack',
+  '--dry-run',
+  '--json',
+  '--ignore-scripts',
+];
+
+/**
+ * The files that a pack of the package at `packageDir` contains: npm's list,
+ * and README.md and LICENSE, which pack.mjs copies in before the pack.
+ */
+export function expectedFiles(packageDir, runner = run) {
+  const [packed] = JSON.parse(
+    runner('npm', NPM_PACK_LIST, { cwd: packageDir }),
+  );
+  return [
+    ...new Set([...packed.files.map((file) => file.path), ...COPIED_FILES]),
+  ];
+}
+
+/**
+ * Errors for each of README.md and LICENSE in the tarball's `contents` (as
+ * readTarball reads them) that is not the file of that name in the root.
+ */
+export function copyErrors(contents, read = readFileSync) {
+  return COPIED_FILES.filter((name) => {
+    const copy = contents.get(`package/${name}`);
+    return copy !== undefined && !copy.data.equals(read(name));
+  }).map((name) => `The tarball's ${name} is not the ${name} of the root.`);
+}
+
 export function compareFiles(expected, actual) {
   const want = new Set(expected);
   const have = new Set(actual);
@@ -127,14 +171,6 @@ export async function readPublished(url, integrity, fetchImpl = fetch) {
   }
   return readTarball(bytes);
 }
-
-const run = (command, args, options = {}) =>
-  execFileSync(command, args, {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'inherit'],
-    ...options,
-  });
 
 async function check(folder, version) {
   const errors = [];
@@ -170,12 +206,9 @@ async function check(folder, version) {
     errors.push(...manifestErrors(manifest, { version, voltoVersion }));
   }
 
-  // npm derives the list from the `files` field on its own; its prepack and
-  // postpack scripts copy README.md and LICENSE in and remove them again.
-  const [packed] = JSON.parse(
-    run('npm', ['pack', '--dry-run', '--json'], { cwd: PACKAGE_DIR }),
-  );
-  const expected = packed.files.map((file) => file.path);
+  errors.push(...copyErrors(contents));
+
+  const expected = expectedFiles(PACKAGE_DIR);
   const { missing, extra } = compareFiles(expected, files);
   if (missing.length > 0) {
     errors.push(

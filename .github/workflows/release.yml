@@ -132,6 +132,15 @@ jobs:
             exit 1
           fi
 
+      # corepack downloads the pnpm that packageManager pins into a new, empty
+      # home and checks it against the pinned hash: corepack 0.36 reuses a
+      # pnpm that it finds in its home without checking it. mkdir fails when
+      # the folder exists.
+      - name: Give corepack a new home
+        run: |
+          mkdir "$RUNNER_TEMP/corepack"
+          echo "COREPACK_HOME=$RUNNER_TEMP/corepack" >> "$GITHUB_ENV"
+
       - name: Check the tag, the versions, main, and the registry
         id: check
         working-directory: source
@@ -164,11 +173,16 @@ jobs:
         working-directory: source
         run: corepack pnpm install --frozen-lockfile --ignore-scripts --filter "$PACKAGE"
 
-      - name: Pack, as pnpm publish does
-        working-directory: source/packages/plone-glossary
+      # pnpm and npm run a package's scripts through a PATH that starts with
+      # node_modules/.bin, where the dependencies' executables are, such as
+      # one named sh or cp. pack.mjs packs with pnpm with scripts off, and
+      # copies README.md and LICENSE in and out itself, as prepack and
+      # postpack do. verify-staged.mjs packs with the same script.
+      - name: Pack, as pnpm publish does, but without scripts
+        working-directory: source
         run: |
           mkdir -p "$RUNNER_TEMP/tarball"
-          corepack pnpm pack --pack-destination "$RUNNER_TEMP/tarball"
+          node ../tools/scripts/release/pack.mjs "$RUNNER_TEMP/tarball"
 
       - name: Check the tarball
         id: tarball
