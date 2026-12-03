@@ -134,6 +134,7 @@ Requests without a login carry no such parameter.
 The backend decides whether caches may keep their answers, see {ref}`limits-caches`.
 The reason is that an editor must see their own change at once.
 Terms of a logged-in session must also not come back from a cache after the logout.
+{ref}`architecture-terms` explains how the terms reach the text and why the package requests them at these times.
 
 (components-glossarytext)=
 
@@ -306,6 +307,7 @@ A script that replaces the content of that element, such as `shave`, removes the
 The text there then loses its tooltips.
 Apply such a script to the element that holds `GlossaryText`, never to the wrapper or to its content.
 {ref}`limits-rewritten-text` describes what happens otherwise.
+{ref}`architecture-browser` explains why the package renders the wrapper.
 
 In a Slate text, `volto-slate` wraps the `span.glossary-text` of a text run in another `span`.
 The `class` attribute of that `span` is empty unless the run has a style.
@@ -374,6 +376,8 @@ The package follows changes of the page.
 It notices content that is added or removed, and changes of the attributes `aria-hidden`, `inert`, `href`, `role`, and `data-glossary`.
 It decides again at most once per animation frame.
 {ref}`limits-page-changes` lists the changes it does not notice.
+{ref}`accessibility-links` and {ref}`accessibility-hidden` explain why links, controls, and hidden content get no tooltips.
+{ref}`architecture-registry` explains why one registry decides for the whole page.
 
 (components-popover)=
 

@@ -213,7 +213,6 @@ They cover the tab order, opening and closing with keys, the return of the focus
 They check that the popover fits a viewport of 320 CSS pixels, as at 400 percent zoom, and that it has no animation.
 The continuous integration runs them in Electron and in Firefox.
 Electron is a Chromium-based browser.
-The project's rules also ask for a local run in Firefox before a change to focus or pointer handling counts as done.
 
 Some checks need a person with a device.
 How a screen reader announces the term and the dialog differs between NVDA, JAWS, VoiceOver, and TalkBack.

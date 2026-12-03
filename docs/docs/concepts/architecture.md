@@ -172,10 +172,11 @@ The alternative would be a case conversion of the package's own.
 
 The package is built and tested for glossaries of up to about 1000 terms.
 Within that size, a crafted set of many terms of several words that share their beginning can still make matching slow.
-Ordinary glossaries are not affected, and the matcher keeps its design for version 1, see {ref}`limits-size`.
-The endpoint for tooltips sends every term on every page.
-A glossary of several thousand terms is outside the design, even before the matcher becomes the bottleneck.
-Supporting such sizes would change the design of the matcher.
+Ordinary glossaries are not affected.
+The matcher keeps its design for version 1.
+A larger glossary is outside the design, even before the matcher becomes the bottleneck.
+The endpoint for tooltips sends every term of a navigation root with all its definitions in one answer.
+Supporting several thousand terms would change the design of the matcher.
 {ref}`limits-size` gives the measurements.
 
 Matching in the text leaf has a limit of its own.
@@ -374,7 +375,7 @@ The package shows no terms of another navigation root, also while the terms of a
 This holds when Volto requests the `navroot` API expander with the content, as its default configuration does.
 A project without it makes every page count as the site root and gets the terms of all languages, see {ref}`limits-navroot-expander`.
 Right after you add content, Volto shows the new content before it has loaded its navigation root.
-The loader waits for it.
+With the expander, the loader waits for it.
 A request for the site root would show the terms of all languages until the right ones arrive.
 
 The old add-on requested the terms once per page load.
@@ -424,7 +425,6 @@ The development policy `plone.volto.cors`, which a site loads on purpose, does n
 It allows `Accept`, `Authorization`, `Content-Type`, `X-Custom-Header`, and `Lock-Token`.
 
 The terms of the glossary view take another path.
-The glossary view differs from the tooltips.
 Its list of terms is the content of the page.
 In the server's HTML, the list is readable without JavaScript and without waiting for a request.
 The old add-on loaded the list in the browser only.

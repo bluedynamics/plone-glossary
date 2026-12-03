@@ -1,16 +1,23 @@
 ---
 myst:
   html_meta:
-    "description": "How to check the glossary tooltips of plone-glossary by hand with a keyboard, screen readers, voice control, and a phone, with expected results and observations to record."
-    "property=og:description": "How to check the glossary tooltips of plone-glossary by hand with a keyboard, screen readers, voice control, and a phone, with expected results and observations to record."
+    "description": "How to check the glossary tooltips of plone-glossary by hand with screen readers, phones, voice control, the mouse, forced colors, and zoom, with expected results and observations to record."
+    "property=og:description": "How to check the glossary tooltips of plone-glossary by hand with screen readers, phones, voice control, the mouse, forced colors, and zoom, with expected results and observations to record."
     "property=og:title": "Test the tooltips by hand"
     "keywords": "Plone, Volto, glossary, accessibility, screen reader, NVDA, JAWS, VoiceOver, TalkBack, manual test"
 ---
 
 # Test the tooltips by hand
 
-This guide shows you how to check the tooltips with a keyboard, a screen reader, and a phone.
-The automated tests of the package cannot run these checks.
+This guide shows you how to check the tooltips by hand where the automated tests of the package cannot.
+It covers these checks:
+
+- screen readers on the desktop, with the keyboard
+- a term inside a link
+- phones, with and without a screen reader
+- voice control
+- selecting text with the mouse
+- forced colors, zoom and text spacing, focus behind a sticky header, and the target size of a term
 
 Each check has two kinds of results.
 An expected result follows from the code of the package.
@@ -241,7 +248,9 @@ Use Firefox on the desktop.
 Expected results:
 
 - Dragging leaves no popover open after you release the mouse button.
-- A double click opens or closes the popover and selects no word.
+- A double click opens the popover with the first click and closes it with the second.
+  The focus then rests on the term.
+  No word is selected.
   {ref}`limits-double-click` describes this limit.
 - The pasted text reads exactly like the paragraph, with no added or missing words around the term.
 

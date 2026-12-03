@@ -127,7 +127,6 @@ The browser keeps answers to requests without a login from one test to the next,
 The continuous integration runs the acceptance tests in Electron and in Firefox.
 Electron is the Chromium-based browser that comes with Cypress.
 The acceptance tests can also run in Chrome and in Chromium.
-The project's rules also ask for a local run in Firefox before a change to focus or pointer handling counts as done.
 The unit tests run in jsdom.
 
 Safari and the browsers of mobile devices are not part of the automated tests.

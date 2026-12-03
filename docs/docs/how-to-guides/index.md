@@ -21,7 +21,7 @@ They assume that you know how to work with Volto and Plone.
 - {doc}`replace-or-wrap-the-trigger` adds to the trigger or replaces it with a component of your own.
 - {doc}`style-the-tooltips` changes the underline, the width, and the colors of the tooltips, including a dark theme.
 - {doc}`migrate-from-volto-slate-glossary` moves a project from `@rohberg/volto-slate-glossary` to this package.
-- {doc}`test-accessibility-by-hand` checks the tooltips with a keyboard, screen readers, voice control, and a phone.
+- {doc}`test-accessibility-by-hand` checks the tooltips with a keyboard, screen readers, voice control, a phone, the mouse, forced colors, and zoom.
 
 ```{toctree}
 :maxdepth: 1

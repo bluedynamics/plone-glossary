@@ -38,6 +38,7 @@ These rules apply to every setting:
 - The package keeps a value that is already set when its own configuration runs.
 - The package reads the settings each time it renders.
 - The default applies to a setting whose value is `undefined` or of another type.
+  The one exception is a single route in `tooltipRoutes`, which counts as a list of one, see {ref}`settings-tooltiproutes`.
 - Keys that the package does not know stay in the object and have no effect.
 
 The following project configuration works whether it runs before or after the package's configuration:
@@ -101,6 +102,8 @@ With an invalid selector, no occurrence becomes a tooltip.
 
 {ref}`components-activation` lists the other conditions for an occurrence to become a tooltip.
 {ref}`limits-page-changes` describes a change of the page that the package does not follow for this selector.
+{ref}`accessibility-main` explains the default.
+{ref}`area-root` shows how to change the area.
 
 (settings-casesensitive)=
 
@@ -172,6 +175,7 @@ Only the value `off` has this effect.
 The package still finds the terms in such an element and wraps each occurrence in `span.glossary-term`.
 The occurrence stays plain text.
 The package follows the attribute when it is added or removed after the page has loaded.
+{ref}`area-exclude` shows how to set the attribute in a view of your own.
 
 (settings-block-views)=
 

@@ -98,6 +98,7 @@ Examples are a collapsed accordion panel or an inactive tab.
 Content hidden with `display: none`, `visibility: hidden`, or the `hidden` attribute is out of the tab order.
 Content hidden in other ways, such as a height of zero, stays in the tab order, and its triggers with it.
 Content marked with `aria-hidden="true"` or `inert` gets no tooltips.
+{ref}`accessibility-hidden` explains why the package follows these attributes and leaves visibility aside.
 
 A carousel that moves its inactive slides out of view hides them in another way.
 The triggers in those slides stay tab stops.
@@ -185,7 +186,10 @@ Caches may also keep them, see {ref}`limits-caches`.
 
 ### Double click on a term
 
-A double click on a term opens and closes its popover and selects no word.
+The first click of a double click on a term opens its popover.
+The second click closes it again.
+The focus then rests on the term.
+No word is selected.
 You can select a term by dragging over it or with the keyboard.
 
 (limits-tab-in-popover)=
