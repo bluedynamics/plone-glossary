@@ -4,7 +4,7 @@
 It also provides the views for a glossary and for a single term.
 Readers open a tooltip with the mouse, by touch, or with the keyboard.
 
-Requirements: Volto 19 from version 19.5.1 on, and `collective.glossary` 3.x in the backend.
+Requirements: Volto 19 from version 19.5.1 on, and `collective.glossary` 3.0.2 or a later version 3 in the backend.
 
 ## Installation
 

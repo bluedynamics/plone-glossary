@@ -8,7 +8,8 @@ An instruction from the maintainer in your session takes precedence over this fi
 
 `@bluedynamics/plone-glossary` provides glossary tooltips and glossary views for Plone.
 Version 1 targets Volto 19, from 19.5.1 on.
-The backend is `collective.glossary` 3.x with its endpoints `@tooltip_terms` and `@glossary_terms`.
+The backend is `collective.glossary` 3.0.2 or a later version 3, with its endpoints `@tooltip_terms` and `@glossary_terms`.
+The compatibility page of the documentation says why no earlier version works.
 The package is a standalone rebuild of `rohberg/volto-slate-glossary`, and it owes that add-on no backward compatibility.
 Support for Plone's next frontend is planned for version 2, so nothing in version 1 may block it.
 

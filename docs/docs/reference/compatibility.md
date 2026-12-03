@@ -70,20 +70,34 @@ Node.js 22 is not tested.
 
 ## Backend
 
-The package reads the glossary from the backend add-on `collective.glossary` 3.x.
+The package reads the glossary from the backend add-on `collective.glossary` 3.0.2 or a later version 3.
 It uses two of its REST API endpoints:
 
 - `@tooltip_terms` for the tooltips, and for the definitions in the glossary view
 - `@glossary_terms` for the list of terms in the glossary view
+
+(compatibility-backend-floor)=
+
+### Why version 3.0.2
 
 The package calls `@tooltip_terms` on the navigation root of the page.
 From version 3.0.1 on, the endpoint returns only the terms below the object it is called on.
 Version 3.0.0 and the versions before 3 return the terms of the whole site.
 With them, every page gets the terms of every glossary of the site, on a multilingual site those of every language.
 
+Version 2 registered a browser layer that versions 3.0.0 and 3.0.1 no longer have.
+On a site that ran version 2, installing another add-on with a browser layer then fails, see [collective.glossary issue 75](https://github.com/collective/collective.glossary/issues/75).
+Version 3.0.2 restores the layer.
+A site that used `@rohberg/volto-slate-glossary` ran version 2 or 3, because the versions before 2 have neither endpoint.
+
+(compatibility-backend-versions)=
+
+### Plone versions and tests
+
+
 `collective.glossary` 3.x declares Plone 6.0 and 6.1, and Python 3.10 to 3.13, in its package metadata on PyPI.
 It does not declare Plone 6.2.
-`collective.glossary` 3.1.0 declares its namespace package with `pkg_resources`, which Plone 6.2 no longer ships.
+Every version 3 of `collective.glossary` declares its namespace package with `pkg_resources`, which Plone 6.2 no longer ships.
 The acceptance setup installs `horse-with-no-namespace` next to it, on Plone 6.2.3.
 That package makes the declaration work.
 

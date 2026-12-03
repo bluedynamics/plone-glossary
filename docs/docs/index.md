@@ -13,7 +13,7 @@ It also provides the views for a glossary and for a single term.
 Readers open a tooltip with the mouse, by touch, or with the keyboard.
 
 The package is an add-on for Volto 19, from version 19.5.1 on.
-It reads the terms from the backend add-on `collective.glossary`, version 3.0.1 or a later version 3.
+It reads the terms from the backend add-on `collective.glossary`, version 3.0.2 or a later version 3.
 The first final version, 1.0.0, follows a series of prerelease versions.
 A version with a suffix, such as `-alpha.1`, is a prerelease.
 The [changelog](https://github.com/bluedynamics/plone-glossary/blob/main/CHANGELOG.md) lists every release and what changed in it.

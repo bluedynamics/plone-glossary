@@ -17,13 +17,13 @@ The package owes the old add-on no backward compatibility.
 
 ## Upgrade the backend first
 
-The package needs `collective.glossary` 3.0.1 or a later version 3 in the backend.
-Older versions send every page the terms of the whole site, on a multilingual site those of every language.
+The package needs `collective.glossary` 3.0.2 or a later version 3 in the backend.
+Older versions send every page the terms of the whole site, or break a site that ran version 2, see {ref}`compatibility-backend-floor`.
 Upgrade the backend before you change the frontend.
 The old add-on reads the same two endpoints, `@tooltip_terms` and `@glossary_terms`, whose answers keep their format in version 3.
 Your current frontend keeps working with the upgraded backend.
 
-1. Require `collective.glossary` 3.0.1 or later in the dependencies of your backend.
+1. Require `collective.glossary` 3.0.2 or later in the dependencies of your backend.
    On Plone 6.2, also add `horse-with-no-namespace`, see {ref}`compatibility-backend`.
 2. Install the dependencies and restart the backend.
 3. Open {menuselection}`Site Setup --> Add-ons`.

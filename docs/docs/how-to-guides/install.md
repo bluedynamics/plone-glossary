@@ -21,8 +21,9 @@ Check these requirements before you start:
 - The project uses Volto 19.5.1 or a later version 19.
 - The project has a policy add-on, as a project from Cookieplone's `project` template has.
   In a project from Cookieplone's `frontend_addon` template, the add-on in the folder {file}`packages/` takes the place of the policy add-on.
-- The Plone site has `collective.glossary` 3.0.1 or a later version 3 installed and activated.
+- The Plone site has `collective.glossary` 3.0.2 or a later version 3 installed and activated.
   See the [README of `collective.glossary`](https://github.com/collective/collective.glossary).
+  {ref}`compatibility-backend-floor` says why older versions do not work.
   On Plone 6.2, the backend also needs `horse-with-no-namespace`, see {ref}`compatibility-backend`.
 - If the backend runs `plone.app.caching`, readers who are not logged in may get the terms from a cache, see {ref}`compatibility-caching`.
 

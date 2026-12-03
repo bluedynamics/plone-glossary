@@ -205,13 +205,14 @@ The text stays readable without tooltips.
 
 ## The backend add-on is missing or too old
 
-The package reads the terms from `collective.glossary` 3.0.1 or a later version 3.
+The package reads the terms from `collective.glossary` 3.0.2 or a later version 3.
 
 To check, look at the status of the request for `tooltip_terms` in the {guilabel}`Network` panel.
 A status of `404` means that the backend has no such endpoint.
 The page then shows plain text and no error message.
 Versions before 3.0.1 answer with the terms of the whole site, whatever the navigation root.
 On a multilingual site, a page then gets tooltips for the terms of every language.
+{ref}`compatibility-backend-floor` says why the package needs 3.0.2.
 Your Plone site lists the installed version of the add-on in {menuselection}`Site Setup --> Add-ons`.
 
 To fix it, install or upgrade `collective.glossary` as {ref}`migrate-backend` describes.
