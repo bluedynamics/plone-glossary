@@ -29,6 +29,7 @@ const blockCounts = {
   'replace-or-wrap-the-trigger.md': 2,
   'style-the-tooltips.md': 2,
   'choose-where-tooltips-appear.md': 3,
+  'troubleshoot-a-missing-tooltip.md': 0,
 };
 
 const checks = [
