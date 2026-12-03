@@ -228,71 +228,87 @@ git describe --exact-match --tags HEAD && git status --short   # the version, th
 - A prerelease dist-tag that points below `latest` is stale. `alpha` points to `1.0.0-alpha.1`, published by hand. Once `npm view` shows the first prerelease from the workflow under `latest`, remove `alpha` with `npm dist-tag rm @bluedynamics/plone-glossary alpha`, which asks for the second factor. After a final version, do the same for `alpha`, `beta`, and `rc`.
 
 Before you approve, check facts that a run cannot write itself.
-Anyone with write access to the repository can start a run that stages, and the trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
+Anyone with write access to the repository can start a run that stages, push or move a tag, and change `main`. The trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
 Check 5 is the decisive one: it compares what npm would publish with your own pack of the tag. The others show a tampered run earlier.
-Check 5 is decisive only together with check 2: your pack runs the tag's `.pnpmfile.cjs` and `prepack`, so check 2 must show them unchanged or reviewed.
-The release scripts that check must not come from the tag under review either: take them from a checkout you trust, the previous release's tag.
+Check 5 is decisive only together with check 2: your setup and your pack run the tag's `Makefile`, `.pnpmfile.cjs`, and `prepack`, so check 2 must show them unchanged or reviewed.
 
-Work in a checkout of the tag that is clean and installed as `make install` leaves it, with Volto in `core/` at the version that `mrs.developer.json` pins.
-Right after `make release` your working tree is that, if `make install` ran since `mrs.developer.json` or the lockfile last changed.
-Otherwise, or when `main` has moved on, use a fresh clone, so that a difference in check 5 cannot come from your own setup:
+Check 2 and the release scripts that check need an anchor that no writer of the repository can set: the commit of the previous release.
+A git tag is no anchor, because a writer can create or move one.
+
+- The previous release is the highest version below `<version>` that npm lists as published, leaving out the stub `0.0.0-stage`. Only an approved publish adds a version.
+- npm's provenance of a version published through the workflow names the commit that the workflow ran on. That commit is the anchor, and the tag of the previous release must point to it.
+- `1.0.0-alpha.0` and `1.0.0-alpha.1` were published by hand, as is any version published with the manual fallback, and have no provenance. After such a version, the anchor is the commit of `main` that you reviewed, named by its hash: your own statement.
+
+A tag ruleset that forbids updating and deleting version tags (`[0-9]*`), with an empty bypass list, would make moved tags impossible on GitHub's side. It is a setting of the repository that the maintainer decides.
+
+Work in two places, both fresh clones from GitHub:
+
+- A clone of your own for the release scripts, at the anchor, made first, before `make install` runs anywhere near the tag under review, and with hooks off. Never use a worktree of the checkout under review: it shares that checkout's hooks and configuration, in which the tag's code may have run.
+- A checkout of the tag under review.
 
 ```shell
+hooks=$(mktemp -d)   # an empty folder: no hook runs
+trusted=$(mktemp -d)/plone-glossary
+git -c core.hooksPath="$hooks" clone https://github.com/bluedynamics/plone-glossary.git "$trusted"
+git -C "$trusted" config core.hooksPath "$hooks"
+git -C "$trusted" -c advice.detachedHead=false switch --detach refs/tags/<previous version>   # the first release through the workflow: <reviewed commit>
 git clone https://github.com/bluedynamics/plone-glossary.git plone-glossary-<version>
-cd plone-glossary-<version> && git switch --detach refs/tags/<version> && make install
+cd plone-glossary-<version> && git switch --detach refs/tags/<version>
 ```
 
-Then, in that checkout, run the checklist as one command with the release scripts of a worktree at the previous release's tag:
+Then run the checklist as one command: first before `make install`, so that you read check 2 before the tag's code runs on your machine, then after it, for check 5.
+For the first release through the workflow, add `--anchor <reviewed commit>` to both.
 
 ```shell
-git fetch origin --tags
-git worktree add --detach ../plone-glossary-<previous version> refs/tags/<previous version>
-node ../plone-glossary-<previous version>/scripts/release/verify-staged.mjs <version> <stage-id>
-git worktree remove ../plone-glossary-<previous version>
+node "$trusted"/scripts/release/verify-staged.mjs <version> <stage-id>   # check 5 is skipped: core/ has no Volto yet
+make install
+node "$trusted"/scripts/release/verify-staged.mjs <version> <stage-id>
 ```
 
-- The command refuses release scripts from the checkout under review, and release scripts with changes that are not committed. It checks that they are those of the previous release, the highest version tag below `<version>`; `--previous <version>` names another one.
-- It only reads. It fetches origin's branches and tags, and runs `git`, `gh run list`, `npm view`, `npm stage list`, `npm stage download`, and `pnpm pack` into a new folder. npm runs outside the checkout, against the public registry.
-- It prints PASS, FAIL, READ, or SKIP for the setup and for each check below, and exits with 1 unless every check that it decides passes. It also fails when origin is not this repository, or when the pack leaves a change in the checkout.
-- Check 2 it never decides: it prints the summary of the diff, which you read as check 2 says.
-- It approves, rejects, and publishes nothing, also when every check passes.
-- It reads the fields `id`, `packageName`, `version`, and `tag` of `npm stage list --json` as npm 11.19.1 writes them. Until the first release through the workflow, it has not read a real staged version.
+What the command establishes, and what it does not:
 
-For `1.0.0-alpha.2`, the first release through the workflow, the previous tag has no release scripts.
-They are new in this release and were reviewed before the push, so take them from the commit of `main` that you reviewed: `git worktree add --detach ../plone-glossary-reviewed <reviewed commit>`.
-The command then checks that this commit is on `main` and that the tag has the same `release.yml` and `scripts/release`.
+- It takes the previous release from npm and the anchor from npm's provenance of it, and it stops when the tag of the previous release points elsewhere. It reads the provenance from the registry and does not verify its Sigstore signature.
+- An anchor named with `--anchor` is your statement. The command prints it as READ, not PASS, and checks only that the clone has that commit, that the commit is an ancestor of the tag, and that the tag has the commit's `release.yml` and `scripts/release`.
+- It compares the release scripts that run, file by file, with the anchor's objects in their clone, and stops on a difference. It refuses a clone that shares its git directory or its objects with the checkout under review. Every git command runs without hooks, without fsmonitor, and without replace references; git still reads each repository's own configuration otherwise.
+- It reads the tag under review from origin through the clone. It compares the checkout under review with the tag by content, every tracked file and every file that the pack reads, so that flags in the index and exclude files hide nothing.
+- It reads the staged tarball into memory right after the download and checks its SHA-1 against the `shasum` that `npm stage list` names. Only then does it run `pnpm pack`, and it fails when the pack changed the download.
+- It only reads. It fetches origin's branches and tags into the clone, and runs `git`, `gh run list`, `npm view`, `npm stage list`, `npm stage download`, and `pnpm pack` into a new folder. npm runs outside the checkout, against the public registry. It approves, rejects, and publishes nothing.
+- It prints PASS, FAIL, READ, or SKIP for the setup and for each check below, and exits with 1 unless every check that it decides passes. A failure of the anchor or of the release scripts stops it. READ means that you decide: on the anchor that you named, and on check 2, whose diff a person reads every time.
+- It reads the fields `id`, `packageName`, `version`, `tag`, and `shasum` of `npm stage list --json`, and the provenance's fields, as npm 11.19.1 and npm's attestations write them. Until the first release through the workflow, it has not read a real staged version or a real provenance of this package.
 
-When the command cannot run, or to see each step, run the checklist by hand in the same checkout, with the release scripts of the previous release in a folder of their own:
+When the command cannot run, or to see each step, run the checklist by hand in the checkout under review, with the clone of your own at the anchor:
 
 ```shell
-git fetch origin --tags
-trusted=$(mktemp -d) && git archive refs/tags/<previous version> scripts/release | tar -x -C "$trusted"
+npm view @bluedynamics/plone-glossary versions --json   # the previous release: the highest version below <version>, not 0.0.0-stage
+npm view @bluedynamics/plone-glossary@<previous version> dist.attestations.url   # nothing: published by hand, the anchor is the reviewed commit
+curl -s <that url> | node -e 'const a = JSON.parse(require("fs").readFileSync(0)).attestations.find((x) => x.predicateType === "https://slsa.dev/provenance/v1"); console.log(JSON.parse(Buffer.from(a.bundle.dsseEnvelope.payload, "base64")).predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit)'   # the anchor
+git -C "$trusted" fetch origin --tags
+git -C "$trusted" rev-parse 'refs/tags/<previous version>^{commit}'   # the anchor again: another commit means that the tag was moved
+git -C "$trusted" rev-parse HEAD && git -C "$trusted" status --short   # the anchor, then nothing
 git describe --exact-match --tags HEAD && git status --short   # the version, then nothing
 node -p 'require("./mrs.developer.json").core.tag + " " + require("./core/packages/volto/package.json").version'   # one version twice
-git merge-base --is-ancestor refs/tags/<version> refs/remotes/origin/main && echo "on main"
-git diff --stat refs/tags/<previous version> refs/tags/<version> -- .github/workflows/release.yml scripts/release .pnpmfile.cjs .npmrc pnpm-workspace.yaml pnpm-lock.yaml mrs.developer.json package.json packages/plone-glossary/package.json packages/plone-glossary/.npmrc packages/plone-glossary/.npmignore packages/plone-glossary/.gitignore
+git -C "$trusted" merge-base --is-ancestor refs/tags/<version> refs/remotes/origin/main && echo "on main"
+git -C "$trusted" diff --stat <anchor> refs/tags/<version> -- .github/workflows/release.yml scripts/release .pnpmfile.cjs .npmrc pnpm-workspace.yaml pnpm-lock.yaml mrs.developer.json Makefile package.json packages/plone-glossary/package.json packages/plone-glossary/.npmrc packages/plone-glossary/.npmignore packages/plone-glossary/.gitignore
 gh run list --workflow release.yml --event push --commit "$(git rev-parse 'refs/tags/<version>^{commit}')" --json headBranch,headSha,conclusion,url
-npm stage list @bluedynamics/plone-glossary
+npm stage list @bluedynamics/plone-glossary --json
 npm view @bluedynamics/plone-glossary versions dist-tags --json | node "$trusted"/scripts/release/dist-tag.mjs <version>
-folder=$(mktemp -d) && (cd "$folder" && npm stage download <stage-id>)
-(cd packages/plone-glossary && pnpm pack --pack-destination "$folder")
-node "$trusted"/scripts/release/compare-tarballs.mjs "$folder"/*-<stage-id>.tgz "$folder"/bluedynamics-plone-glossary-<version>.tgz
+staged=$(mktemp -d) && (cd "$staged" && npm stage download <stage-id>) && sha1sum "$staged"/*   # the shasum that npm stage list names
+folder=$(mktemp -d) && (cd packages/plone-glossary && pnpm pack --pack-destination "$folder")
+sha1sum "$staged"/*   # the same as before the pack
+node "$trusted"/scripts/release/compare-tarballs.mjs "$staged"/*-<stage-id>.tgz "$folder"/bluedynamics-plone-glossary-<version>.tgz
 ```
 
-The lines after the fetch check the setup: the version and nothing, then the same version twice.
-
-For the first release through the workflow, take the release scripts from the reviewed commit instead, and check that the tag has the same ones:
+For the first release through the workflow, the anchor is the reviewed commit, and the tag must have its release tools:
 
 ```shell
-trusted=$(mktemp -d) && git archive <reviewed commit> scripts/release | tar -x -C "$trusted"
-git diff --stat <reviewed commit> refs/tags/<version> -- .github/workflows/release.yml scripts/release   # nothing
+git -C "$trusted" diff --stat <reviewed commit> refs/tags/<version> -- .github/workflows/release.yml scripts/release   # nothing
 ```
 
 1. The tag is on `main`: the `merge-base` line prints "on main".
-2. Nothing that the pack job or your own pack runs or reads changed unnoticed. The diff covers the workflow, the release scripts, pnpm's configuration (`.pnpmfile.cjs`, `.npmrc`, `pnpm-workspace.yaml`), the lockfile, `mrs.developer.json`, both `package.json` files, and the package's `.npmrc`, `.npmignore`, and `.gitignore`, which npm and pnpm read when they pack. The package has no `.npmrc` and no `.npmignore` today, so a line for either means that one appeared. Between two releases, expect the version in both `package.json` files, and the lockfile when dependencies changed. Read every other change with `git diff refs/tags/<previous version> refs/tags/<version> -- <path>`; in `package.json` look at `scripts` (`prepack`, `postpack`), `files`, `publishConfig`, and `packageManager`.
+2. Nothing that the pack job, your setup, or your own pack runs or reads changed unnoticed since the anchor. The diff covers the workflow, the release scripts, pnpm's configuration (`.pnpmfile.cjs`, `.npmrc`, `pnpm-workspace.yaml`), the lockfile, `mrs.developer.json` and the `Makefile`, which `make install` reads and runs, both `package.json` files, and the package's `.npmrc`, `.npmignore`, and `.gitignore`, which npm and pnpm read when they pack. The package has no `.npmrc` and no `.npmignore` today, so a line for either means that one appeared. Between two releases, expect the version in both `package.json` files, and the lockfile when dependencies changed. Read every other change with `git -C "$trusted" diff <anchor> refs/tags/<version> -- <path>`; in `package.json` look at `scripts` (`prepack`, `postpack`), `files`, `publishConfig`, and `packageManager`.
 3. The push of the tag started the run that staged: `gh` lists exactly one run, with `headBranch` the version, `headSha` the tagged commit, and `conclusion` success.
-4. npm lists exactly one staged version of the package. Its version is the tag, and its tag is the dist-tag that the trusted `dist-tag.mjs` prints.
-5. The staged tarball has the contents of your own pack of the tag: the trusted comparison prints "The tarballs have the same contents". When it refuses the staged tarball, which a pack would not produce, reject the version. When it reports a difference, check the setup lines first.
+4. npm lists exactly one staged version, and of this package. Its version is the tag, and its tag is the dist-tag that the trusted `dist-tag.mjs` prints.
+5. The staged tarball has the contents of your own pack of the tag: the trusted comparison prints "The tarballs have the same contents". The download has the SHA-1 that `npm stage list` names, and the pack did not change it. When the comparison refuses the staged tarball, which a pack would not produce, reject the version. When it reports a difference, check the setup first.
 
 Then open the tab "Staged Packages" in the account settings on npmjs.com, approve the version, and confirm with the second factor; `npm stage approve <stage-id>` in a terminal does the same.
 The registry then needs a few minutes, for the first alpha about six; until then `npm view` shows the old state.

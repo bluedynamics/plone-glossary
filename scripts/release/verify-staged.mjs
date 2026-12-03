@@ -1,28 +1,46 @@
 #!/usr/bin/env node
 // The checks before a maintainer approves a staged release, as one command.
-// AGENTS.md, section "Releasing", lists them and says what each one means.
+// AGENTS.md, section "Releasing", lists them, says what each one means, and
+// how to make the clone of the release scripts that this command runs from.
 //
-// Run it with the release scripts of a checkout you trust, a clone or a
-// worktree at the previous release's tag (for the first release through the
-// workflow: at the commit of main that you reviewed), in a clean checkout of
-// the tag under review that `make install` has set up:
-//   node <trusted checkout>/scripts/release/verify-staged.mjs <version> <stage-id> [--previous <version>]
-// The previous release is the highest version tag below <version>, unless
-// --previous names another one.
+// Run it in a checkout of the tag under review, with the release scripts of
+// a separate clone of your own:
+//   node <clone>/scripts/release/verify-staged.mjs <version> <stage-id> [--anchor <commit>]
 //
-// It refuses to run with release scripts from the checkout under review.
-// It only reads: git, which fetches origin's branches and tags, `gh run list`,
-// `npm view`, `npm stage list`, `npm stage download`, and `pnpm pack` into a
-// new folder. It never approves, rejects, or publishes anything. It prints the
-// result of each check and exits with 1 unless every check that it can decide
-// passes. Check 2 is not one of them: it prints the diff of what the pack job
-// runs or reads since the previous release, and only you can judge it.
+// The anchor is the commit whose release scripts and pack inputs you trust.
+// No git tag is trusted: anyone with write access to the repository can
+// create or move one.
+// - The previous release is the highest version below <version> that npm
+//   lists as published; only an approved publish adds one.
+// - When npm has provenance for it, the provenance names the commit that the
+//   release workflow ran on. That commit is the anchor, and the tag of the
+//   previous release must point to it.
+// - A version published by hand has no provenance. Then you name the commit
+//   that you reviewed with --anchor. The command says that this anchor is
+//   your own statement; it cannot verify it.
+// The release scripts that run must be those of the anchor, file by file,
+// compared by content with the anchor's objects in their clone. The clone
+// must not share its git directory or its objects with the checkout under
+// review. Every git command runs without hooks, without fsmonitor, and
+// without replace references.
+//
+// It only reads: git, which fetches origin's branches and tags into the
+// clone of the release scripts, `gh run list`, `npm view`, `npm stage list`,
+// `npm stage download`, the registry's provenance of the previous release,
+// and `pnpm pack` into a new folder. It never approves, rejects, or
+// publishes anything. It prints the result of each check and exits with 1
+// unless every check that it can decide passes. Check 2 is not one of them:
+// it prints the diff of what the pack job runs or reads since the anchor,
+// and only you can judge it.
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
-  mkdirSync,
+  existsSync,
+  lstatSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -46,8 +64,8 @@ import {
 import { isMain } from './main.mjs';
 import { compareContents, readTarball } from './tarball.mjs';
 
-// What the pack job of the workflow, or your own pack, runs or reads: the
-// paths of check 2.
+// What the pack job of the workflow, or your own setup and pack, runs or
+// reads: the paths of check 2. make install runs the Makefile.
 export const PACK_INPUTS = [
   '.github/workflows/release.yml',
   'scripts/release',
@@ -56,6 +74,7 @@ export const PACK_INPUTS = [
   'pnpm-workspace.yaml',
   'pnpm-lock.yaml',
   'mrs.developer.json',
+  'Makefile',
   'package.json',
   `${PACKAGE_DIR}/package.json`,
   `${PACKAGE_DIR}/.npmrc`,
@@ -66,9 +85,19 @@ export const PACK_INPUTS = [
 // What the first release through the workflow takes from the reviewed commit.
 const RELEASE_TOOLS = ['.github/workflows/release.yml', 'scripts/release'];
 
+// The version that the registry created when the package was first staged.
+const STUB_VERSION = '0.0.0-stage';
+
+const REPOSITORY = `https://github.com/${GITHUB_REPOSITORY}`;
+const WORKFLOW = '.github/workflows/release.yml';
+const SLSA = 'https://slsa.dev/provenance/v1';
+const ATTESTATIONS = `${REGISTRY}-/npm/v1/attestations/`;
+
 // A stage ID as npm checks it.
 const STAGE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// A full commit hash, SHA-1 or SHA-256. A name could be a tag or a branch.
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 // origin, by HTTPS or SSH.
 const ORIGIN = new RegExp(
@@ -85,41 +114,57 @@ const NPM_REGISTRY = [
   `--${SCOPE}:registry=${REGISTRY}`,
 ];
 
-// git never runs an external diff program or a text conversion of the
-// checkout's attributes.
+// Options for every git command: no hooks, no fsmonitor program, no replace
+// references that could stand in for objects, and no index written back.
+// What git cannot be told to ignore: the repository's own configuration
+// otherwise, and the flags in its index (skip-worktree, assume-unchanged),
+// which is why the working tree is compared by content.
+const GIT_OPTIONS = [
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-c',
+  'core.fsmonitor=false',
+  '--no-replace-objects',
+  '--no-optional-locks',
+];
+
+// git never runs an external diff program or a text conversion.
 const DIFF = ['diff', '--stat', '--no-ext-diff', '--no-textconv'];
 
 export const USAGE =
-  'Usage: node <trusted checkout>/scripts/release/verify-staged.mjs <version> <stage-id> [--previous <version>]';
+  'Usage: node <clone>/scripts/release/verify-staged.mjs <version> <stage-id> [--anchor <commit>]';
 
 export class UsageError extends Error {}
 
-/** The version, the stage ID, and the previous release, if one is named. */
+/** The version, the stage ID, and the anchor, if one is named. */
 export function parseArguments(args) {
   const rest = [...args];
-  let previous;
-  const at = rest.indexOf('--previous');
+  let anchor;
+  const at = rest.indexOf('--anchor');
   if (at !== -1) {
-    previous = rest[at + 1];
+    anchor = rest[at + 1];
     rest.splice(at, 2);
   }
   const [version, stageId, ...extra] = rest;
-  if (!version || !stageId || extra.length > 0 || (at !== -1 && !previous)) {
+  if (!version || !stageId || extra.length > 0 || (at !== -1 && !anchor)) {
     throw new UsageError(USAGE);
   }
-  for (const value of [version, previous]) {
-    if (value !== undefined && prereleaseOf(value) === null) {
-      throw new UsageError(
-        `${value} is not a version such as 1.2.3 or 1.2.3-alpha.4. ${USAGE}`,
-      );
-    }
+  if (prereleaseOf(version) === null) {
+    throw new UsageError(
+      `${version} is not a version such as 1.2.3 or 1.2.3-alpha.4. ${USAGE}`,
+    );
   }
   if (!STAGE_ID.test(stageId)) {
     throw new UsageError(
       `${stageId} is not a stage ID, a UUID as npm stage list prints it. ${USAGE}`,
     );
   }
-  return { version, stageId, previous };
+  if (anchor !== undefined && !COMMIT.test(anchor)) {
+    throw new UsageError(
+      `${anchor} is not a full commit hash. Name the anchor by its hash, never by a tag or a branch. ${USAGE}`,
+    );
+  }
+  return { version, stageId, anchor };
 }
 
 /**
@@ -149,6 +194,15 @@ export function run(command, args, { cwd }) {
   });
 }
 
+/** A JSON document of the registry, read over HTTPS. */
+export async function fetchJson(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) {
+    throw new Error(`The registry answered ${response.status} for ${url}.`);
+  }
+  return response.json();
+}
+
 const lines = (text) =>
   text
     .split('\n')
@@ -165,6 +219,77 @@ const parseJson = (text) => {
     return { error: error.message };
   }
 };
+
+/**
+ * The previous release: the highest version below `version` that the
+ * registry lists, leaving out the registry's stub version.
+ */
+export function previousRelease(versions, version) {
+  return versions
+    .filter(
+      (published) =>
+        published !== STUB_VERSION &&
+        prereleaseOf(published) !== null &&
+        compareVersions(published, version) < 0,
+    )
+    .sort(compareVersions)
+    .at(-1);
+}
+
+/**
+ * The commit that npm's provenance of `version` names, from the
+ * attestations that the registry serves for it. The provenance must be of
+ * this package and version, of the tarball with `integrity`, and of this
+ * repository's release workflow, run for the tag of the version. Throws with
+ * the reason otherwise. The Sigstore signature is not verified here: the
+ * registry serves the attestation, and a writer of the repository cannot
+ * change it after the publish.
+ */
+export function readProvenance(attestations, { version, integrity }) {
+  const provenance = (attestations?.attestations ?? []).find(
+    (attestation) => attestation?.predicateType === SLSA,
+  );
+  const payload = provenance?.bundle?.dsseEnvelope?.payload;
+  if (typeof payload !== 'string') {
+    throw new Error(`The attestations of ${version} hold no SLSA provenance.`);
+  }
+  const statement = JSON.parse(Buffer.from(payload, 'base64').toString('utf8'));
+  const [subject] = statement?.subject ?? [];
+  const name = `pkg:npm/${encodeURIComponent(PACKAGE_NAME.split('/')[0])}/${PACKAGE_NAME.split('/')[1]}@${version}`;
+  if (subject?.name !== name) {
+    throw new Error(
+      `The provenance of ${version} is of ${subject?.name}, not of ${name}.`,
+    );
+  }
+  const digest = Buffer.from(
+    String(integrity).replace(/^sha512-/, ''),
+    'base64',
+  ).toString('hex');
+  if (subject?.digest?.sha512 !== digest) {
+    throw new Error(
+      `The provenance of ${version} is not the tarball that npm lists: its digest is ${subject?.digest?.sha512}, the registry's integrity is ${integrity}.`,
+    );
+  }
+  const build = statement?.predicate?.buildDefinition;
+  const { repository, path, ref } = build?.externalParameters?.workflow ?? {};
+  const cannot = `The provenance of ${version} cannot be the anchor:`;
+  if (repository !== REPOSITORY) {
+    throw new Error(
+      `${cannot} its workflow ran in ${repository}, not in ${REPOSITORY}.`,
+    );
+  }
+  if (path !== WORKFLOW) {
+    throw new Error(`${cannot} its workflow ${path} is not ${WORKFLOW}.`);
+  }
+  if (ref !== `refs/tags/${version}`) {
+    throw new Error(`${cannot} its ref ${ref} is not refs/tags/${version}.`);
+  }
+  const commit = build?.resolvedDependencies?.[0]?.digest?.gitCommit;
+  if (typeof commit !== 'string' || !COMMIT.test(commit)) {
+    throw new Error(`The provenance of ${version} names no commit.`);
+  }
+  return { commit, repository, path, ref };
+}
 
 /**
  * Check 3: exactly one run of release.yml, started by the push of the tag,
@@ -226,14 +351,15 @@ export function evaluateRuns(text, { version, tagCommit }) {
 /**
  * Check 4: exactly one staged version of the package, the version under
  * review with the stage ID given, under the dist-tag that the trusted
- * dist-tag rule computes from the registry's versions and dist-tags.
+ * dist-tag rule computes from the registry's versions and dist-tags
+ * (`registry`, as `parseRegistryView` reads them). On success it also
+ * returns the staged item.
  */
-export function evaluateStaged(viewText, stagedText, { version, stageId }) {
+export function evaluateStaged(registry, stagedText, { version, stageId }) {
   let expected;
   try {
-    const { versions, distTags } = parseRegistryView(viewText);
-    expected = distTag(version, versions);
-    const backwards = backwardsMessage(version, expected, distTags);
+    expected = distTag(version, registry.versions);
+    const backwards = backwardsMessage(version, expected, registry.distTags);
     if (backwards !== null) {
       throw new Error(backwards);
     }
@@ -257,6 +383,20 @@ export function evaluateStaged(viewText, stagedText, { version, stageId }) {
     (item) =>
       `stage ${item?.id}: ${item?.packageName}@${item?.version} under the dist-tag ${item?.tag}`,
   );
+  const others = [
+    ...new Set(
+      staged
+        .filter((item) => item?.packageName !== PACKAGE_NAME)
+        .map((item) => String(item?.packageName)),
+    ),
+  ];
+  if (others.length > 0) {
+    return {
+      status: 'fail',
+      title: `npm stage list lists staged versions of another package: ${others.join(', ')}.`,
+      details,
+    };
+  }
   if (staged.length !== 1) {
     return {
       status: 'fail',
@@ -266,9 +406,6 @@ export function evaluateStaged(viewText, stagedText, { version, stageId }) {
   }
   const [item] = staged;
   const problems = [];
-  if (item?.packageName !== PACKAGE_NAME) {
-    problems.push(`it is of ${item?.packageName}, not of ${PACKAGE_NAME}`);
-  }
   if (String(item?.id).toLowerCase() !== stageId.toLowerCase()) {
     problems.push(`its stage ID is ${item?.id}, not ${stageId}`);
   }
@@ -289,18 +426,8 @@ export function evaluateStaged(viewText, stagedText, { version, stageId }) {
     status: 'pass',
     title: `npm lists one staged version: ${version}, stage ${stageId}, under the dist-tag ${expected}, as the trusted dist-tag rule computes it.`,
     details,
+    item,
   };
-}
-
-// The only file in `folder`, which must be `name`, read strictly.
-function readOnly(folder, name, what) {
-  const found = readdirSync(folder);
-  if (found.length !== 1 || found[0] !== name) {
-    throw new Error(
-      `${what} should be ${name} alone in ${folder}, the folder holds: ${found.join(', ') || 'nothing'}.`,
-    );
-  }
-  return readTarball(readFileSync(join(folder, name)));
 }
 
 function readJsonFile(path) {
@@ -311,24 +438,125 @@ function readJsonFile(path) {
   }
 }
 
+// The paths of a tree, as `git ls-tree -r -z` lists them, with their mode
+// and object.
+function parseTree(text) {
+  const tree = new Map();
+  for (const entry of text.split('\0').filter(Boolean)) {
+    const tab = entry.indexOf('\t');
+    const [mode, , hash] = entry.slice(0, tab).split(' ');
+    tree.set(entry.slice(tab + 1), { mode, hash });
+  }
+  return tree;
+}
+
+// The files below `folder`, relative to it, with `/` between the parts.
+function filesBelow(folder, prefix = '') {
+  return readdirSync(join(folder, prefix), { withFileTypes: true }).flatMap(
+    (entry) => {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      return entry.isDirectory() ? filesBelow(folder, path) : [path];
+    },
+  );
+}
+
+/**
+ * The differences between the working tree at `root` and `tree`, read by
+ * content: each tracked file and its executable bit, and each file in the
+ * reach of the pack (`reach`, paths or folders) that the tree does not have.
+ * Index flags and exclude files do not hide anything from this.
+ */
+function workingTreeDifferences(root, tree, reach, hashOf) {
+  const differences = [];
+  for (const [path, { mode, hash }] of tree) {
+    const full = join(root, path);
+    let stat;
+    try {
+      stat = lstatSync(full);
+    } catch {
+      differences.push(`${path} is missing`);
+      continue;
+    }
+    const content = stat.isSymbolicLink()
+      ? readlinkSync(full, { encoding: 'buffer' })
+      : stat.isFile()
+        ? readFileSync(full)
+        : null;
+    if (
+      content === null ||
+      stat.isSymbolicLink() !== (mode === '120000') ||
+      hashOf(content) !== hash
+    ) {
+      differences.push(`${path} differs from the tag`);
+    } else if (
+      stat.isFile() &&
+      ((stat.mode & 0o111) !== 0) !== (mode === '100755')
+    ) {
+      differences.push(`${path} has another mode than in the tag`);
+    }
+  }
+  const visit = (path) => {
+    let stat;
+    try {
+      stat = lstatSync(join(root, path));
+    } catch {
+      return;
+    }
+    if (stat.isDirectory()) {
+      for (const name of readdirSync(join(root, path))) {
+        if (name !== 'node_modules') visit(`${path}/${name}`);
+      }
+    } else if (!tree.has(path)) {
+      differences.push(`${path} is not in the tag, and the pack reads it`);
+    }
+  };
+  reach.forEach(visit);
+  return differences;
+}
+
+/**
+ * What the pack reads besides the pack inputs: the folders and files of the
+ * `files` field of the package's manifest, and the problems with entries
+ * whose files this command cannot list, such as a pattern. A negated entry
+ * only takes files away.
+ */
+export function packReach(files) {
+  const reach = [...PACK_INPUTS];
+  const problems = [];
+  for (const entry of Array.isArray(files) ? files : []) {
+    if (typeof entry !== 'string' || entry.startsWith('!')) continue;
+    if (/[*?[\]{}]/.test(entry)) {
+      problems.push(
+        `The files field of ${PACKAGE_DIR}/package.json has the pattern ${entry}, whose untracked files this command cannot find.`,
+      );
+    } else {
+      reach.push(`${PACKAGE_DIR}/${entry}`);
+    }
+  }
+  return { reach, problems };
+}
+
 /**
  * Runs the checks in the checkout that contains `cwd`, with the release
- * scripts in `toolsDir`. `exec` runs a command, see `run`; `makeFolder`
- * creates the empty folder for the tarballs. Resolves with the result of
- * each check, whether every check that this command decides passed, and the
- * folder.
+ * scripts in `toolsDir`, a folder of a separate clone. `anchor` is the
+ * commit named with --anchor, if any. `exec` runs a command, see `run`;
+ * `fetchJson` reads the registry's provenance; `makeFolder(prefix)` creates
+ * an empty folder outside the checkout. Resolves with the result of each
+ * check, whether every check that this command decides passed, and the
+ * folders of the tarballs.
  */
 export async function verifyStaged({
   version,
   stageId,
-  previous,
+  anchor,
   cwd,
   toolsDir,
   exec = run,
-  makeFolder = () => mkdtempSync(join(tmpdir(), 'verify-staged-')),
+  fetchJson: readJson = fetchJson,
+  makeFolder = (prefix) => mkdtempSync(join(tmpdir(), prefix)),
 }) {
   const results = [];
-  let folder;
+  const folders = {};
   const record = (check, status, title, details = []) => {
     results.push({ check, status, title, details });
   };
@@ -337,134 +565,338 @@ export async function verifyStaged({
     passed: results.every(
       ({ status }) => status === 'pass' || status === 'read',
     ),
-    folder,
+    folders,
   });
-
-  // Setup: the checkout, the tools, origin.
-  const top = await exec('git', ['rev-parse', '--show-toplevel'], { cwd });
-  if (top.status !== 0) {
-    record(
-      'setup',
-      'fail',
-      'Run it in a checkout of the tag under review.',
-      said(top),
-    );
+  // A failure of the anchor or of the release scripts ends the run: nothing
+  // that follows can be trusted.
+  const stop = (title, details = []) => {
+    record('setup', 'fail', title, details);
     return done();
+  };
+  const gitIn =
+    (where) =>
+    (...args) =>
+      exec('git', [...GIT_OPTIONS, ...args], { cwd: where });
+
+  // The checkout under review, and the clone of the release scripts.
+  const top = await gitIn(cwd)('rev-parse', '--show-toplevel');
+  if (top.status !== 0) {
+    return stop('Run it in a checkout of the tag under review.', said(top));
   }
   const root = realpathSync(top.stdout.trim());
   const tools = realpathSync(toolsDir);
   if (tools === root || tools.startsWith(root + sep)) {
-    record(
-      'setup',
-      'fail',
-      `The release scripts come from the checkout under review, ${root}. Run those of a checkout you trust: the previous release's tag, or for the first release through the workflow the commit of main that you reviewed.`,
+    return stop(
+      `The release scripts run from the checkout under review, ${root}. Run those of a separate clone of your own, see AGENTS.md.`,
     );
-    return done();
   }
-  const toolsTop = await exec('git', ['rev-parse', '--show-toplevel'], {
-    cwd: tools,
-  });
+  const toolsTop = await gitIn(tools)('rev-parse', '--show-toplevel');
   if (toolsTop.status !== 0) {
-    record(
-      'setup',
-      'fail',
-      `The release scripts in ${tools} are not in a git checkout. Run them from a clone or a worktree, so that their commit is known.`,
+    return stop(
+      `The release scripts in ${tools} are not in a git clone. Run them from a separate clone, so that they can be compared with the anchor.`,
       said(toolsTop),
     );
-    return done();
   }
-  const toolsRoot = realpathSync(toolsTop.stdout.trim());
-  const toolsHead = await exec('git', ['rev-parse', 'HEAD'], {
-    cwd: toolsRoot,
-  });
-  const toolsChanges = await exec(
-    'git',
-    ['status', '--porcelain', '--', 'scripts/release'],
-    { cwd: toolsRoot },
-  );
-  const toolsCommit = toolsHead.stdout.trim();
-  if (
-    relative(toolsRoot, tools) !== join('scripts', 'release') ||
-    toolsHead.status !== 0 ||
-    toolsChanges.status !== 0 ||
-    toolsChanges.stdout.trim() !== ''
-  ) {
-    record(
-      'setup',
-      'fail',
-      `The release scripts must be the committed folder scripts/release of their checkout, ${toolsRoot}.`,
-      [...said(toolsHead), ...said(toolsChanges)],
+  const clone = realpathSync(toolsTop.stdout.trim());
+  if (relative(clone, tools) !== join('scripts', 'release')) {
+    return stop(
+      `The release scripts must be the folder scripts/release of their clone, ${clone}.`,
     );
-    return done();
+  }
+  const reviewGit = gitIn(root);
+  const cloneGit = gitIn(clone);
+  const commonDir = async (git) => {
+    const answer = await git(
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+    );
+    return answer.status === 0 ? realpathSync(answer.stdout.trim()) : null;
+  };
+  const reviewCommon = await commonDir(reviewGit);
+  const cloneCommon = await commonDir(cloneGit);
+  if (reviewCommon === null || cloneCommon === null) {
+    return stop(
+      'Cannot find the git directories of the checkout and the clone.',
+    );
+  }
+  if (reviewCommon === cloneCommon) {
+    return stop(
+      `The clone of the release scripts shares its git directory with the checkout under review, ${reviewCommon}: it is a worktree of it, and its hooks and configuration are those of the checkout. Make a separate clone, see AGENTS.md.`,
+    );
+  }
+  if (existsSync(join(cloneCommon, 'objects', 'info', 'alternates'))) {
+    return stop(
+      `The clone of the release scripts borrows objects from another repository (${join(cloneCommon, 'objects', 'info', 'alternates')}). Make a clone without --shared or --reference.`,
+    );
   }
   record(
     'setup',
     'pass',
-    `The release scripts are those of commit ${toolsCommit} in ${toolsRoot}, outside the checkout under review.`,
+    `The release scripts run from ${clone}, a separate clone: its git directory and its objects are its own.`,
   );
-
-  const git = (...args) => exec('git', args, { cwd: root });
-  const origin = await git('remote', 'get-url', 'origin');
+  const origin = await cloneGit('remote', 'get-url', 'origin');
   const originUrl = origin.stdout.trim();
   if (origin.status !== 0 || !ORIGIN.test(originUrl)) {
-    record(
-      'setup',
-      'fail',
-      `origin must be github.com/${GITHUB_REPOSITORY}, the checks of main and of the tags read it. It is ${originUrl || 'not set'}.`,
-      said(origin),
+    return stop(
+      `origin of the clone of the release scripts must be github.com/${GITHUB_REPOSITORY}. It is ${originUrl || 'not set'}.`,
+      origin.status === 0 ? [] : said(origin),
     );
-    return done();
   }
-  const fetched = await git('fetch', 'origin', '--tags');
+  const fetched = await cloneGit('fetch', 'origin', '--tags');
   if (fetched.status !== 0) {
-    record(
-      'setup',
-      'fail',
-      'git fetch origin --tags failed. It also fails when a local tag differs from the tag on origin.',
+    return stop(
+      'git fetch origin --tags failed in the clone of the release scripts. It also fails when a tag of the clone differs from the tag on origin.',
       said(fetched),
     );
-    return done();
   }
   record(
     'setup',
     'pass',
-    `Fetched the branches and tags of origin, ${originUrl}.`,
+    `Fetched the branches and tags of origin, ${originUrl}, into the clone of the release scripts.`,
   );
+  const objectFormat = await cloneGit('rev-parse', '--show-object-format');
+  // sha1 or sha256, both names that Node's crypto knows.
+  const hashOf = (content) =>
+    createHash(objectFormat.stdout.trim())
+      .update(`blob ${content.length}\0`)
+      .update(content)
+      .digest('hex');
 
-  const tagRef = `refs/tags/${version}`;
-  const tag = await git(
-    'rev-parse',
-    '--verify',
-    '--quiet',
-    `${tagRef}^{commit}`,
+  // The previous release, from the registry, and the anchor.
+  folders.npm = makeFolder('verify-staged-npm-');
+  const npm = (...args) =>
+    exec('npm', [...args, ...NPM_REGISTRY], { cwd: folders.npm });
+  const view = await npm(
+    'view',
+    PACKAGE_NAME,
+    'versions',
+    'dist-tags',
+    '--json',
   );
-  if (tag.status !== 0) {
-    record('setup', 'fail', `There is no tag ${version}, also not on origin.`);
-    return done();
+  if (view.status !== 0) {
+    return stop('npm view failed.', said(view));
   }
-  const tagCommit = tag.stdout.trim();
-
-  // A difference in check 5 must not come from the setup.
-  let setupPassed = true;
-  const head = await git('rev-parse', 'HEAD');
-  const status = await git('status', '--porcelain');
-  const changes = status.status === 0 ? lines(status.stdout) : said(status);
-  if (
-    head.stdout.trim() === tagCommit &&
-    status.status === 0 &&
-    changes.length === 0
-  ) {
+  let registry;
+  try {
+    registry = parseRegistryView(view.stdout);
+  } catch (error) {
+    return stop(error.message);
+  }
+  const previous = previousRelease(registry.versions, version);
+  if (previous === undefined) {
+    return stop(`npm lists no published version below ${version}.`);
+  }
+  record(
+    'setup',
+    'pass',
+    `The previous release is ${previous}, the highest version below ${version} that npm lists as published. A git tag alone is no release.`,
+  );
+  const dist = await npm(
+    'view',
+    `${PACKAGE_NAME}@${previous}`,
+    'dist',
+    '--json',
+  );
+  const distJson = parseJson(dist.stdout).value;
+  // Every published version has an integrity; the provenance must match it.
+  if (dist.status !== 0 || typeof distJson?.integrity !== 'string') {
+    return stop(`npm view of ${previous} failed.`, said(dist));
+  }
+  let anchorCommit;
+  const hasProvenance = distJson.attestations?.provenance !== undefined;
+  const provenanceUrl = distJson.attestations?.url;
+  if (hasProvenance) {
+    if (!String(provenanceUrl).startsWith(ATTESTATIONS)) {
+      return stop(
+        `npm names the attestations of ${previous} at ${provenanceUrl}, not below ${ATTESTATIONS}.`,
+      );
+    }
+    let provenance;
+    try {
+      provenance = readProvenance(await readJson(provenanceUrl), {
+        version: previous,
+        integrity: distJson.integrity,
+      });
+    } catch (error) {
+      return stop(error.message);
+    }
+    if (anchor !== undefined && anchor !== provenance.commit) {
+      return stop(
+        `You named the anchor ${anchor} with --anchor, but npm's provenance of ${previous} names ${provenance.commit}.`,
+      );
+    }
+    const tagged = await cloneGit(
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/tags/${previous}^{commit}`,
+    );
+    // A missing tag prints nothing.
+    if (tagged.stdout.trim() !== provenance.commit) {
+      return stop(
+        `The tag ${previous} was moved or removed: it points to ${tagged.stdout.trim() || 'nothing'}, but npm's provenance of ${previous} names ${provenance.commit}.`,
+      );
+    }
+    anchorCommit = provenance.commit;
     record(
       'setup',
       'pass',
-      `HEAD is the tag ${version}, commit ${tagCommit}, and the working tree is clean.`,
+      `npm's provenance of ${previous} names commit ${anchorCommit}, run by ${WORKFLOW} of ${REPOSITORY} for ${provenance.ref}, and the tag ${previous} points to it. This commit is the anchor.`,
+      [
+        'The provenance is read from the registry; its Sigstore signature is not verified by this command.',
+      ],
+    );
+  } else {
+    if (anchor === undefined) {
+      return stop(
+        `${previous} has no provenance on npm: it was published by hand. Name the commit that you reviewed with --anchor <commit>.`,
+      );
+    }
+    anchorCommit = anchor;
+    record(
+      'setup',
+      'read',
+      `The anchor is commit ${anchorCommit}, which you named with --anchor: your own statement, not verified by this command. ${previous} has no provenance on npm.`,
+    );
+  }
+  const known = await cloneGit('cat-file', '-e', `${anchorCommit}^{commit}`);
+  if (known.status !== 0) {
+    return stop(
+      `The clone of the release scripts does not have the anchor ${anchorCommit}.`,
+      said(known),
+    );
+  }
+
+  // The release scripts that run, by content.
+  const listing = await cloneGit(
+    'ls-tree',
+    '-r',
+    '-z',
+    anchorCommit,
+    '--',
+    'scripts/release',
+  );
+  const anchorScripts = new Map(
+    [...parseTree(listing.stdout)].map(([path, entry]) => [
+      path.slice('scripts/release/'.length),
+      entry,
+    ]),
+  );
+  const running = filesBelow(tools);
+  const scriptDifferences = [
+    ...running.flatMap((name) => {
+      const entry = anchorScripts.get(name);
+      if (entry === undefined) return [`${name} is not in the anchor`];
+      return hashOf(readFileSync(join(tools, name))) === entry.hash
+        ? []
+        : [`${name} differs`];
+    }),
+    ...[...anchorScripts.keys()]
+      .filter((name) => !running.includes(name))
+      .map((name) => `${name} is missing`),
+  ];
+  if (scriptDifferences.length > 0) {
+    return stop(
+      `The release scripts that run differ from those of the anchor ${anchorCommit}. Run the scripts of the anchor, checked out by its hash in a separate clone.`,
+      scriptDifferences,
+    );
+  }
+  record(
+    'setup',
+    'pass',
+    `The release scripts that run are those of the anchor, file by file (${running.length} file${running.length === 1 ? '' : 's'}).`,
+  );
+
+  // The tag under review, as origin has it, above the anchor.
+  const tag = await cloneGit(
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    `refs/tags/${version}^{commit}`,
+  );
+  if (tag.status !== 0) {
+    return stop(`There is no tag ${version} on origin.`);
+  }
+  const tagCommit = tag.stdout.trim();
+  const above = await cloneGit(
+    'merge-base',
+    '--is-ancestor',
+    anchorCommit,
+    tagCommit,
+  );
+  if (above.status !== 0) {
+    return stop(
+      `The anchor ${anchorCommit} is not an ancestor of the tag's commit ${tagCommit}.`,
+      said(above),
+    );
+  }
+  if (!hasProvenance) {
+    const sameTools = await cloneGit(
+      ...DIFF,
+      anchorCommit,
+      tagCommit,
+      '--',
+      ...RELEASE_TOOLS,
+    );
+    if (sameTools.status !== 0 || sameTools.stdout.trim() !== '') {
+      return stop(
+        'The tag must have the same .github/workflows/release.yml and scripts/release as the anchor, the commit that you reviewed.',
+        said(sameTools),
+      );
+    }
+    record(
+      'setup',
+      'pass',
+      'The tag has the same .github/workflows/release.yml and scripts/release as the anchor.',
+    );
+  }
+  record(
+    'setup',
+    'pass',
+    `The anchor ${anchorCommit} is an ancestor of the tag's commit ${tagCommit}.`,
+  );
+
+  // The checkout under review. A difference in check 5 must not come from
+  // the setup.
+  // A tree that git cannot list leaves every file of the checkout without
+  // its counterpart, which fails below.
+  const tree = await cloneGit('ls-tree', '-r', '-z', '--full-tree', tagCommit);
+  const tagTree = parseTree(tree.stdout);
+  const manifest = await cloneGit(
+    'cat-file',
+    'blob',
+    `${tagCommit}:${PACKAGE_DIR}/package.json`,
+  );
+  const packed = parseJson(manifest.stdout).value?.files;
+  const { reach, problems: reachProblems } = packReach(packed);
+  const checkoutDifferences = async () => {
+    const status = await reviewGit(
+      'status',
+      '--porcelain',
+      '--untracked-files=all',
+    );
+    return [
+      ...(status.status === 0 ? lines(status.stdout) : said(status)),
+      ...workingTreeDifferences(root, tagTree, reach, hashOf),
+      ...reachProblems,
+    ];
+  };
+  let setupPassed = true;
+  const head = await reviewGit('rev-parse', 'HEAD');
+  const changes = await checkoutDifferences();
+  if (head.stdout.trim() === tagCommit && changes.length === 0) {
+    record(
+      'setup',
+      'pass',
+      `The checkout under review is at the tag ${version}, commit ${tagCommit}, and every file has the tag's content.`,
     );
   } else {
     setupPassed = false;
     record(
       'setup',
       'fail',
-      `The checkout must be at the tag ${version}, commit ${tagCommit}, and clean. HEAD is ${head.stdout.trim()}, and git status lists ${changes.length} line(s).`,
+      `The checkout under review must be at the tag ${version}, commit ${tagCommit}, and have the tag's content. HEAD is ${head.stdout.trim()}, and ${changes.length} difference(s) were found.`,
       changes,
     );
   }
@@ -487,95 +919,13 @@ export async function verifyStaged({
     );
   }
 
-  // The previous release, and whether the release scripts come from it.
-  const refs = await git(
-    'for-each-ref',
-    '--format=%(refname:strip=2)',
-    'refs/tags',
-  );
-  const releases = lines(refs.stdout).filter(
-    (name) => prereleaseOf(name) !== null && compareVersions(name, version) < 0,
-  );
-  const base = previous ?? releases.sort(compareVersions).at(-1);
-  const baseKnown = base !== undefined && releases.includes(base);
-  if (!baseKnown) {
-    record(
-      'setup',
-      'fail',
-      base === undefined
-        ? `There is no release tag below ${version} to compare with.`
-        : `${base} is not a release tag below ${version}.`,
-    );
-  } else {
-    const baseCommit = (
-      await git(
-        'rev-parse',
-        '--verify',
-        '--quiet',
-        `refs/tags/${base}^{commit}`,
-      )
-    ).stdout.trim();
-    const baseTools = await git(
-      'ls-tree',
-      '--name-only',
-      `refs/tags/${base}`,
-      '--',
-      'scripts/release',
-    );
-    if (baseTools.stdout.trim() !== '') {
-      if (toolsCommit === baseCommit) {
-        record(
-          'setup',
-          'pass',
-          `The release scripts are those of the previous release, ${base}.`,
-        );
-      } else {
-        record(
-          'setup',
-          'fail',
-          `The release scripts come from commit ${toolsCommit}, not from the previous release ${base}, commit ${baseCommit}. Run those of ${base}.`,
-        );
-      }
-    } else {
-      // The first release through the workflow: the previous release has no
-      // release scripts, so they come from the reviewed commit of main, and
-      // the tag must have the same ones.
-      const reviewedOnMain = await git(
-        'merge-base',
-        '--is-ancestor',
-        toolsCommit,
-        MAIN_REF,
-      );
-      const sameTools = await git(
-        ...DIFF,
-        toolsCommit,
-        tagRef,
-        '--',
-        ...RELEASE_TOOLS,
-      );
-      if (
-        reviewedOnMain.status === 0 &&
-        sameTools.status === 0 &&
-        sameTools.stdout.trim() === ''
-      ) {
-        record(
-          'setup',
-          'pass',
-          `${base} has no release scripts, so this is the first release through the workflow. The release scripts are those of ${toolsCommit} on main, and the tag has the same release.yml and scripts/release.`,
-        );
-      } else {
-        record(
-          'setup',
-          'fail',
-          `${base} has no release scripts, so this is the first release through the workflow: the release scripts must come from the reviewed commit of main, and the tag must have the same release.yml and scripts/release. Commit ${toolsCommit} ${reviewedOnMain.status === 0 ? 'is' : 'is not'} on main.`,
-          [...said(reviewedOnMain), ...said(sameTools)],
-        );
-      }
-    }
-  }
-
   // 1. The tag is on main.
-  const onMain = await git('merge-base', '--is-ancestor', tagCommit, MAIN_REF);
+  const onMain = await cloneGit(
+    'merge-base',
+    '--is-ancestor',
+    tagCommit,
+    MAIN_REF,
+  );
   if (onMain.status === 0) {
     record(
       '1',
@@ -594,39 +944,28 @@ export async function verifyStaged({
   }
 
   // 2. What the pack job runs or reads, for the maintainer to read.
-  if (!baseKnown) {
+  const stat = await cloneGit(
+    ...DIFF,
+    anchorCommit,
+    tagCommit,
+    '--',
+    ...PACK_INPUTS,
+  );
+  if (stat.status !== 0) {
+    record('2', 'fail', 'git diff failed.', said(stat));
+  } else {
+    const changed = lines(stat.stdout);
     record(
       '2',
-      'skip',
-      'Not shown: there is no previous release to compare with.',
+      'read',
+      `Read what the pack job runs or reads, changed since the anchor ${anchorCommit}. This command does not judge it.`,
+      [
+        ...(changed.length > 0 ? changed : ['(no changes)']),
+        'Expect the version in both package.json files, and pnpm-lock.yaml when dependencies changed.',
+        `Read every other change with git diff ${anchorCommit} ${tagCommit} -- <path>; in package.json look at scripts (prepack, postpack), files, publishConfig, and packageManager.`,
+      ],
     );
-  } else {
-    const stat = await git(
-      ...DIFF,
-      `refs/tags/${base}`,
-      tagRef,
-      '--',
-      ...PACK_INPUTS,
-    );
-    if (stat.status !== 0) {
-      record('2', 'fail', 'git diff failed.', said(stat));
-    } else {
-      const changed = lines(stat.stdout);
-      record(
-        '2',
-        'read',
-        `Read what the pack job runs or reads, changed since ${base}. This command does not judge it.`,
-        [
-          ...(changed.length > 0 ? changed : ['(no changes)']),
-          'Expect the version in both package.json files, and pnpm-lock.yaml when dependencies changed.',
-          `Read every other change with git diff refs/tags/${base} ${tagRef} -- <path>; in package.json look at scripts (prepack, postpack), files, publishConfig, and packageManager.`,
-        ],
-      );
-    }
   }
-
-  // gh and npm run in a folder of their own, which also takes the tarballs.
-  folder = makeFolder();
 
   // 3. The push of the tag started the run that staged.
   const runs = await exec(
@@ -647,7 +986,7 @@ export async function verifyStaged({
       '--json',
       'event,headBranch,headSha,conclusion,status,url',
     ],
-    { cwd: folder },
+    { cwd: folders.npm },
   );
   if (runs.status !== 0) {
     record('3', 'fail', 'gh run list failed.', said(runs));
@@ -664,73 +1003,80 @@ export async function verifyStaged({
   }
 
   // 4. Exactly one staged version, with the version and the dist-tag.
-  const view = await exec(
-    'npm',
-    ['view', PACKAGE_NAME, 'versions', 'dist-tags', '--json', ...NPM_REGISTRY],
-    { cwd: folder },
-  );
-  const staged = await exec(
-    'npm',
-    ['stage', 'list', PACKAGE_NAME, '--json', ...NPM_REGISTRY],
-    { cwd: folder },
-  );
-  if (view.status !== 0 || staged.status !== 0) {
-    record('4', 'fail', 'npm view or npm stage list failed.', [
-      ...(view.status !== 0 ? said(view) : []),
-      ...(staged.status !== 0 ? said(staged) : []),
-    ]);
+  const staged = await npm('stage', 'list', PACKAGE_NAME, '--json');
+  let stagedItem;
+  if (staged.status !== 0) {
+    record('4', 'fail', 'npm stage list failed.', said(staged));
   } else {
     const {
       status: outcome,
       title,
       details,
-    } = evaluateStaged(view.stdout, staged.stdout, { version, stageId });
+      item,
+    } = evaluateStaged(registry, staged.stdout, { version, stageId });
+    stagedItem = item;
     record('4', outcome, title, details);
   }
 
-  // 5. The staged tarball has the contents of your own pack of the tag.
+  // 5. The staged tarball has the contents of your own pack of the tag. It
+  // is read and checked before the tag's pack scripts run.
   if (!setupPassed) {
     record(
       '5',
       'skip',
-      'Not run: the checkout is not as the setup requires, so a difference could come from it.',
+      'Not run: the checkout under review is not as the setup requires, so a difference could come from it.',
     );
     return done();
   }
-  const stagedFolder = join(folder, 'staged');
-  const localFolder = join(folder, 'local');
-  mkdirSync(stagedFolder);
-  mkdirSync(localFolder);
+  folders.download = makeFolder('verify-staged-download-');
   const download = await exec(
     'npm',
     ['stage', 'download', stageId, ...NPM_REGISTRY],
-    {
-      cwd: stagedFolder,
-    },
+    { cwd: folders.download },
   );
-  const pack = await exec('pnpm', ['pack', '--pack-destination', localFolder], {
-    cwd: join(root, PACKAGE_DIR),
-  });
-  const after = await git('status', '--porcelain');
-  if (download.status !== 0 || pack.status !== 0) {
-    record('5', 'fail', 'npm stage download or pnpm pack failed.', [
-      ...(download.status !== 0 ? said(download) : []),
-      ...(pack.status !== 0 ? said(pack) : []),
-    ]);
+  if (download.status !== 0) {
+    record('5', 'fail', 'npm stage download failed.', said(download));
     return done();
   }
-  if (after.status !== 0 || after.stdout.trim() !== '') {
-    record('5', 'fail', 'pnpm pack left changes in the checkout.', said(after));
+  const stagedName = tarballName(PACKAGE_NAME, version).replace(
+    /\.tgz$/,
+    `-${stageId}.tgz`,
+  );
+  const downloaded = readdirSync(folders.download);
+  if (downloaded.length !== 1 || downloaded[0] !== stagedName) {
+    record(
+      '5',
+      'fail',
+      `npm stage download wrote other files than this command expects, ${stagedName} alone. It cannot tell which file is the staged tarball; look into ${folders.download}.`,
+      [`The folder holds: ${downloaded.join(', ') || 'nothing'}.`],
+    );
     return done();
   }
-  const localName = tarballName(PACKAGE_NAME, version);
+  const stagedPath = join(folders.download, stagedName);
+  const stagedBytes = readFileSync(stagedPath);
+  const stagedSha1 = createHash('sha1').update(stagedBytes).digest('hex');
+  const notes = [];
+  const shasum = stagedItem?.shasum;
+  if (typeof shasum === 'string' && /^[0-9a-f]{40}$/.test(shasum)) {
+    if (shasum !== stagedSha1) {
+      record(
+        '5',
+        'fail',
+        `The downloaded tarball is not the staged one: its SHA-1 is ${stagedSha1}, npm stage list names ${shasum}. Do not approve on this download.`,
+      );
+      return done();
+    }
+    notes.push(
+      `The downloaded tarball has the SHA-1 that npm stage list names, ${shasum}.`,
+    );
+  } else {
+    notes.push(
+      'npm stage list gave no shasum for this stage, so the downloaded bytes are taken as they are.',
+    );
+  }
   let stagedFiles;
   try {
-    stagedFiles = readOnly(
-      stagedFolder,
-      localName.replace(/\.tgz$/, `-${stageId}.tgz`),
-      'The staged tarball',
-    );
+    stagedFiles = readTarball(stagedBytes);
   } catch (error) {
     record(
       '5',
@@ -740,9 +1086,47 @@ export async function verifyStaged({
     );
     return done();
   }
+
+  // Only now does the tag's code run: pnpm runs its prepack and postpack.
+  folders.pack = makeFolder('verify-staged-pack-');
+  const pack = await exec(
+    'pnpm',
+    ['pack', '--pack-destination', folders.pack],
+    {
+      cwd: join(root, PACKAGE_DIR),
+    },
+  );
+  if (pack.status !== 0) {
+    record('5', 'fail', 'pnpm pack failed.', said(pack));
+    return done();
+  }
+  const untouched =
+    existsSync(stagedPath) &&
+    readdirSync(folders.download).length === 1 &&
+    readFileSync(stagedPath).equals(stagedBytes);
+  if (!untouched) {
+    record(
+      '5',
+      'fail',
+      `The pack changed the downloaded staged tarball in ${folders.download}. The tag's pack scripts reach outside the checkout: reject the version, and read check 2.`,
+    );
+    return done();
+  }
+  const afterPack = await checkoutDifferences();
+  if (afterPack.length > 0) {
+    record('5', 'fail', 'pnpm pack left changes in the checkout.', afterPack);
+    return done();
+  }
+  const localName = tarballName(PACKAGE_NAME, version);
+  const packedFiles = readdirSync(folders.pack);
   let localFiles;
   try {
-    localFiles = readOnly(localFolder, localName, 'Your pack');
+    if (packedFiles.length !== 1 || packedFiles[0] !== localName) {
+      throw new Error(
+        `Your pack should be ${localName} alone in ${folders.pack}, the folder holds: ${packedFiles.join(', ') || 'nothing'}.`,
+      );
+    }
+    localFiles = readTarball(readFileSync(join(folders.pack, localName)));
   } catch (error) {
     record('5', 'fail', 'Your own pack cannot be read. Check the setup.', [
       error.message,
@@ -761,7 +1145,11 @@ export async function verifyStaged({
     record(
       '5',
       'pass',
-      `The staged tarball has the contents of your pack of the tag, ${stagedFiles.size} files.`,
+      `The staged tarball, read before your pack ran, has the contents of your pack of the tag, ${stagedFiles.size} files.`,
+      [
+        ...notes,
+        "This holds only if check 2 shows no change to what the pack runs: the scripts of the package.json files, .npmrc, .pnpmfile.cjs, the Makefile, and packageManager. Your pack ran the tag's code.",
+      ],
     );
   }
   return done();
@@ -770,15 +1158,18 @@ export async function verifyStaged({
 const LABELS = { pass: 'PASS', fail: 'FAIL', read: 'READ', skip: 'SKIP' };
 
 /** The report of `verifyStaged` for the terminal. */
-export function format({ results, passed, folder }, { version, stageId }) {
+export function format({ results, passed, folders }, { version, stageId }) {
   const report = [`${PACKAGE_NAME} ${version}, stage ${stageId}`, ''];
   for (const { check, status, title, details } of results) {
     const where = check === 'setup' ? 'Setup' : `Check ${check}`;
     report.push(`${LABELS[status]}  ${where}: ${title}`);
     report.push(...details.map((detail) => `      ${detail}`));
   }
-  if (folder !== undefined) {
-    report.push('', `The tarballs of this run are in ${folder}.`);
+  if (folders.download !== undefined) {
+    report.push('', `The downloaded staged tarball is in ${folders.download}.`);
+  }
+  if (folders.pack !== undefined) {
+    report.push(`Your pack is in ${folders.pack}.`);
   }
   report.push(
     '',

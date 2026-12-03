@@ -61,7 +61,7 @@ describe('the release scripts started through a symlinked path', () => {
     assert.equal(result.status, 1);
     assert.match(
       result.stderr,
-      /Usage: node <trusted checkout>\/scripts\/release\/verify-staged.mjs/,
+      /Usage: node <clone>\/scripts\/release\/verify-staged.mjs/,
     );
   });
 
