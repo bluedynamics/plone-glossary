@@ -117,7 +117,7 @@ Your component must keep the trigger accessible:
   When `showTermHeading` is `true`, show the term as the heading of the dialog, which then names it.
 - When a press opens the definitions, move the focus into the dialog.
 - Close the definitions with {kbd}`Escape`.
-  Return the focus to the control.
+  If the focus was in the dialog, return it to the control.
 - Set `aria-expanded="false"` on the control, and `aria-expanded="true"` while the definitions are open.
 - While the definitions are open, point the control's `aria-controls` to the dialog.
 - If the definitions open on hover as well, leave the focus where it is.
@@ -148,4 +148,5 @@ Check yours with axe, and by hand as {doc}`test-accessibility-by-hand` describes
    The focus returns to the term.
 6. Check the page with axe, for example with its browser extension, while the popover is closed and while it is open.
    Axe reports no violation of the WCAG A and AA rules in the text with the term and in the popover.
-   On a site with Volto's default theme, axe also reports two violations of the theme itself, on its login link and on its search button.
+   Axe may also report violations of the theme itself.
+   With Volto 19.8.2 and its default theme, it reports one on the search button, and without a login one more on the login link.

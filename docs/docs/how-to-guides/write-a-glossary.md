@@ -21,7 +21,7 @@ A page shows the terms of the glossaries in its part of the site.
 On a multilingual site, each language folder, such as `/en` or `/de`, is such a part.
 A subsite can be a part of its own.
 A page in a subsite shows only the terms of the glossaries inside the subsite.
-A page outside the subsite shows the terms of the subsite's glossaries as well.
+A page in the part of the site around the subsite shows the terms of the subsite's glossaries as well.
 On a site without language folders and subsites, every page shows the terms of every glossary.
 Ask the administrator of your site which folders are subsites.
 

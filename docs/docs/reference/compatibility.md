@@ -50,12 +50,21 @@ In the two projects checked by hand, Volto was a workspace package of the projec
 There the types resolved from Volto's development dependencies.
 The projects needed no types of their own.
 
-A scratch project that installs Volto 19.8.2 from npm was checked as well.
-Without `strict`, its type check passed.
-With `strict`, the compiler found no types for `react-router` and `react-router-dom`.
-`@types/react-router-dom` 5 as a development dependency of the project fixed that.
-The compiler still reported the modules of Volto that the package imports, such as `@plone/volto/registry`.
+A scratch project that installs Volto 19.8.2 from npm was checked with the compiler alone, without a build.
+Without `strict`, its type check passed with a `paths` entry for `@plone/volto/*`.
+With `strict`, and also with the three stricter options above, it passed with these three parts:
+
+- `@types/react-router-dom` 5 as a development dependency of the project
+- `@plone/types` as a development dependency, version 2.3.0 in the check, because the type declarations of `@plone/registry` import it
+- the `paths` entry `"@plone/volto/*": ["./node_modules/@plone/volto/types/*"]`, which points at the type declarations that Volto ships
+
+A `paths` entry into Volto's `src` gives no types for Volto's modules under `strict`.
 TypeScript reads no types from JavaScript files below `node_modules`.
+Naming `types` after `src` in the same entry does not help.
+
+Volto's add-on registry reads the `paths` of an add-on's {file}`tsconfig.json` and turns the first target of each entry into an alias of its build.
+The checked project kept the entry into `types` in a configuration of its own, used for the type check only.
+No build ran with that entry in {file}`tsconfig.json`.
 
 (compatibility-node)=
 
@@ -101,7 +110,6 @@ A site that used `@rohberg/volto-slate-glossary` ran version 2 or 3, because the
 (compatibility-backend-versions)=
 
 ### Plone versions and tests
-
 
 `collective.glossary` 3.x declares Plone 6.0 and 6.1, and Python 3.10 to 3.13, in its package metadata on PyPI.
 It does not declare Plone 6.2.
