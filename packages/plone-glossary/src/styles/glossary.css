@@ -32,10 +32,14 @@
  * definitions, their container holds them: paint containment makes it the
  * containing block of positioned and fixed elements, clips what lies
  * outside it and stacks its content in a stacking context of its own.
- * The popover scrolls up and down, never sideways.
+ * The popover scrolls up and down, never sideways. Its width is that of
+ * its content up to its maximum width: as an absolutely positioned box, it
+ * would otherwise shrink to the space right of its position, a sliver in a
+ * page scrolled sideways.
  */
 .glossary-popover {
   overflow: hidden auto;
+  width: max-content;
   max-width: min(var(--glossary-popover-max-width, 24rem), 100vw - 2rem);
   padding: 0.75rem 1rem;
   border: 1px solid #767676;

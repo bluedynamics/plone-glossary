@@ -62,7 +62,8 @@ const DEFINITIONS = {
   long:
     Array.from(
       { length: 30 },
-      (_, i) => `<p>Paragraph ${i + 1} of a long definition.</p>`,
+      (_, i) =>
+        `<p>Paragraph ${i + 1} of a long definition, with more words than one line of the popover holds.</p>`,
     ).join('') + '<p>End of the long definition.</p>',
 };
 
@@ -566,6 +567,73 @@ describe('A definition with an image named body', () => {
 
 describe('A long definition in the popover', () => {
   beforeEach(createTerms);
+
+  /** The width of the popover and its maximum width, in the same box. */
+  const widthOf = (popover) => {
+    const style = popover.ownerDocument.defaultView.getComputedStyle(popover);
+    const sides =
+      style.boxSizing === 'border-box'
+        ? 0
+        : ['Left', 'Right'].reduce(
+            (sum, side) =>
+              sum +
+              parseFloat(style[`padding${side}`]) +
+              parseFloat(style[`border${side}Width`]),
+            0,
+          );
+    return {
+      width: popover.getBoundingClientRect().width - sides,
+      max: parseFloat(style.maxWidth),
+    };
+  };
+
+  it('fills its maximum width and wraps', () => {
+    cy.visit('/en/terms');
+    cy.findByRole('button', { name: 'long' }).click();
+    cy.findByRole('dialog', { name: 'Long' }).should('exist');
+    cy.get('.glossary-popover').should(($popover) => {
+      const { width, max } = widthOf($popover[0]);
+      expect(width, 'width').to.be.closeTo(max, 1);
+      expect($popover[0].scrollWidth, 'no sideways scrolling').to.equal(
+        $popover[0].clientWidth,
+      );
+    });
+  });
+
+  it('keeps its width in a page scrolled sideways at 320 pixels', () => {
+    cy.viewport(320, 568);
+    cy.visit('/en/terms');
+    cy.findByRole('button', { name: 'long' }).click();
+    cy.get('.glossary-popover').then(($popover) => {
+      const narrow = widthOf($popover[0]).width;
+      cy.press(ESC);
+      cy.findByRole('dialog').should('not.exist');
+      // Volto's header makes its page wider than 320 pixels.
+      cy.document().should((doc) => {
+        const root = doc.documentElement;
+        expect(root.scrollWidth, 'page width').to.be.greaterThan(
+          root.clientWidth,
+        );
+      });
+      cy.findByRole('button', { name: 'long' }).focus();
+      cy.window().then((win) =>
+        win.scrollTo(win.document.documentElement.scrollWidth, win.scrollY),
+      );
+      cy.window().its('scrollX').should('be.greaterThan', 0);
+      // Let the scroll event pass: it would close a popover opened before it.
+      cy.wait(300);
+      cy.press(ENTER);
+      cy.findByRole('dialog', { name: 'Long' }).should('be.focused');
+      cy.get('.glossary-popover').should(($wide) => {
+        const popover = $wide[0];
+        const win = popover.ownerDocument.defaultView;
+        const rect = popover.getBoundingClientRect();
+        expect(widthOf(popover).width, 'width').to.be.closeTo(narrow, 1);
+        expect(rect.left, 'left').to.be.at.least(0);
+        expect(rect.right, 'right').to.be.at.most(win.innerWidth);
+      });
+    });
+  });
 
   // A window of 1280 by 1024 pixels at 200 and at 400 percent zoom.
   [
