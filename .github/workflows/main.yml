@@ -42,6 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - config
+    env:
+      VOLTO_FLOOR: "19.5.1"
     steps:
       - name: Main checkout
         uses: actions/checkout@v7
@@ -61,7 +63,7 @@ jobs:
           corepack prepare --activate
 
       - name: Pin Volto to the lowest supported version
-        run: node scripts/set-volto-version.mjs 19.5.1
+        run: node scripts/set-volto-version.mjs "$VOLTO_FLOOR"
 
       # The committed lockfile belongs to the development Volto version,
       # so this job must not install with a frozen lockfile.
@@ -70,6 +72,13 @@ jobs:
         env:
           npm_config_frozen_lockfile: "false"
         run: make install
+
+      # The pin counts only if the install checked that version out.
+      - name: Check that Volto 19.5.1 is checked out
+        run: |
+          version=$(node -p "require('./core/packages/volto/package.json').version")
+          echo "Volto in core/: $version"
+          test "$version" = "$VOLTO_FLOOR"
 
       # Fails when the package uses an API that Volto 19.5.1 does not have.
       - name: Type check
