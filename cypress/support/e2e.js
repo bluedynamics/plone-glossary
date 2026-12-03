@@ -39,11 +39,13 @@ function headersOf(path) {
 
 // With GLOSSARY_CACHING (make ci-acceptance-test-caching, against the backend
 // of make ci-acceptance-backend-caching-start), the site caches the glossary
-// terms as collective.glossary 3.1.0 sets it up with plone.app.caching:
+// terms as collective.glossary 3.2.0 sets it up with plone.app.caching:
 // caching enabled, and only the glossary ruleset mapped, so Volto's own
-// requests stay uncached. Set in the base fixture, outside a test's ZODB
-// setup, so that every test of the run has it; repeated for each spec, it
-// changes nothing. Without it, the endpoints must not be cached: the browser
+// requests stay uncached. Answers without a login are public and vary on
+// Authorization; answers to logged-in requests are private. Set in the base
+// fixture, outside a test's ZODB setup, so that every test of the run has it;
+// repeated for each spec, it changes nothing. Without it, the endpoints must
+// not be cached: the browser
 // would keep answers without a login from one test to the next. Either check
 // fails the run when the backend is not the one the run expects.
 before(function () {
@@ -56,12 +58,16 @@ before(function () {
       },
     });
     ['/@tooltip_terms', '/@glossary_terms'].forEach((endpoint) => {
-      headersOf(endpoint)
-        .its('cache-control')
-        .should(
-          'match',
+      headersOf(endpoint).then((headers) => {
+        expect(headers['cache-control']).to.match(
           /^max-age=10, s-maxage=300, proxy-revalidate, public$/,
         );
+        expect(headers.vary).to.match(/\bAuthorization\b/);
+      });
+      apiRequest('GET', endpoint)
+        .its('headers')
+        .its('cache-control')
+        .should('equal', 'max-age=0, must-revalidate, private');
     });
     headersOf('/en').should('not.have.property', 'cache-control');
   } else {

@@ -176,7 +176,7 @@ jobs:
 
   # The specs for requests after a write and after a change of the session,
   # against a backend that caches the glossary terms as collective.glossary
-  # 3.1.0 sets it up with plone.app.caching. The whole suite does not run
+  # 3.2.0 sets it up with plone.app.caching. The whole suite does not run
   # there, see the Makefile.
   acceptance-caching:
     name: "Run acceptance tests with caching (${{ matrix.browser }})"

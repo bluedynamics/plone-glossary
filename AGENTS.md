@@ -132,7 +132,7 @@ Run one spec with an absolute path in `ACCEPTANCE_SPECS`, because Cypress runs f
 make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(pwd)/cypress/tests/keyboard.cy.js
 ```
 
-The specs `edit-terms.cy.js` and `session.cy.js` also run against a backend that caches the glossary terms, as `collective.glossary` 3.1.0 sets it up with `plone.app.caching`.
+The specs `edit-terms.cy.js` and `session.cy.js` also run against a backend that caches the glossary terms, as `collective.glossary` 3.2.0 sets it up with `plone.app.caching`.
 The CI job `acceptance-caching` runs them there in Electron and Firefox.
 Start that backend instead of the plain one, then run them:
 

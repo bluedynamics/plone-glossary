@@ -29,13 +29,14 @@ API_PATH ?= http://127.0.0.1:55001/plone
 # installed when the container starts, and a multilingual site with the
 # language roots /en, /de and /it from plone.volto:multilingual.
 # Each test creates its content over the REST API, see cypress/support/fixture.js.
-# collective.glossary 3.1.0 declares its namespace with pkg_resources, which
+# collective.glossary 3.2.0 declares its namespace with pkg_resources, which
 # Plone 6.2 no longer ships; horse-with-no-namespace (pinned by the image's
 # constraints) makes that declaration work.
 # A second backend caches the glossary terms as a production site with
 # plone.app.caching does: installed before collective.glossary, whose install
 # maps its ruleset to terse caching (10 seconds in the browser, 5 minutes in
-# a proxy). With ACCEPTANCE_CACHING set, cypress/support/e2e.js enables
+# a proxy, answers to logged-in requests private, Vary on Accept,
+# Authorization and Origin). With ACCEPTANCE_CACHING set, cypress/support/e2e.js enables
 # caching and maps only that ruleset, so Volto's own requests stay uncached.
 # Only the specs that request terms after a write and after a session change
 # run there: the browser keeps the answers without a login across the tests
@@ -44,7 +45,7 @@ API_PATH ?= http://127.0.0.1:55001/plone
 # pip has explicit network bounds, so an unreachable package index stops the
 # container within minutes, with the reason in the log.
 ACCEPTANCE_CONTAINER=plone-glossary-acceptance-backend
-ACCEPTANCE_ADDONS=collective.glossary==3.1.0 horse-with-no-namespace
+ACCEPTANCE_ADDONS=collective.glossary==3.2.0 horse-with-no-namespace
 ACCEPTANCE_CONFIGURE_PACKAGES=plone.app.contenttypes,plone.restapi,plone.volto,plone.volto.cors,collective.glossary
 ACCEPTANCE_APPLY_PROFILES=plone.app.contenttypes:plone-content,plone.restapi:default,plone.volto:multilingual,collective.glossary:default
 ACCEPTANCE_CACHING_APPLY_PROFILES=plone.app.contenttypes:plone-content,plone.restapi:default,plone.volto:multilingual,plone.app.caching:default,collective.glossary:default
