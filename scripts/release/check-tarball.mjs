@@ -25,7 +25,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PACKAGE_DIR, PACKAGE_NAME, PUBLISH_CONFIG } from './constants.mjs';
-import { COPIED_FILES } from './pack.mjs';
+import { COPIED_FILES, absolutePath } from './pack.mjs';
 import { report, setOutputs } from './report.mjs';
 import { compareContents, readTarball, sameData } from './tarball.mjs';
 import { isMain } from './main.mjs';
@@ -100,11 +100,14 @@ export function missingRequiredFiles(files) {
   return REQUIRED.filter((file) => !files.includes(file));
 }
 
+// npm runs in the package's folder, so its PATH has no relative entry that
+// could find a dependency's executable there.
 const run = (command, args, options = {}) =>
   execFileSync(command, args, {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, PATH: absolutePath(process.env.PATH) },
     ...options,
   });
 

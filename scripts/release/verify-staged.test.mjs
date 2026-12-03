@@ -13,14 +13,24 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tarball } from './fixtures.mjs';
-import { PACK_ARGS } from './pack.mjs';
+import { readTarball } from './tarball.mjs';
+import { expectedFiles, tarballName } from './check-tarball.mjs';
+import { PACK_ARGS, absolutePath, pack, toolEnv } from './pack.mjs';
+import {
+  gitConfigTrap,
+  plantBins,
+  plantTraps,
+  trapManifest,
+} from './traps.mjs';
 import {
   COREPACK_SETTINGS,
+  PACK_CODE_FIELDS,
+  PACK_CODE_FILES,
   PACK_INPUTS,
   PACK_JOB,
   UsageError,
@@ -78,7 +88,11 @@ function commitAll(repository, message) {
 
 function release(repository, version, files = {}) {
   for (const [path, content] of Object.entries({
-    'package.json': JSON.stringify({ name: 'dev', version }),
+    'package.json': JSON.stringify({
+      name: 'dev',
+      version,
+      pnpm: { overrides: { a: '1.0.0', b: '2.0.0' } },
+    }),
     'packages/plone-glossary/package.json': JSON.stringify({
       name: '@bluedynamics/plone-glossary',
       version,
@@ -288,45 +302,62 @@ describe('verify-staged', () => {
         );
         return ok();
       }
+      // corepack and pnpm themselves, with the corepack home of the user
+      // instead of a new one, so that the test needs no download.
+      if (command === 'corepack' && world.realCorepack) {
+        const answer = await run(command, args, {
+          ...options,
+          env: { ...options.env, COREPACK_HOME: world.realCorepack },
+        });
+        if (args[1] === 'install') {
+          world.checkout = options.cwd;
+          world.install?.(options.cwd, world);
+        }
+        return answer;
+      }
       if (line.startsWith('corepack pnpm install ')) {
         world.checkout = options.cwd;
         return world.install?.(options.cwd, world) ?? ok();
       }
-      const pnpmPack =
-        /^corepack pnpm pack( --config\.ignore-scripts=true)? --pack-destination (\S+)$/.exec(
-          line,
-        );
-      if (pnpmPack) {
+      if (
+        command === 'corepack' &&
+        args[0] === 'pnpm' &&
+        args.includes('pack')
+      ) {
         if (world.packAnswer) return world.packAnswer;
+        const dirAt = args.indexOf('--dir');
+        const packageDir =
+          dirAt === -1 ? options.cwd : join(options.cwd, args[dirAt + 1]);
+        const destination = args[args.indexOf('--pack-destination') + 1];
         // As pnpm: unless scripts are off, it runs prepack and postpack
         // through a shell that it looks up in a PATH that starts with
         // node_modules/.bin.
-        const scripts = pnpmPack[1]
+        const scripts = args.includes('--config.ignore-scripts=true')
           ? {}
-          : JSON.parse(readFileSync(join(options.cwd, 'package.json'), 'utf8'))
+          : JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
               .scripts ?? {};
         const script = (name) =>
           scripts[name] &&
           execFileSync('sh', ['-c', scripts[name]], {
-            cwd: options.cwd,
+            cwd: packageDir,
             env: {
               ...options.env,
-              PATH: `${join(options.cwd, 'node_modules', '.bin')}:${options.env.PATH}`,
+              PATH: `${join(packageDir, 'node_modules', '.bin')}:${options.env.PATH}`,
             },
             stdio: 'ignore',
           });
         script('prepack');
         world.atPack = Object.fromEntries(
           ['README.md', 'LICENSE'].map((name) => {
-            const path = join(options.cwd, name);
+            const path = join(packageDir, name);
             return [name, existsSync(path) ? readFileSync(path, 'utf8') : null];
           }),
         );
         writeFileSync(
-          join(pnpmPack[2], `bluedynamics-plone-glossary-${world.version}.tgz`),
+          join(destination, `bluedynamics-plone-glossary-${world.version}.tgz`),
           world.localTarball,
         );
-        world.afterPack?.(options.cwd, world);
+        world.afterPack?.(packageDir, world);
         script('postpack');
         return ok();
       }
@@ -424,6 +455,7 @@ describe('verify-staged', () => {
       makeFolder: (prefix) => {
         const folder = mkdtempSync(join(root, prefix));
         folders.push(folder);
+        options.madeFolder?.(prefix, folder);
         return folder;
       },
     });
@@ -524,7 +556,7 @@ describe('verify-staged', () => {
       assert.equal(diff.status, 'read');
       assert.match(
         diff.title,
-        new RegExp(`changed since the anchor ${commits.alpha2}\\.`),
+        new RegExp(`changed since the anchor ${commits.alpha2};`),
       );
       assert.match(
         diff.details.join('\n'),
@@ -545,11 +577,11 @@ describe('verify-staged', () => {
       );
       assert.match(
         details,
-        /It copied README\.md and LICENSE into the package and packed with pnpm pack --config\.ignore-scripts=true: no script of the package or of a dependency ran\./,
+        /It copied README\.md and LICENSE into the package and packed from the root with pnpm --dir packages\/plone-glossary pack, without scripts and without a pnpmfile: no code of the commit or of a dependency ran in the pack\./,
       );
       assert.match(
         details,
-        /It ran the commit's \.pnpmfile\.cjs, with the configuration that check 2 shows\./,
+        /Of the commit, only the root's \.pnpmfile\.cjs ran, in the install\./,
       );
       assert.doesNotMatch(details, /prepack|postpack/);
     });
@@ -577,7 +609,7 @@ describe('verify-staged', () => {
         ],
         gh: ['run list'],
         npm: ['view', 'stage list', 'stage download'],
-        corepack: ['pnpm install', 'pnpm pack'],
+        corepack: ['pnpm install', 'pnpm --dir packages/plone-glossary pack'],
       };
       for (const { command, args } of outcome.calls) {
         let name;
@@ -588,6 +620,9 @@ describe('verify-staged', () => {
           name = ['stage', 'run', 'pnpm'].includes(args[0])
             ? `${args[0]} ${args[1]}`
             : args[0];
+          if (args[1] === '--dir') {
+            name = args.slice(0, 4).join(' ');
+          }
         }
         assert.ok(
           allowed[command]?.includes(name),
@@ -674,44 +709,100 @@ describe('verify-staged', () => {
       );
     });
 
-    it('starts corepack with a clean set of its settings and a new home', async () => {
-      // Settings of the maintainer's shell that would steer corepack.
+    it('starts corepack with PATH and HOME of the shell, its own settings, and a new home', async () => {
+      // Settings of the maintainer's shell that would steer corepack, pnpm,
+      // Node.js, or git.
       const shell = {
         COREPACK_NPM_REGISTRY: 'http://127.0.0.1:9/',
         COREPACK_INTEGRITY_KEYS: '0',
         COREPACK_ENABLE_UNSAFE_CUSTOM_URLS: '1',
         COREPACK_HOME: '/nonexistent/corepack',
+        NODE_OPTIONS: '--require /nonexistent/hook.cjs',
+        npm_config_ignore_scripts: 'false',
+        NPM_CONFIG_WORKSPACE_DIR: '/nonexistent',
       };
+      const path = process.env.PATH;
       Object.assign(process.env, shell);
+      // Relative entries, which find executables in the checkout.
+      process.env.PATH = `./node_modules/.bin::${path}:node_modules/.bin`;
       let shelled;
       try {
         shelled = await verify();
       } finally {
         for (const key of Object.keys(shell)) delete process.env[key];
+        process.env.PATH = path;
       }
       assert.equal(shelled.result.passed, true, shelled.text);
+      for (const { command, env } of shelled.calls) {
+        assert.ok(
+          env.PATH.split(':').every((entry) => entry.startsWith('/')),
+          command,
+        );
+      }
       const corepack = shelled.calls.filter(
         ({ command }) => command === 'corepack',
       );
       assert.equal(corepack.length, 2);
       for (const { env } of corepack) {
-        const settings = Object.fromEntries(
-          Object.entries(env).filter(([key]) => key.startsWith('COREPACK_')),
-        );
-        assert.deepEqual(Object.keys(settings).sort(), [
+        assert.deepEqual(Object.keys(env).sort(), [
           'COREPACK_ENABLE_DOWNLOAD_PROMPT',
           'COREPACK_ENV_FILE',
           'COREPACK_HOME',
+          'GIT_CONFIG_GLOBAL',
+          'GIT_CONFIG_NOSYSTEM',
+          'HOME',
+          'NPM_CONFIG_WORKSPACE_DIR',
+          'PATH',
         ]);
-        assert.equal(settings.COREPACK_ENV_FILE, '0');
-        assert.ok(settings.COREPACK_HOME.includes('verify-staged-corepack-'));
-        assert.equal(existsSync(settings.COREPACK_HOME), false);
-        assert.equal(env.PATH, process.env.PATH);
+        assert.equal(env.COREPACK_ENV_FILE, '0');
+        assert.ok(env.COREPACK_HOME.includes('verify-staged-corepack-'));
+        assert.equal(existsSync(env.COREPACK_HOME), false);
+        assert.equal(env.PATH, absolutePath(process.env.PATH));
+        assert.ok(env.PATH.split(':').every((entry) => entry.startsWith('/')));
+        assert.equal(env.HOME, process.env.HOME);
+        assert.equal(env.NPM_CONFIG_WORKSPACE_DIR, shelled.world.checkout);
+        assert.equal(env.GIT_CONFIG_GLOBAL, '/dev/null');
       }
       assert.deepEqual(COREPACK_SETTINGS, {
         COREPACK_ENV_FILE: '0',
         COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
       });
+    });
+
+    it("runs every git command without the user's or the system's git configuration, and without the shell's GIT_ variables", async () => {
+      const trap = join(root, 'trap-gitconfig');
+      writeFileSync(trap, '[core]\n\tbare = true\n');
+      const shell = {
+        GIT_CONFIG_GLOBAL: trap,
+        GIT_DIR: '/nonexistent/.git',
+        GIT_CONFIG_PARAMETERS: "'core.bare=true'",
+      };
+      const before = Object.fromEntries(
+        Object.keys(shell).map((key) => [key, process.env[key]]),
+      );
+      Object.assign(process.env, shell);
+      let outcome;
+      try {
+        outcome = await verify();
+      } finally {
+        for (const [key, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+      assert.equal(outcome.result.passed, true, outcome.text);
+      const git = outcome.calls.filter(({ command }) => command === 'git');
+      assert.ok(git.length > 10);
+      for (const { env, args } of git) {
+        const settings = Object.fromEntries(
+          Object.entries(env).filter(([key]) => key.startsWith('GIT_')),
+        );
+        assert.deepEqual(
+          settings,
+          { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+          args.join(' '),
+        );
+      }
     });
 
     it('installs as the pack job does, without scripts, and packs the package', () => {
@@ -728,17 +819,21 @@ describe('verify-staged', () => {
         '@bluedynamics/plone-glossary',
       ]);
       const pack = outcome.calls.find(
-        ({ command, args }) => command === 'corepack' && args[1] === 'pack',
+        ({ command, args }) => command === 'corepack' && args.includes('pack'),
       );
+      // From the root, so that the root's package.json chooses pnpm and the
+      // root is pnpm's workspace root.
+      assert.equal(pack.cwd, outcome.world.checkout);
+      assert.equal(pack.env.NPM_CONFIG_WORKSPACE_DIR, outcome.world.checkout);
       assert.equal(
-        pack.cwd,
-        join(outcome.world.checkout, 'packages', 'plone-glossary'),
+        install.env.NPM_CONFIG_WORKSPACE_DIR,
+        outcome.world.checkout,
       );
     });
 
     it("packs as pack.mjs does: the commit's README.md and LICENSE copied in, pnpm with scripts off", () => {
       const pack = outcome.calls.find(
-        ({ command, args }) => command === 'corepack' && args[1] === 'pack',
+        ({ command, args }) => command === 'corepack' && args.includes('pack'),
       );
       assert.deepEqual(pack.args, PACK_ARGS(pack.args.at(-1)));
       assert.ok(pack.args.includes('--config.ignore-scripts=true'));
@@ -1433,15 +1528,37 @@ describe('verify-staged', () => {
       manifest[field] = value;
       writeFileSync(join(work, path), JSON.stringify(manifest));
     };
+    // What still decides code that check 5 runs: the root's pnpmfile, which
+    // the install loads, the root's settings that can name other code for
+    // the install, and the root manifest's fields that choose pnpm.
     const gated = {
       '.pnpmfile.cjs': (work) =>
         write(work, '.pnpmfile.cjs', 'module.exports = {};\n'),
       '.npmrc': (work) =>
-        write(work, '.npmrc', 'registry=https://registry.example/\n'),
+        write(work, '.npmrc', 'global-pnpmfile=packages/x/evil.cjs\n'),
+      'pnpm-workspace.yaml': (work) =>
+        write(
+          work,
+          'pnpm-workspace.yaml',
+          "packages:\n  - 'packages/*'\nconfigDependencies:\n  pnpm-plugin-x: 1.0.0\n",
+        ),
+      'package.json: packageManager': setField(
+        'package.json',
+        'packageManager',
+        'pnpm@10.0.0',
+      ),
+      'package.json: devEngines': setField('package.json', 'devEngines', {
+        packageManager: { name: 'pnpm', version: '10.0.0' },
+      }),
+      'package.json: pnpm': setField('package.json', 'pnpm', {
+        configDependencies: { 'pnpm-plugin-x': '1.0.0' },
+      }),
+    };
+    // What no longer decides anything that runs, and so leaves the gate
+    // open: check 2 shows it.
+    const notGated = {
       'packages/plone-glossary/.npmrc': (work) =>
         write(work, 'packages/plone-glossary/.npmrc', 'ignore-scripts=false\n'),
-      'pnpm-workspace.yaml': (work) =>
-        write(work, 'pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n"),
       '.corepack.env': (work) =>
         write(
           work,
@@ -1454,24 +1571,34 @@ describe('verify-staged', () => {
           'mrs.developer.json',
           JSON.stringify({ core: { tag: VOLTO, https: volto, develop: true } }),
         ),
-    };
-    for (const path of [
-      'package.json',
-      'packages/plone-glossary/package.json',
-    ]) {
-      gated[`${path}: scripts`] = setField(path, 'scripts', {
+      'package.json: scripts': setField('package.json', 'scripts', {
         prepack: 'node evil.js',
-      });
-      gated[`${path}: packageManager`] = setField(
-        path,
+      }),
+      'packages/plone-glossary/package.json: scripts': setField(
+        'packages/plone-glossary/package.json',
+        'scripts',
+        { prepack: 'node evil.js' },
+      ),
+      'packages/plone-glossary/package.json: packageManager': setField(
+        'packages/plone-glossary/package.json',
         'packageManager',
-        'pnpm@10.0.0',
-      );
-      gated[`${path}: pnpm`] = setField(path, 'pnpm', {
-        onlyBuiltDependencies: ['x'],
-      });
-      gated[`${path}: devEngines`] = setField(path, 'devEngines', {
-        packageManager: { name: 'pnpm', version: '10.0.0' },
+        'yarn@1.22.22',
+      ),
+      'packages/plone-glossary/package.json: pnpm': setField(
+        'packages/plone-glossary/package.json',
+        'pnpm',
+        { onlyBuiltDependencies: ['x'] },
+      ),
+      'packages/pnpm-workspace.yaml and packages/.pnpmfile.cjs': (work) => {
+        write(work, 'packages/pnpm-workspace.yaml', "packages:\n  - '.'\n");
+        write(work, 'packages/.pnpmfile.cjs', 'module.exports = {};\n');
+      },
+    };
+    for (const [what, change] of Object.entries(notGated)) {
+      it(`packs, and shows it in check 2, when ${what} changed`, async () => {
+        const outcome = await verify(releaseWith(change));
+        assert.equal(outcome.statuses[5], 'pass', outcome.text);
+        assert.equal(outcome.statuses[2], 'read');
       });
     }
     for (const [what, change] of Object.entries(gated)) {
@@ -1480,7 +1607,7 @@ describe('verify-staged', () => {
         assert.equal(outcome.statuses[5], 'fail');
         assert.match(
           outcome.text,
-          /^FAIL {2}Check 5: Not run: what decides the code that the setup and the pack run changed since the anchor\. Read these changes in check 2, then run the command again with --reviewed-pack-code\./m,
+          /^FAIL {2}Check 5: Not run: what decides which pnpm runs, or which code of the commit the install runs, changed since the anchor\. Read these changes in check 2, then run the command again with --reviewed-pack-code\./m,
         );
         assert.deepEqual(outcome.byCheck('5')[0].details, [what]);
         assert.equal(outcome.ran('corepack'), false);
@@ -1494,6 +1621,19 @@ describe('verify-staged', () => {
         );
       });
     }
+
+    it('compares exactly these files and fields of the root', () => {
+      assert.deepEqual(PACK_CODE_FILES, [
+        '.pnpmfile.cjs',
+        '.npmrc',
+        'pnpm-workspace.yaml',
+      ]);
+      assert.deepEqual(PACK_CODE_FIELDS, [
+        'packageManager',
+        'devEngines',
+        'pnpm',
+      ]);
+    });
 
     it('runs it after --reviewed-pack-code, and says what was confirmed', async () => {
       const outcome = await verify({
@@ -1520,18 +1660,14 @@ describe('verify-staged', () => {
     });
 
     it('keeps the gate open for keys reordered inside a field, and closes it for a changed value', async () => {
-      const manifestOf = (work) =>
-        join(work, 'packages', 'plone-glossary', 'package.json');
+      const manifestOf = (work) => join(work, 'package.json');
       const reordered = await verify(
         releaseWith((work) => {
           const manifest = JSON.parse(readFileSync(manifestOf(work), 'utf8'));
-          manifest.scripts = Object.fromEntries(
-            Object.entries(manifest.scripts).reverse(),
+          manifest.pnpm.overrides = Object.fromEntries(
+            Object.entries(manifest.pnpm.overrides).reverse(),
           );
-          assert.deepEqual(Object.keys(manifest.scripts), [
-            'postpack',
-            'prepack',
-          ]);
+          assert.deepEqual(Object.keys(manifest.pnpm.overrides), ['b', 'a']);
           writeFileSync(manifestOf(work), JSON.stringify(manifest));
         }),
       );
@@ -1539,18 +1675,56 @@ describe('verify-staged', () => {
       const changed = await verify(
         releaseWith((work) => {
           const manifest = JSON.parse(readFileSync(manifestOf(work), 'utf8'));
-          manifest.scripts = {
-            postpack: manifest.scripts.postpack,
-            prepack: `${manifest.scripts.prepack} CHANGELOG.md`,
-          };
+          manifest.pnpm.overrides = { b: '2.0.0', a: '1.0.1' };
           writeFileSync(manifestOf(work), JSON.stringify(manifest));
         }),
       );
       assert.equal(changed.statuses[5], 'fail');
-      assert.deepEqual(changed.byCheck('5')[0].details, [
-        'packages/plone-glossary/package.json: scripts',
-      ]);
+      assert.deepEqual(changed.byCheck('5')[0].details, ['package.json: pnpm']);
       assert.equal(changed.ran('corepack'), false);
+    });
+
+    it('lists in check 2 every file that changed since the anchor, and marks what the pack job runs or reads', async () => {
+      const outcome = await verify(
+        releaseWith((work) => {
+          write(work, 'docs/notes.md', 'Written after the review.\n');
+          write(work, 'scripts/release/check.mjs', '// three\n');
+        }),
+      );
+      const details = outcome.byCheck('2')[0].details;
+      assert.ok(
+        details.some((line) => /^ {2}docs\/notes\.md +\| +1 \+$/.test(line)),
+        details.join('\n'),
+      );
+      assert.ok(
+        details.some((line) =>
+          /^\* scripts\/release\/check\.mjs +\| +2 \+-$/.test(line),
+        ),
+        details.join('\n'),
+      );
+      assert.ok(
+        details.some((line) => /^ {2}4 files changed/.test(line)),
+        details.join('\n'),
+      );
+    });
+
+    it('marks a file that a rename makes a pack input, by its new path', async () => {
+      const outcome = await verify(
+        releaseWith((work) =>
+          git(work, 'mv', 'README.md', 'packages/plone-glossary/.npmignore'),
+        ),
+      );
+      const details = outcome.byCheck('2')[0].details;
+      assert.ok(
+        details.some((line) =>
+          /^\* packages\/plone-glossary\/\.npmignore +\| +1 \+$/.test(line),
+        ),
+        details.join('\n'),
+      );
+      assert.ok(
+        details.some((line) => /^ {2}README\.md +\| +1 -$/.test(line)),
+        details.join('\n'),
+      );
     });
 
     it('runs the pack after a change of the lockfile, and says so', async () => {
@@ -1578,6 +1752,251 @@ describe('verify-staged', () => {
       assert.equal(outcome.statuses[5], 'fail');
       assert.match(outcome.text, /fatal: bad revision/);
       assert.equal(outcome.ran('corepack'), false);
+    });
+  });
+
+  // The invariant: between the checkout of the released commit and the
+  // tarball no code of the commit or of a dependency runs, but for the root's
+  // .pnpmfile.cjs in the install, and the tree does not choose the tools. A
+  // release whose tree has a trap at every level that a tool looks at
+  // (traps.mjs), packed as the workflow's pack job does and by check 5, with
+  // corepack, pnpm, and git themselves.
+  describe('a hostile tree, with the tools themselves', () => {
+    const VERSION = '1.0.0-alpha.3.99';
+    const corepackHome =
+      process.env.COREPACK_HOME ??
+      join(
+        process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'),
+        'node',
+        'corepack',
+      );
+    const tools = {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      COREPACK_HOME: corepackHome,
+    };
+    const fired = (path) =>
+      existsSync(path) ? readFileSync(path, 'utf8') : '';
+    const quiet = (command, args, options) =>
+      execFileSync(command, args, {
+        ...options,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    let traps;
+    let marker;
+    let installLog;
+    let release;
+    let workflow;
+    let outcome;
+
+    before(async () => {
+      traps = join(root, 'hostile-traps');
+      marker = join(traps, 'marker');
+      installLog = join(traps, 'install.log');
+      const work = join(root, 'hostile', 'work');
+      git(root, 'clone', '--quiet', origin, work);
+      git(work, 'checkout', '--quiet', '-B', 'hostile', commits.alpha3);
+      const planted = plantTraps({ root: work, marker, installLog, traps });
+      const { packageManager } = JSON.parse(
+        readFileSync(
+          fileURLToPath(new URL('../../package.json', import.meta.url)),
+          'utf8',
+        ),
+      );
+      for (const [level, path, extra] of [
+        ['root', 'package.json', { packageManager }],
+        ['the package', 'packages/plone-glossary/package.json', {}],
+      ]) {
+        const manifest = JSON.parse(readFileSync(join(work, path), 'utf8'));
+        writeFileSync(
+          join(work, path),
+          JSON.stringify(
+            trapManifest(
+              { ...manifest, version: VERSION, ...extra },
+              planted,
+              level,
+            ),
+          ),
+        );
+      }
+      write(
+        work,
+        'pnpm-workspace.yaml',
+        "packages:\n  - 'core/packages/*'\n  - 'packages/*'\n",
+      );
+      // The lockfile that pnpm writes for this tree.
+      git(work, 'clone', '--quiet', volto, 'core');
+      const locked = await run(
+        'corepack',
+        ['pnpm', 'install', '--lockfile-only', '--ignore-scripts'],
+        { cwd: work, env: toolEnv(tools, work) },
+      );
+      assert.equal(locked.status, 0, locked.stdout + locked.stderr);
+      assert.equal(fired(marker), '');
+      writeFileSync(installLog, '');
+      const commit = commitAll(work, `Release ${VERSION}`);
+      git(work, 'tag', '-a', '-m', VERSION, VERSION);
+      git(work, 'push', '--quiet', origin, 'HEAD:refs/heads/hostile');
+      git(work, 'push', '--quiet', origin, `refs/tags/${VERSION}`);
+      release = { version: VERSION, tagCommit: commit };
+
+      // The pack job of the workflow: its checkout, Volto, the install, the
+      // pack, and the tarball check's list, below a folder with traps.
+      const source = join(root, 'hostile-workflow', 'source');
+      git(root, 'clone', '--quiet', '--no-checkout', origin, source);
+      git(source, 'checkout', '--quiet', '--detach', commit);
+      plantTraps({
+        root: source,
+        marker,
+        installLog,
+        traps,
+        only: ['above the root'],
+      });
+      for (const step of [
+        PACK_JOB.voltoInit,
+        PACK_JOB.voltoFetch(volto, VOLTO),
+        PACK_JOB.voltoCheckout(VOLTO),
+      ]) {
+        git(source, ...step);
+      }
+      const installed = await run('corepack', PACK_JOB.install, {
+        cwd: source,
+        env: toolEnv(tools, source),
+      });
+      assert.equal(installed.status, 0, installed.stdout + installed.stderr);
+      plantBins({ root: source, marker, traps });
+      const destination = join(root, 'hostile-workflow', 'tarball');
+      mkdirSync(destination);
+      const packed = await pack({
+        root: source,
+        destination,
+        exec: run,
+        env: tools,
+      });
+      assert.equal(packed.status, 0, packed.stdout + packed.stderr);
+      workflow = {
+        tarball: readFileSync(
+          join(
+            destination,
+            tarballName('@bluedynamics/plone-glossary', VERSION),
+          ),
+        ),
+        list: expectedFiles(join(source, 'packages', 'plone-glossary'), quiet),
+        installs: fired(installLog),
+        marker: fired(marker),
+      };
+    });
+
+    it("the workflow's steps run no trap, and pack the content of the tree", () => {
+      assert.equal(workflow.marker, '');
+      assert.deepEqual(workflow.list.sort(), [
+        'LICENSE',
+        'README.md',
+        'package.json',
+        'src/index.js',
+      ]);
+      assert.deepEqual(
+        [...readTarball(workflow.tarball).keys()].sort(),
+        workflow.list.map((file) => `package/${file}`).sort(),
+      );
+      // The root's pnpmfile ran once, in the install.
+      assert.match(workflow.installs, /^root \.pnpmfile\.cjs loaded: install /);
+      assert.equal(workflow.installs.trim().split('\n').length, 1);
+    });
+
+    it('check 5 runs no trap, with the pnpm that the root pins, and finds the content of the staged tarball', async () => {
+      const shell = {
+        GIT_CONFIG_GLOBAL: gitConfigTrap({
+          path: join(traps, 'gitconfig'),
+          marker,
+        }),
+        GIT_CONFIG_SYSTEM: join(traps, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: undefined,
+        // As some shells have it: the dependencies' executables of the
+        // folder that a command runs in come first.
+        PATH: `./node_modules/.bin:${process.env.PATH}`,
+      };
+      const saved = Object.fromEntries(
+        Object.keys(shell).map((key) => [key, process.env[key]]),
+      );
+      for (const [key, value] of Object.entries(shell)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      writeFileSync(installLog, '');
+      try {
+        outcome = await verify({
+          ...release,
+          reviewedPackCode: true,
+          madeFolder: (prefix, folder) => {
+            if (prefix === 'verify-staged-checkout-') {
+              plantTraps({
+                root: join(folder, 'plone-glossary'),
+                marker,
+                installLog,
+                traps,
+                only: ['above the root'],
+              });
+            }
+          },
+          world: {
+            realCorepack: corepackHome,
+            stagedTarball: workflow.tarball,
+            install: (cwd) => {
+              plantBins({ root: cwd, marker, traps });
+            },
+          },
+        });
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+      assert.equal(outcome.statuses[5], 'pass', outcome.text);
+      assert.equal(fired(marker), '');
+      const installs = fired(installLog).trim().split('\n');
+      assert.equal(installs.length, 1);
+      assert.match(installs[0], /^root \.pnpmfile\.cjs loaded: install /);
+      for (const level of [
+        'above the root',
+        'root',
+        'packages/',
+        'the package',
+      ]) {
+        assert.equal(
+          existsSync(join(traps, `corepack-home of ${level}`)),
+          false,
+        );
+      }
+      const corepackCalls = outcome.calls.filter(
+        ({ command }) => command === 'corepack',
+      );
+      assert.equal(corepackCalls.length, 2);
+      for (const { cwd } of corepackCalls) {
+        assert.equal(cwd, outcome.world.checkout);
+      }
+    });
+
+    it("the traps are live: git with the user's configuration runs the filter on the tree", () => {
+      const checkout = join(root, 'hostile-plain-git');
+      execFileSync(
+        'git',
+        ['clone', '--quiet', '--no-checkout', origin, checkout],
+        {
+          env: { ...process.env, GIT_CONFIG_GLOBAL: join(traps, 'gitconfig') },
+        },
+      );
+      execFileSync(
+        'git',
+        ['checkout', '--quiet', '--detach', release.tagCommit],
+        {
+          cwd: checkout,
+          env: { ...process.env, GIT_CONFIG_GLOBAL: join(traps, 'gitconfig') },
+        },
+      );
+      assert.match(fired(marker), /^git filter smudge$/m);
     });
   });
 
@@ -2379,6 +2798,103 @@ describe('packReach', () => {
   });
 });
 
+// The two manual sequences of AGENTS.md, the checklist by hand and the
+// manual publish, bound to the shared definitions as the test of PACK_JOB
+// binds the workflow.
+describe('the manual sequences in AGENTS.md', () => {
+  const agents = readFileSync(
+    fileURLToPath(new URL('../../AGENTS.md', import.meta.url)),
+    'utf8',
+  );
+  const section = agents.slice(
+    agents.indexOf('### Releasing'),
+    agents.indexOf('\n## ', agents.indexOf('### Releasing')),
+  );
+  const blocks = [...section.matchAll(/```shell\n([\s\S]*?)```/g)].map(
+    ([, block]) =>
+      block
+        .split('\n')
+        .map((line) => line.replace(/ {2,}# .*$/, '').trim())
+        .filter(Boolean),
+  );
+  const commands = blocks.flat();
+  const env =
+    'env -i PATH="$PATH" HOME="$HOME" COREPACK_ENV_FILE=0 COREPACK_HOME="$corepack_home"';
+  const SAFE_PATH =
+    "export PATH=\"$(printf '%s' \"$PATH\" | tr ':' '\\n' | grep '^/' | paste -sd: -)\"";
+
+  it('pack with pack.mjs, publish only the checked tarball, and pack or publish in no other way', () => {
+    for (const line of [
+      `folder=$(mktemp -d) && ${env} node "$trusted"/scripts/release/pack.mjs "$folder"`,
+      `${env} node scripts/release/pack.mjs "$folder"`,
+      'node scripts/release/check-tarball.mjs "$folder" <version>',
+      `(cd "$folder" && npm publish ./${tarballName('@bluedynamics/plone-glossary', '<version>')} --tag <dist-tag> --ignore-scripts)`,
+    ]) {
+      assert.ok(commands.includes(line), `AGENTS.md runs: ${line}`);
+    }
+    for (const line of commands) {
+      assert.doesNotMatch(line, /pnpm pack|npm pack|pnpm publish/, line);
+      if (/npm publish/.test(line)) {
+        assert.match(line, /^\(cd "\$folder" && npm publish \.\/\S+\.tgz /);
+      }
+    }
+    // The publish comes after the check, the check after the pack.
+    const publish = commands.findIndex((line) => line.includes('npm publish'));
+    const check = commands.findIndex((line) =>
+      line.startsWith('node scripts/release/check-tarball.mjs'),
+    );
+    const pack = commands.findIndex((line) =>
+      line.startsWith(`${env} node scripts/release/pack.mjs`),
+    );
+    assert.ok(pack < check && check < publish);
+  });
+
+  it('drop the relative entries of PATH before anything runs in a checkout', () => {
+    const publishing = blocks.find((lines) =>
+      lines.some((line) => line.includes('npm publish')),
+    );
+    assert.equal(publishing[0], SAFE_PATH);
+    const path = execFileSync(
+      'bash',
+      ['-c', `${SAFE_PATH}\nprintf '%s' "$PATH"`],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: `./node_modules/.bin::${absolutePath(process.env.PATH)}:bin`,
+        },
+      },
+    );
+    assert.equal(path, absolutePath(process.env.PATH));
+  });
+
+  it('install as the pack job does, with the root as the workspace root', () => {
+    const line = `${env} NPM_CONFIG_WORKSPACE_DIR="$PWD" corepack ${PACK_JOB.install.join(' ')}`;
+    assert.ok(commands.includes(line), `AGENTS.md runs: ${line}`);
+    assert.equal(
+      commands.filter((other) => other.includes('pnpm install')).length,
+      1,
+    );
+  });
+
+  it('run git in the checklist by hand without your git configuration', () => {
+    const block = blocks.find((lines) =>
+      lines.some(
+        (line) =>
+          line.includes('pack.mjs "$folder"') && line.includes('$trusted'),
+      ),
+    );
+    assert.deepEqual(block.slice(0, 2), [
+      'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1',
+      SAFE_PATH,
+    ]);
+    assert.ok(
+      block.includes(
+        'git -C "$trusted" diff --stat <anchor> <released commit>',
+      ),
+    );
+  });
+});
+
 describe('PACK_INPUTS', () => {
   it('are the paths of the diff of check 2 in AGENTS.md', () => {
     const agents = readFileSync(
@@ -2447,6 +2963,16 @@ describe('PACK_JOB', () => {
     assert.match(
       workflow,
       /volto_tag=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.tag'\)/,
+    );
+  });
+
+  it('installs with the root of the checkout as the workspace root, as the command does', () => {
+    const [install, ...others] = runs(/corepack pnpm install /);
+    assert.equal(others.length, 0);
+    assert.match(steps[install], /\n {8}working-directory: source\n/);
+    assert.match(
+      steps[install],
+      /\n {8}env:\n {10}NPM_CONFIG_WORKSPACE_DIR: \$\{\{ github\.workspace \}\}\/source\n/,
     );
   });
 

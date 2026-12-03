@@ -14,8 +14,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { COPIED_FILES, COREPACK_SETTINGS, PACK_ARGS, pack } from './pack.mjs';
+import {
+  COPIED_FILES,
+  COREPACK_SETTINGS,
+  GIT_SETTINGS,
+  PACK_ARGS,
+  pack,
+  toolEnv,
+} from './pack.mjs';
 import { readTarball } from './tarball.mjs';
+import { plantBins, plantTraps, trapManifest } from './traps.mjs';
 
 const PACKAGE = 'packages/plone-glossary';
 const README = 'The readme of the root.\n';
@@ -47,9 +55,9 @@ let checkouts = 0;
  * named cp and sh in the package's node_modules/.bin, as a dependency's bins
  * would be linked there. They write what ran into `marker`.
  */
-function checkout({ hostile = false } = {}) {
+function checkout({ hostile = false, at } = {}) {
   checkouts += 1;
-  const dir = join(root, `checkout-${checkouts}`);
+  const dir = at ?? join(root, `checkout-${checkouts}`);
   const packageDir = join(dir, PACKAGE);
   mkdirSync(join(packageDir, 'src'), { recursive: true });
   writeFileSync(
@@ -101,7 +109,7 @@ function fakeExec(answer = { status: 0, stdout: '', stderr: '' }) {
       ...options,
       copies: Object.fromEntries(
         COPIED_FILES.map((name) => {
-          const path = join(options.cwd, name);
+          const path = join(options.cwd, PACKAGE, name);
           return [name, existsSync(path) ? readFileSync(path, 'utf8') : null];
         }),
       ),
@@ -113,10 +121,19 @@ function fakeExec(answer = { status: 0, stdout: '', stderr: '' }) {
 }
 
 describe('pack', () => {
-  it('copies README.md and LICENSE from the root, packs with scripts off, and removes the copies', async () => {
+  it('copies README.md and LICENSE from the root, packs from the root without scripts and pnpmfiles, and removes the copies', async () => {
     const { dir, packageDir } = checkout();
     const { exec, calls } = fakeExec();
-    const env = { PATH: '/usr/bin:/bin', COREPACK_ENV_FILE: '0' };
+    const env = {
+      PATH: './node_modules/.bin:/usr/bin::/bin:node_modules/.bin',
+      HOME: '/home/someone',
+      COREPACK_HOME: '/new/home',
+      COREPACK_ENV_FILE: '1',
+      COREPACK_NPM_REGISTRY: 'http://127.0.0.1:9/',
+      NODE_OPTIONS: '--require /somewhere/else.cjs',
+      GIT_DIR: '/somewhere/else',
+      npm_config_ignore_scripts: 'false',
+    };
     const result = await pack({
       root: dir,
       destination: '/the/destination',
@@ -129,14 +146,27 @@ describe('pack', () => {
     assert.equal(call.command, 'corepack');
     assert.deepEqual(call.args, [
       'pnpm',
+      '--dir',
+      'packages/plone-glossary',
       'pack',
       '--config.ignore-scripts=true',
+      '--config.ignore-pnpmfile=true',
       '--pack-destination',
       '/the/destination',
     ]);
     assert.deepEqual(call.args, PACK_ARGS('/the/destination'));
-    assert.equal(call.cwd, packageDir);
-    assert.equal(call.env, env);
+    assert.equal(call.cwd, dir);
+    assert.deepEqual(call.env, {
+      PATH: '/usr/bin:/bin',
+      HOME: '/home/someone',
+      COREPACK_HOME: '/new/home',
+      COREPACK_ENV_FILE: '0',
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      NPM_CONFIG_WORKSPACE_DIR: dir,
+    });
+    assert.deepEqual(call.env, toolEnv(env, dir));
     assert.deepEqual(call.copies, { 'README.md': README, LICENSE });
     assert.deepEqual(COPIED_FILES, ['README.md', 'LICENSE']);
     for (const name of COPIED_FILES) {
@@ -227,10 +257,14 @@ describe('pack', () => {
     });
   }
 
-  it('starts corepack without an env file and without a prompt', () => {
+  it('starts corepack without an env file and without a prompt, and git without global or system configuration', () => {
     assert.deepEqual(COREPACK_SETTINGS, {
       COREPACK_ENV_FILE: '0',
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0',
+    });
+    assert.deepEqual(GIT_SETTINGS, {
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
     });
   });
 });
@@ -246,7 +280,7 @@ describe('pack.mjs on the command line', () => {
     mkdirSync(bin);
     writeFileSync(
       join(bin, 'corepack'),
-      `#!/bin/sh\n{ echo "cwd=$(pwd)"; echo "args=$*"; env | grep '^COREPACK_' | sort; ls; } > '${seen}'\nexit ${status}\n`,
+      `#!/bin/sh\n{ echo "cwd=$(pwd)"; echo "args=$*"; env | grep -E '^(COREPACK_|GIT_|NPM_CONFIG_|NODE_OPTIONS=|HOME=)' | sort; ls ${PACKAGE}; } > '${seen}'\nexit ${status}\n`,
     );
     chmodSync(join(bin, 'corepack'), 0o755);
     const answer = spawnSync(process.execPath, [script, 'out'], {
@@ -254,8 +288,10 @@ describe('pack.mjs on the command line', () => {
       encoding: 'utf8',
       env: {
         PATH: `${bin}:${process.env.PATH}`,
+        HOME: join(dir, 'user'),
         COREPACK_ENV_FILE: '1',
         COREPACK_HOME: join(dir, 'home'),
+        NODE_OPTIONS: '--no-warnings',
       },
     });
     return { answer, dir, packageDir, seen: readFileSync(seen, 'utf8') };
@@ -267,11 +303,15 @@ describe('pack.mjs on the command line', () => {
     assert.equal(
       seen,
       [
-        `cwd=${packageDir}`,
-        `args=pnpm pack --config.ignore-scripts=true --pack-destination ${join(dir, 'out')}`,
+        `cwd=${dir}`,
+        `args=pnpm --dir packages/plone-glossary pack --config.ignore-scripts=true --config.ignore-pnpmfile=true --pack-destination ${join(dir, 'out')}`,
         'COREPACK_ENABLE_DOWNLOAD_PROMPT=0',
         'COREPACK_ENV_FILE=0',
         `COREPACK_HOME=${join(dir, 'home')}`,
+        'GIT_CONFIG_GLOBAL=/dev/null',
+        'GIT_CONFIG_NOSYSTEM=1',
+        `HOME=${join(dir, 'user')}`,
+        `NPM_CONFIG_WORKSPACE_DIR=${dir}`,
         'LICENSE',
         'README.md',
         'package.json',
@@ -347,5 +387,193 @@ describe('pack with pnpm', () => {
       readFileSync(marker, 'utf8'),
       /^sh of a dependency ran with -c cp \.\.\/\.\.\/README\.md \.\.\/\.\.\/LICENSE \.\/$/m,
     );
+  });
+});
+
+// The invariant: between the checkout and the tarball nothing of the tree or
+// of a dependency runs, and the tree does not choose the tools. A tree with
+// a trap at every level that a tool looks at (traps.mjs), packed by
+// pack.mjs with corepack and pnpm themselves.
+describe('pack.mjs and a hostile tree', () => {
+  // As some shells have it: the dependencies' executables of the folder that
+  // a command runs in come first.
+  const env = {
+    ...process.env,
+    PATH: `./node_modules/.bin:${process.env.PATH}`,
+  };
+  const run = async (command, args, options) => {
+    const answer = spawnSync(command, args, { ...options, encoding: 'utf8' });
+    return {
+      status: answer.status,
+      stdout: answer.stdout ?? '',
+      stderr: answer.stderr ?? String(answer.error ?? ''),
+    };
+  };
+  let hostiles = 0;
+  function hostileCheckout() {
+    hostiles += 1;
+    const traps = join(root, `traps-${hostiles}`);
+    const marker = join(traps, 'marker');
+    const installLog = join(traps, 'install.log');
+    const { dir, packageDir } = checkout({
+      at: join(root, `hostile-${hostiles}`, 'checkout'),
+    });
+    const planted = plantTraps({ root: dir, marker, installLog, traps });
+    for (const [level, path] of [
+      ['root', join(dir, 'package.json')],
+      ['the package', join(packageDir, 'package.json')],
+    ]) {
+      const manifest = JSON.parse(readFileSync(path, 'utf8'));
+      writeFileSync(
+        path,
+        JSON.stringify(trapManifest(manifest, planted, level)),
+      );
+    }
+    plantBins({ root: dir, marker, traps });
+    return { dir, packageDir, marker, installLog, traps, ...planted };
+  }
+  const fired = (marker) =>
+    existsSync(marker) ? readFileSync(marker, 'utf8') : '';
+
+  it('runs no trap, with the pnpm that the root pins, and packs the content of the tree', async () => {
+    const tree = hostileCheckout();
+    const destination = join(tree.traps, 'out');
+    const result = await pack({ root: tree.dir, destination, exec: run, env });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(fired(tree.marker), '');
+    assert.equal(fired(tree.installLog), '');
+    for (const home of tree.homes) {
+      assert.equal(existsSync(home), false, home);
+    }
+    // The pnpm that corepack starts there: the root's pin.
+    const version = await run(
+      'corepack',
+      ['pnpm', '--version', '--config.ignore-pnpmfile=true'],
+      { cwd: tree.dir, env: toolEnv(env, tree.dir) },
+    );
+    assert.equal(
+      version.stdout.trim(),
+      rootManifest.packageManager.replace(/^pnpm@/, '').replace(/\+.*$/, ''),
+    );
+    assert.equal(fired(tree.marker), '');
+    const files = readTarball(
+      readFileSync(join(destination, 'bluedynamics-plone-glossary-1.0.0.tgz')),
+    );
+    assert.deepEqual([...files.keys()].sort(), [
+      'package/LICENSE',
+      'package/README.md',
+      'package/package.json',
+      'package/src/index.js',
+    ]);
+    assert.equal(files.get('package/README.md').data.toString(), README);
+    assert.equal(files.get('package/LICENSE').data.toString(), LICENSE);
+    assert.equal(
+      files.get('package/src/index.js').data.toString(),
+      'export default 1;\n',
+    );
+    for (const name of COPIED_FILES) {
+      assert.equal(existsSync(join(tree.packageDir, name)), false, name);
+    }
+  });
+
+  describe('the traps are live when the tools run the old way', () => {
+    const plain = { PATH: process.env.PATH, HOME: process.env.HOME };
+
+    it("round 4's pack, started in the package folder: corepack takes the package's packageManager", async () => {
+      const tree = hostileCheckout();
+      const answer = await run(
+        'corepack',
+        [
+          'pnpm',
+          'pack',
+          '--config.ignore-scripts=true',
+          '--pack-destination',
+          join(tree.traps, 'out'),
+        ],
+        { cwd: tree.packageDir, env: { ...plain, COREPACK_ENV_FILE: '0' } },
+      );
+      assert.notEqual(answer.status, 0);
+      assert.match(
+        answer.stdout + answer.stderr,
+        /This project is configured to use yarn/,
+      );
+    });
+
+    it("pnpm without the root as its workspace root: the package's pnpm-workspace.yaml makes it load the package's pnpmfile, which turns the scripts on", async () => {
+      const tree = hostileCheckout();
+      await run(
+        'corepack',
+        [
+          'pnpm',
+          '--dir',
+          PACKAGE,
+          'pack',
+          '--config.ignore-scripts=true',
+          '--pack-destination',
+          join(tree.traps, 'out'),
+        ],
+        { cwd: tree.dir, env: { ...plain, COREPACK_ENV_FILE: '0' } },
+      );
+      const ran = fired(tree.marker);
+      assert.match(ran, /^pnpmfile of the package loaded$/m);
+      assert.match(ran, /^pnpmfile of the package updateConfig$/m);
+      assert.match(
+        ran,
+        /^sh of a dependency in packages\/plone-glossary ran with -c \S+prepack-script-of-the-package$/m,
+      );
+    });
+
+    it("a pack from the root without the settings: the package's .npmrc names a pnpmfile, and the scripts run", async () => {
+      const tree = hostileCheckout();
+      await run(
+        'corepack',
+        [
+          'pnpm',
+          '--dir',
+          PACKAGE,
+          'pack',
+          '--pack-destination',
+          join(tree.traps, 'out'),
+        ],
+        {
+          cwd: tree.dir,
+          env: {
+            ...plain,
+            COREPACK_ENV_FILE: '0',
+            NPM_CONFIG_WORKSPACE_DIR: tree.dir,
+          },
+        },
+      );
+      const ran = fired(tree.marker);
+      assert.match(ran, /^pnpmfile setting of the package loaded$/m);
+      assert.match(ran, /^global-pnpmfile setting of the package loaded$/m);
+      assert.match(
+        ran,
+        /^sh of a dependency in packages\/plone-glossary ran with -c \S+postpack-script-of-the-package$/m,
+      );
+    });
+
+    it("pnpm puts the dependencies' executables first in the PATH of what it runs", async () => {
+      const tree = hostileCheckout();
+      await run(
+        'corepack',
+        ['pnpm', '--dir', PACKAGE, 'exec', 'cp', 'a', 'b'],
+        { cwd: tree.dir, env: toolEnv(plain, tree.dir) },
+      );
+      assert.match(
+        fired(tree.marker),
+        /^cp of a dependency in packages\/plone-glossary ran with a b$/m,
+      );
+    });
+
+    it('corepack without COREPACK_ENV_FILE=0 reads .corepack.env', async () => {
+      const tree = hostileCheckout();
+      const answer = await run('corepack', ['pnpm', '--version'], {
+        cwd: tree.dir,
+        env: plain,
+      });
+      assert.notEqual(answer.status, 0);
+      assert.match(answer.stdout + answer.stderr, /127\.0\.0\.1:9/);
+    });
   });
 });

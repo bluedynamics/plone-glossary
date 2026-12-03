@@ -169,14 +169,19 @@ jobs:
           git -C core fetch --quiet --depth 1 -- "$volto_url" "+refs/tags/$volto_tag:refs/tags/$volto_tag"
           git -C core -c advice.detachedHead=false checkout --quiet --detach "refs/tags/$volto_tag^{commit}"
 
+      # The root is pnpm's workspace root, whatever pnpm-workspace.yaml lies
+      # further down. The install loads the root's .pnpmfile.cjs: the
+      # lockfile records its checksum, and it gives pnpm Volto's catalog.
       - name: Install the package's dependencies, without running scripts
         working-directory: source
+        env:
+          NPM_CONFIG_WORKSPACE_DIR: ${{ github.workspace }}/source
         run: corepack pnpm install --frozen-lockfile --ignore-scripts --filter "$PACKAGE"
 
-      # pnpm and npm run a package's scripts through a PATH that starts with
-      # node_modules/.bin, where the dependencies' executables are, such as
-      # one named sh or cp. pack.mjs packs with pnpm with scripts off, and
-      # copies README.md and LICENSE in and out itself, as prepack and
+      # pack.mjs packs so that no code of the tag or of a dependency runs:
+      # corepack and pnpm start in the root, with the root as pnpm's
+      # workspace root, without scripts and without a pnpmfile, and the
+      # script copies README.md and LICENSE in and out itself, as prepack and
       # postpack do. verify-staged.mjs packs with the same script.
       - name: Pack, as pnpm publish does, but without scripts
         working-directory: source

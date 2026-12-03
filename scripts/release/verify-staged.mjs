@@ -31,9 +31,11 @@
 // the released commit of its own exactly as the release workflow's pack job
 // does, and packs it: Volto at the tag that mrs.developer.json pins, an
 // install without scripts for the package, and the pack of pack.mjs, which
-// runs no script either. The only code of the commit that runs is
-// .pnpmfile.cjs, which pnpm loads in the install and in the pack, and
-// nothing of a dependency runs.
+// runs no script and loads no pnpmfile. The tools start in the root of the
+// checkout, with the root as pnpm's workspace root, and the tree chooses
+// nothing of what runs, except what the gate compares with the anchor: the
+// root's .pnpmfile.cjs, which the install needs, and the root's settings
+// that name pnpm or code for the install. Nothing of a dependency runs.
 //
 // It only reads: git, which fetches origin into the clone and Volto into
 // its own checkout, `gh run list`, `npm view`, `npm stage list`,
@@ -74,7 +76,13 @@ import {
   prereleaseOf,
 } from './dist-tag.mjs';
 import { isMain } from './main.mjs';
-import { COREPACK_SETTINGS, pack as packPackage } from './pack.mjs';
+import {
+  COREPACK_SETTINGS,
+  GIT_SETTINGS,
+  absolutePath,
+  pack as packPackage,
+  toolEnv,
+} from './pack.mjs';
 import { compareContents, readTarball, sameData } from './tarball.mjs';
 
 export { COREPACK_SETTINGS };
@@ -132,9 +140,13 @@ const NPM_REGISTRY = [
 
 // Options for every git command: no hooks, no fsmonitor program, no replace
 // references that could stand in for objects, and no index written back.
-// What git cannot be told to ignore: the repository's own configuration
-// otherwise, and the flags in its index (skip-worktree, assume-unchanged),
-// which is why the working tree is compared by content.
+// Every git command also runs without the user's and the system's
+// configuration (GIT_SETTINGS) and without the shell's GIT_ variables, so
+// that no filter driver, URL rewrite, or other command of theirs runs on a
+// tree that they did not choose. What git cannot be told to ignore: the
+// repository's own configuration otherwise, and the flags in its index
+// (skip-worktree, assume-unchanged), which is why the working tree is
+// compared by content.
 const GIT_OPTIONS = [
   '-c',
   'core.hooksPath=/dev/null',
@@ -183,20 +195,24 @@ export const PACK_JOB = {
   ],
 };
 
-// What decides the code that the setup and the pack of check 5 run: these
-// files, and these fields of both package.json files, read as data. When
-// any of them changed since the anchor, check 5 runs nothing of the commit
-// until the maintainer passes --reviewed-pack-code.
-const PACK_CODE_FILES = [
+// What the tree still decides of the code that check 5 runs, all in the
+// root: .pnpmfile.cjs, which the install loads because the lockfile records
+// its checksum and it gives pnpm Volto's catalog; the settings that can name
+// a pnpmfile or config dependencies for the install (.npmrc,
+// pnpm-workspace.yaml, and the field pnpm of package.json); and the fields
+// of package.json that choose pnpm (packageManager, devEngines). Read as
+// data. When any of them changed since the anchor, check 5 runs nothing of
+// the commit until the maintainer passes --reviewed-pack-code. Nothing else
+// of the tree decides what runs: the tools start in the root, with the root
+// as pnpm's workspace root, the pack loads no pnpmfile, no script runs, and
+// corepack reads no .corepack.env.
+export const PACK_CODE_FILES = [
   '.pnpmfile.cjs',
   '.npmrc',
-  `${PACKAGE_DIR}/.npmrc`,
   'pnpm-workspace.yaml',
-  '.corepack.env',
-  'mrs.developer.json',
 ];
-const PACK_CODE_FIELDS = ['scripts', 'packageManager', 'pnpm', 'devEngines'];
-const MANIFESTS = ['package.json', `${PACKAGE_DIR}/package.json`];
+export const PACK_CODE_FIELDS = ['packageManager', 'devEngines', 'pnpm'];
+const MANIFESTS = ['package.json'];
 
 export const USAGE =
   'Usage: node <clone>/scripts/release/verify-staged.mjs <version> <stage-id> --commit <released commit> [--anchor <commit>] [--reviewed-pack-code]';
@@ -686,10 +702,19 @@ export async function verifyStaged({
     record('setup', 'fail', title, details);
     return done();
   };
+  // Every command gets a PATH without relative entries: an entry such as
+  // ./node_modules/.bin would find a dependency's executable in a checkout.
+  const shellEnv = { ...process.env, PATH: absolutePath(process.env.PATH) };
+  const gitEnv = {
+    ...Object.fromEntries(
+      Object.entries(shellEnv).filter(([key]) => !key.startsWith('GIT_')),
+    ),
+    ...GIT_SETTINGS,
+  };
   const gitIn =
     (where) =>
     (...args) =>
-      exec('git', [...GIT_OPTIONS, ...args], { cwd: where });
+      exec('git', [...GIT_OPTIONS, ...args], { cwd: where, env: gitEnv });
 
   // The clone of the release scripts: a clone of its own.
   const tools = realpathSync(toolsDir);
@@ -770,7 +795,10 @@ export async function verifyStaged({
   // The previous release, from the registry, and the anchor.
   folders.npm = makeFolder('verify-staged-npm-');
   const npm = (...args) =>
-    exec('npm', [...args, ...NPM_REGISTRY], { cwd: folders.npm });
+    exec('npm', [...args, ...NPM_REGISTRY], {
+      cwd: folders.npm,
+      env: shellEnv,
+    });
   const view = await npm(
     'view',
     PACKAGE_NAME,
@@ -995,25 +1023,41 @@ export async function verifyStaged({
     );
   }
 
-  // 2. What the pack job runs or reads, for the maintainer to read.
+  // 2. Every file that changed since the anchor, for the maintainer to read;
+  // * marks what the pack job runs or reads.
   const stat = await cloneGit(
     ...DIFF,
+    '--no-renames',
+    '--stat=1000,1000',
+    anchorCommit,
+    commit,
+  );
+  const inputs = await cloneGit(
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '--no-ext-diff',
+    '--no-textconv',
     anchorCommit,
     commit,
     '--',
     ...PACK_INPUTS,
   );
-  if (stat.status !== 0) {
-    record('2', 'fail', 'git diff failed.', said(stat));
+  if (stat.status !== 0 || inputs.status !== 0) {
+    record('2', 'fail', 'git diff failed.', [...said(stat), ...said(inputs)]);
   } else {
-    const changed = lines(stat.stdout);
+    const marked = new Set(lines(inputs.stdout));
+    const changed = lines(stat.stdout).map((line) => {
+      const path = line.split(' | ')[0].trim();
+      return `${marked.has(path) ? '*' : ' '} ${line.trim()}`;
+    });
     record(
       '2',
       'read',
-      `Read what the pack job runs or reads, changed since the anchor ${anchorCommit}. This command does not judge it.`,
+      `Read what changed since the anchor ${anchorCommit}; * marks what the pack job runs or reads. This command does not judge it.`,
       [
         ...(changed.length > 0 ? changed : ['(no changes)']),
-        'Expect the version in both package.json files, and pnpm-lock.yaml when dependencies changed.',
+        'Expect the version in both package.json files, CHANGELOG.md in the root and in the package, the news fragments that the release removed, and pnpm-lock.yaml when dependencies changed.',
         `Read every other change with git diff ${anchorCommit} ${commit} -- <path>; in package.json look at files, publishConfig, packageManager, and the dependencies.`,
       ],
     );
@@ -1038,7 +1082,7 @@ export async function verifyStaged({
       '--json',
       'event,headBranch,headSha,conclusion,status,url',
     ],
-    { cwd: folders.npm },
+    { cwd: folders.npm, env: shellEnv },
   );
   if (runs.status !== 0) {
     record('3', 'fail', 'gh run list failed.', said(runs));
@@ -1100,11 +1144,11 @@ export async function verifyStaged({
   return done();
 
   async function packAndCompare() {
-    // The gate: nothing of the commit runs while what decides its pack code
-    // changed since the anchor and the maintainer has not said that he read
-    // those changes. The lockfile changes with dependencies; the install and
-    // the pack run no script, so no code of a dependency runs, and check 2
-    // shows it.
+    // The gate: nothing of the commit runs while what decides which pnpm
+    // runs, or which code of the commit the install runs, changed since the
+    // anchor and the maintainer has not said that he read those changes. The
+    // lockfile changes with dependencies; the install and the pack run no
+    // script, so no code of a dependency runs, and check 2 shows it.
     const packCode = await cloneGit(
       'diff',
       '--name-only',
@@ -1150,7 +1194,7 @@ export async function verifyStaged({
       record(
         '5',
         'fail',
-        'Not run: what decides the code that the setup and the pack run changed since the anchor. Read these changes in check 2, then run the command again with --reviewed-pack-code.',
+        'Not run: what decides which pnpm runs, or which code of the commit the install runs, changed since the anchor. Read these changes in check 2, then run the command again with --reviewed-pack-code.',
         changedCode,
       );
       return;
@@ -1200,7 +1244,7 @@ export async function verifyStaged({
     const download = await exec(
       'npm',
       ['stage', 'download', stageId, ...NPM_REGISTRY],
-      { cwd: folders.download },
+      { cwd: folders.download, env: shellEnv },
     );
     if (download.status !== 0) {
       record('5', 'fail', 'npm stage download failed.', said(download));
@@ -1312,25 +1356,21 @@ export async function verifyStaged({
       return;
     }
 
-    // Only now does the commit's code run: pnpm, which packageManager pins
-    // by its hash, loads .pnpmfile.cjs in the install and in the pack. corepack
-    // starts with none of the shell's COREPACK_ settings and with a new, empty
-    // home, so that it downloads the pinned pnpm and checks it against its
-    // hash: corepack 0.36 reuses a pnpm it has downloaded before without
-    // checking that hash.
+    // Only now does code of the commit run: the root's .pnpmfile.cjs, in the
+    // install, by the pnpm that packageManager pins by its hash. corepack and
+    // pnpm get PATH and HOME of the shell, the settings of toolEnv, and a
+    // new, empty home, so that corepack downloads the pinned pnpm and checks
+    // it against its hash: corepack 0.36 reuses a pnpm it has downloaded
+    // before without checking that hash.
     folders.corepack = makeFolder('verify-staged-corepack-');
     const env = {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([key]) => !key.startsWith('COREPACK_'),
-        ),
-      ),
-      ...COREPACK_SETTINGS,
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
       COREPACK_HOME: folders.corepack,
     };
     const install = await exec('corepack', PACK_JOB.install, {
       cwd: checkout,
-      env,
+      env: toolEnv(env, checkout),
     });
     if (install.status !== 0) {
       record('5', 'fail', 'pnpm install failed.', said(install));
@@ -1421,8 +1461,8 @@ export async function verifyStaged({
         ...notes,
         ...gateNotes,
         `The pack ran in a checkout of ${commit} of its own, with Volto ${voltoTag} at the tag that mrs.developer.json pins, installed with ${PACK_JOB.install.join(' ')}, by the pnpm that packageManager pins, which corepack downloaded into a new home and checked.`,
-        'It copied README.md and LICENSE into the package and packed with pnpm pack --config.ignore-scripts=true: no script of the package or of a dependency ran.',
-        "It ran the commit's .pnpmfile.cjs, with the configuration that check 2 shows. Their changes since the anchor are what --reviewed-pack-code confirms.",
+        'It copied README.md and LICENSE into the package and packed from the root with pnpm --dir packages/plone-glossary pack, without scripts and without a pnpmfile: no code of the commit or of a dependency ran in the pack.',
+        "Of the commit, only the root's .pnpmfile.cjs ran, in the install. It, and the root's settings that could name other code for the install, are what the gate compares with the anchor and --reviewed-pack-code confirms.",
       ],
     );
   }

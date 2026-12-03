@@ -25,6 +25,7 @@ import {
   tarballName,
 } from './check-tarball.mjs';
 import { tarball } from './fixtures.mjs';
+import { plantBins, plantTraps, trapManifest } from './traps.mjs';
 
 const name = '@bluedynamics/plone-glossary';
 const version = '1.0.0-alpha.2';
@@ -265,6 +266,16 @@ describe('copyErrors', () => {
     ]);
   });
 
+  it('names a copy of the same length with other bytes', () => {
+    assert.deepEqual(
+      copyErrors(contents('The README.\n', 'The License.\n'), read),
+      [
+        "The tarball's README.md is not the README.md of the root.",
+        "The tarball's LICENSE is not the LICENSE of the root.",
+      ],
+    );
+  });
+
   it('leaves a missing copy to the check of required files', () => {
     assert.deepEqual(copyErrors(new Map(), read), []);
   });
@@ -328,9 +339,11 @@ describe('check-tarball.mjs on the command line', () => {
     rmSync(root, { recursive: true, force: true });
   });
   let checkouts = 0;
-  function check(readme) {
+  function check(readme, { hostile = false } = {}) {
     checkouts += 1;
-    const dir = join(root, `checkout-${checkouts}`);
+    const dir = hostile
+      ? join(root, `hostile-${checkouts}`, 'checkout')
+      : join(root, `checkout-${checkouts}`);
     const packageDir = join(dir, 'packages', 'plone-glossary');
     mkdirSync(join(packageDir, 'src'), { recursive: true });
     writeFileSync(
@@ -339,7 +352,22 @@ describe('check-tarball.mjs on the command line', () => {
     );
     writeFileSync(join(dir, 'README.md'), 'The readme.\n');
     writeFileSync(join(dir, 'LICENSE'), 'The license.\n');
-    const packageJson = manifest({ files: ['src'] });
+    let packageJson = manifest({ files: ['src'] });
+    let tree;
+    if (hostile) {
+      const traps = join(root, `traps-${checkouts}`);
+      tree = {
+        marker: join(traps, 'marker'),
+        installLog: join(traps, 'install.log'),
+        traps,
+        packageDir,
+      };
+      const planted = plantTraps({ root: dir, ...tree });
+      packageJson = JSON.stringify(
+        trapManifest(JSON.parse(packageJson), planted, 'the package'),
+      );
+      plantBins({ root: dir, ...tree });
+    }
     writeFileSync(join(packageDir, 'package.json'), packageJson);
     writeFileSync(join(packageDir, 'src', 'index.js'), 'export default 1;\n');
     const folder = join(dir, 'tarball');
@@ -353,17 +381,43 @@ describe('check-tarball.mjs on the command line', () => {
         ['package/src/index.js', 'export default 1;\n'],
       ]),
     );
-    return spawnSync(process.execPath, [script, folder, version], {
+    const answer = spawnSync(process.execPath, [script, folder, version], {
       cwd: dir,
       encoding: 'utf8',
       env: {
         ...process.env,
+        // As some shells have it: the dependencies' executables of the
+        // folder that a command runs in come first.
+        PATH: `./node_modules/.bin:${process.env.PATH}`,
         GITHUB_ACTIONS: '',
         GITHUB_OUTPUT: '',
         PUBLISHED_TARBALL: '',
       },
     });
+    return hostile ? { answer, tree } : answer;
   }
+  const fired = (marker) =>
+    existsSync(marker) ? readFileSync(marker, 'utf8') : '';
+
+  it('runs no trap of a hostile tree, and passes its tarball', () => {
+    const { answer, tree } = check('The readme.\n', { hostile: true });
+    assert.equal(answer.status, 0, answer.stdout + answer.stderr);
+    assert.match(answer.stdout, /Files: 4, as npm would pack \(4\)\./);
+    assert.equal(fired(tree.marker), '');
+    assert.equal(fired(tree.installLog), '');
+  });
+
+  it("the traps are live: a plain npm pack --dry-run in the package runs packages/'s script shell", () => {
+    const { tree } = check('The readme.\n', { hostile: true });
+    spawnSync('npm', ['pack', '--dry-run', '--json'], {
+      cwd: tree.packageDir,
+      encoding: 'utf8',
+    });
+    assert.match(
+      fired(tree.marker),
+      /^script-shell of packages\/ ran with -c \S+prepack-script-of-the-package$/m,
+    );
+  });
 
   it('passes a tarball as pack.mjs writes it', () => {
     const answer = check('The readme.\n');
