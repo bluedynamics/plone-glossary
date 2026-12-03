@@ -299,7 +299,10 @@ describe('Glossary view', () => {
     link().click();
     cy.location('pathname').should('eq', '/en/page');
     cy.window().should((win) => {
-      expect(win.__acceptanceMarker, 'same window').to.equal(undefined);
+      expect(
+        win.__acceptanceMarker,
+        'marker of the earlier window, gone after a full page load',
+      ).to.equal(undefined);
     });
 
     cy.visit('/en/glossary/weather');
@@ -308,7 +311,10 @@ describe('Glossary view', () => {
     link().click();
     cy.location('pathname').should('eq', '/en/page');
     cy.window().should((win) => {
-      expect(win.__acceptanceMarker, 'same window').to.equal(undefined);
+      expect(
+        win.__acceptanceMarker,
+        'marker of the earlier window, gone after a full page load',
+      ).to.equal(undefined);
     });
 
     cy.visit('/en/forecast');
@@ -322,7 +328,10 @@ describe('Glossary view', () => {
     });
     cy.location('pathname').should('eq', '/en/page');
     cy.window().should((win) => {
-      expect(win.__acceptanceMarker, 'same window').to.equal(undefined);
+      expect(
+        win.__acceptanceMarker,
+        'marker of the earlier window, gone after a full page load',
+      ).to.equal(undefined);
     });
   });
 
