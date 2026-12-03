@@ -423,7 +423,7 @@ Each letter heading has the `id` `glossary-letter-` followed by the letter, for 
 
 Each term has a `div` with the class `definition`.
 With one definition, the `div` holds its HTML.
-With several definitions, the `div` holds an `ol` with one `li` per definition.
+With several definitions, the `div` holds an `ol` with one `li` per definition, in the backend's order, see {ref}`limits-shared-definitions`.
 Without a definition, the `div` is empty.
 The term view shows the definition of the term's own content.
 That definition has passed the output filter as well.

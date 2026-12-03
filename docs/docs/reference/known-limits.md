@@ -316,6 +316,9 @@ In the list, terms with the same title therefore show the same definitions, thos
 A term whose title is a variant of another term also shows the definition of that other term.
 A definition that occurs twice under the same title appears once.
 The popover of the same word shows these definitions as well.
+The order of the shared definitions comes from the backend's catalog.
+It can differ between two sites with the same terms, and after the catalog is rebuilt.
+The numbers of the list carry no meaning.
 
 (limits-title-transliteration)=
 
@@ -421,6 +424,8 @@ Its size costs time twice, in the download of the terms and in matching.
 The browser downloads all terms of the page's navigation root in one request, each with all its definitions.
 `@tooltip_terms` lists the definitions under each title and again under each variant.
 A term with three variants therefore sends its definitions four times.
+For 500 terms, the backend of the package's acceptance tests took about 1.5 seconds to load and filter every term for one answer.
+A caching proxy in front of the backend saves that time for readers who are not logged in, see {ref}`compatibility-caching`.
 The browser downloads them again in these cases:
 
 - The reader moves to another navigation root and back.
