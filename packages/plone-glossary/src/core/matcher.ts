@@ -106,14 +106,13 @@ const compile = (source: () => string, flags: string): RegExp | undefined => {
 };
 
 /**
- * Runs an expression once on a one-byte and once on a two-byte string.
- * V8 compiles an expression for each kind of string on first use and only
- * then rejects one that is too large, such as a term over 32,767 characters.
+ * Runs an expression once. V8 compiles an expression on first use and only
+ * then rejects one that is too large, such as a search over thousands of
+ * long terms that begin alike.
  */
 const runs = (expression: RegExp): boolean => {
   try {
     expression.test('');
-    expression.test('Ā'); // U+0100, outside Latin-1
     return true;
   } catch {
     return false;

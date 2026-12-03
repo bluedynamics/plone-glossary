@@ -61,16 +61,19 @@ it('matches 1000 terms against 300 texts of 300 characters within the budget', (
   expect(elapsedMs).toBeLessThan(BUDGET_MS);
 });
 
-// Very large glossaries, very long terms and text that is not canonical.
-// One coarse backstop per case: ten times the highest median
-// measured on 2026-11-27 in the CI configuration (`pnpm run test:ci`,
-// coverage on, all test files in parallel), so a matcher that degrades by
-// an order of magnitude in that case fails. Medians in the comments; the
-// same 300 texts in canonical form took 36 to 38 ms there.
+// Very large glossaries, long terms and text that is not canonical.
+// One coarse backstop per case: ten times the highest median measured in
+// the CI configuration (`pnpm run test:ci`, coverage on, all test files in
+// parallel), so a matcher that degrades by an order of magnitude in that
+// case fails. Medians in the comments; the same 300 texts in canonical form
+// took 36 to 38 ms there. Measured on 2026-11-27, the long terms on
+// 2026-12-03 in five runs.
 const BUDGETS_MS = {
   manyTerms: 310, // 5000 terms and 300 texts: 27 to 31 ms
-  longTermWords: 530, // a 5000-character term of many words, 300 matches: 47 to 52 ms
-  longTermWord: 100, // a 5000-character single word, 300 matches: 8 to 9 ms
+  // A text with a term of 5000 characters, which is left out, and the term
+  // of its first 100 characters, matched; 300 matches.
+  longTermWords: 120, // many words: 4.6 to 11.5 ms
+  longTermWord: 130, // one word: 10.7 to 13.0 ms
   notCanonical: 1020, // 1000 terms, 300 texts with soft hyphens and a mark: 92 to 101 ms
 };
 

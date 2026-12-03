@@ -196,16 +196,16 @@ describe('createMatcher: failure paths', () => {
     const m = createMatcher([t('a'), t('b')]);
     expect(m.match('a b')).toEqual([{ type: 'text', text: 'a b' }]);
   });
-  it('leaves out a term too long for the engine', () => {
+  it('leaves out a term of 40,000 characters, far over the length limit', () => {
     const m = createMatcher([t('x'.repeat(40_000)), t('ok')]);
     expect(mark(m.match('Das ok'))).toBe('Das [ok]');
     expect(mark(m.match('Das ok €'))).toBe('Das [ok] €');
   });
-  it('leaves out a term too long for the engine on two-byte text', () => {
+  it('leaves out a two-byte term far over the length limit', () => {
     const m = createMatcher([t('Ж'.repeat(40_000)), t('ok')]);
     expect(mark(m.match('Das ok €'))).toBe('Das [ok] €');
   });
-  it('keeps the text when every term is too long for the engine', () => {
+  it('keeps the text and runs no expression when every term is over the length limit', () => {
     const m = createMatcher([t('x'.repeat(40_000))]);
     const exec = vi.spyOn(RegExp.prototype, 'exec');
     try {
@@ -218,7 +218,7 @@ describe('createMatcher: failure paths', () => {
       exec.mockRestore();
     }
   });
-  it('compiles nothing again after leaving out an overlong term', () => {
+  it('compiles nothing while matching after leaving out terms over the length limit', () => {
     let built = 0;
     let failed = 0;
     vi.stubGlobal(
