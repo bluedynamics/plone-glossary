@@ -303,10 +303,25 @@ Other browsers are not tested.
 
 ### Wide content in definitions
 
-A definition fits the width of its container, see {ref}`components-classes`.
-The cells of a wide table break their text to fit, which can make the table hard to read.
-An element that keeps itself wider with its own inline style is cut off at the edge of the container.
-Keep tables in definitions narrow.
+The package makes a definition fit the width of its container, see {ref}`components-classes`.
+Long words and the text in table cells break.
+Images and videos shrink.
+Some content cannot shrink to the width of the container:
+
+- a table with more columns than fit the container
+- a table whose cell padding or borders alone are wider than the container, such as one with a large `cellpadding`
+- an element whose own inline style keeps it wide, such as a `min-width`, or a table cell with `white-space: nowrap`
+
+Such content is cut off at the edge of the container.
+The part beyond the edge cannot be reached, neither by scrolling nor with the keyboard.
+Readers lose it first on narrow screens and at high zoom levels.
+A table that breaks the text in its cells to fit can also become hard to read.
+
+Editors can avoid this:
+
+- Keep tables in definitions to a few columns.
+- Do not give elements in definitions fixed widths, minimum widths, or large padding.
+- Put a table that needs more room on a page, and link to that page from the definition.
 
 (limits-definition-links)=
 

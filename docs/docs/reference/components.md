@@ -513,14 +513,17 @@ The stylesheet gives the elements this appearance:
   They have the CSS property `contain: paint`.
   Positioned and fixed elements of a definition are placed inside this container.
   Nothing of a definition shows outside the container, and a `z-index` in a definition applies only inside it.
-- A definition fits its container and never scrolls sideways.
-  No element of a definition is wider than its container.
-  Images, videos, and canvases shrink and keep their proportions.
-  Long words and the text in table cells break where they must, also in a cell that the markup keeps on one line.
+- A definition is made to fit its container and never scrolls sideways.
+  Long words and the text in table cells break where they must, also in a cell with the attribute `nowrap`.
   The lines of a `pre` element wrap.
   A table that fits keeps its own width.
-- An element can keep itself wider than the container with its own inline style, for example with `min-width`.
-  Such an element is cut off at the edge of the container.
+- Images, videos, and canvases shrink to the width of the container.
+  An image keeps its proportions when its natural size, its attributes `width` and `height`, or an inline style with only a width set its size.
+  An image whose height an inline style sets keeps that height.
+  Only its width shrinks.
+- Content that cannot shrink to the width of the container is cut off at its edge.
+  The part beyond the edge cannot be reached.
+  {ref}`limits-wide-content` says which content that is and what editors can do about it.
 - In the glossary view and in the term view, the container has a padding of `0.5rem` and a negative margin of the same size.
   A focus outline at the edge of the container stays visible.
   Where a definition follows the heading of its term or its variants, the top margin of its first element is dropped.
