@@ -31,7 +31,7 @@ When goals conflict, the earlier one wins.
 | `cypress/` | Acceptance tests and their fixture |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
-| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack |
+| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack, and `verify-staged.mjs` runs the maintainer's checks before approving a staged version |
 | `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job, which checks that Volto 19.5.1 is checked out and runs the unit tests and the type check against it, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
 | `volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
 
@@ -231,7 +231,7 @@ Before you approve, check facts that a run cannot write itself.
 Anyone with write access to the repository can start a run that stages, and the trusted publisher looks neither at the ref nor at the workflow's content, so the run's summary proves nothing.
 Check 5 is the decisive one: it compares what npm would publish with your own pack of the tag. The others show a tampered run earlier.
 Check 5 is decisive only together with check 2: your pack runs the tag's `.pnpmfile.cjs` and `prepack`, so check 2 must show them unchanged or reviewed.
-The comparison tool and the dist-tag script must not come from the tag under review either: take them from a checkout you trust, the previous release's tag.
+The release scripts that check must not come from the tag under review either: take them from a checkout you trust, the previous release's tag.
 
 Work in a checkout of the tag that is clean and installed as `make install` leaves it, with Volto in `core/` at the version that `mrs.developer.json` pins.
 Right after `make release` your working tree is that, if `make install` ran since `mrs.developer.json` or the lockfile last changed.
@@ -242,7 +242,27 @@ git clone https://github.com/bluedynamics/plone-glossary.git plone-glossary-<ver
 cd plone-glossary-<version> && git switch --detach refs/tags/<version> && make install
 ```
 
-Then, in that checkout, with the release scripts of the previous release in a folder of their own:
+Then, in that checkout, run the checklist as one command with the release scripts of a worktree at the previous release's tag:
+
+```shell
+git fetch origin --tags
+git worktree add --detach ../plone-glossary-<previous version> refs/tags/<previous version>
+node ../plone-glossary-<previous version>/scripts/release/verify-staged.mjs <version> <stage-id>
+git worktree remove ../plone-glossary-<previous version>
+```
+
+- The command refuses release scripts from the checkout under review, and release scripts with changes that are not committed. It checks that they are those of the previous release, the highest version tag below `<version>`; `--previous <version>` names another one.
+- It only reads. It fetches origin's branches and tags, and runs `git`, `gh run list`, `npm view`, `npm stage list`, `npm stage download`, and `pnpm pack` into a new folder. npm runs outside the checkout, against the public registry.
+- It prints PASS, FAIL, READ, or SKIP for the setup and for each check below, and exits with 1 unless every check that it decides passes. It also fails when origin is not this repository, or when the pack leaves a change in the checkout.
+- Check 2 it never decides: it prints the summary of the diff, which you read as check 2 says.
+- It approves, rejects, and publishes nothing, also when every check passes.
+- It reads the fields `id`, `packageName`, `version`, and `tag` of `npm stage list --json` as npm 11.19.1 writes them. Until the first release through the workflow, it has not read a real staged version.
+
+For `1.0.0-alpha.2`, the first release through the workflow, the previous tag has no release scripts.
+They are new in this release and were reviewed before the push, so take them from the commit of `main` that you reviewed: `git worktree add --detach ../plone-glossary-reviewed <reviewed commit>`.
+The command then checks that this commit is on `main` and that the tag has the same `release.yml` and `scripts/release`.
+
+When the command cannot run, or to see each step, run the checklist by hand in the same checkout, with the release scripts of the previous release in a folder of their own:
 
 ```shell
 git fetch origin --tags
@@ -261,8 +281,7 @@ node "$trusted"/scripts/release/compare-tarballs.mjs "$folder"/*-<stage-id>.tgz 
 
 The lines after the fetch check the setup: the version and nothing, then the same version twice.
 
-For `1.0.0-alpha.2`, the first release through the workflow, the previous tag has no release scripts.
-They are new in this release and were reviewed before the push, so take them from the commit of `main` that you reviewed, and check that the tag has the same ones:
+For the first release through the workflow, take the release scripts from the reviewed commit instead, and check that the tag has the same ones:
 
 ```shell
 trusted=$(mktemp -d) && git archive <reviewed commit> scripts/release | tar -x -C "$trusted"
@@ -285,7 +304,7 @@ If a step fails:
 - The GitHub release, after the push: run `gh release create <version> --prerelease --title <version> --notes-file packages/plone-glossary/.changelog.draft` (without `--prerelease` for a final version), then remove the draft.
 - The job "Check and pack": nothing is on npm. Its annotations name the cause. A run that stages takes the workflow and the scripts from the tagged commit, so a fix on `main` reaches later tags only. If the cause is in the tagged commit, the workflow included, release the next version with the fix, or use the manual fallback for this one. Otherwise fix the cause and run the workflow again, with "Re-run all jobs" on the run's page or with the manual start.
 - The job "Stage on npm": nothing is public. A failure after the upload, such as a timeout, can leave the version staged, and a version cannot be staged twice. Look with `npm stage list @bluedynamics/plone-glossary` first: approve or reject a staged version instead of running again. Otherwise the log of the step "Stage" names the reason, mostly a trusted publisher or an environment that does not match, or a trusted publisher that expired. Fix it and use "Re-run failed jobs"; the run keeps the checked tarball for 14 days.
-- The manual start: on GitHub, Actions, workflow "Release", "Run workflow", "Use workflow from" the tag (tab "Tags"), the version as `tag`, "Dry run" off. In a terminal: `gh workflow run release.yml --ref <version> -f tag=<version> -f dry_run=false`. A run that stages must start from the tag: the workflow refuses another ref, the environment lets only version tags deploy, and the provenance names the tagged commit. Its run was not started by a push, so check 3 of the checklist does not apply; check the run's ref and commit on its page instead. A dry run, the default, may start from `main` and stages nothing. For a version on npm it checks that the tarball has the contents of the published one.
+- The manual start: on GitHub, Actions, workflow "Release", "Run workflow", "Use workflow from" the tag (tab "Tags"), the version as `tag`, "Dry run" off. In a terminal: `gh workflow run release.yml --ref <version> -f tag=<version> -f dry_run=false`. A run that stages must start from the tag: the workflow refuses another ref, the environment lets only version tags deploy, and the provenance names the tagged commit. Its run was not started by a push, so check 3 of the checklist does not apply, and `verify-staged.mjs` reports it as failed; check the run's ref and commit on its page instead. A dry run, the default, may start from `main` and stages nothing. For a version on npm it checks that the tarball has the contents of the published one.
 - Staged, but wrong: reject it in the tab "Staged Packages", or with `npm stage reject <stage-id>`; both ask for the second factor. `npm stage download <stage-id>` saves the staged tarball for a closer look. After a rejection the version can be staged again, with another dist-tag too. A version that was approved can never be published again.
 
 The fallback, when the workflow cannot stage, is the manual publish that published `1.0.0-alpha.0` and `1.0.0-alpha.1`.

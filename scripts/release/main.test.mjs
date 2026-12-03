@@ -56,6 +56,15 @@ describe('the release scripts started through a symlinked path', () => {
     );
   });
 
+  it('verify-staged.mjs reports its usage', () => {
+    const result = run('verify-staged.mjs');
+    assert.equal(result.status, 1);
+    assert.match(
+      result.stderr,
+      /Usage: node <trusted checkout>\/scripts\/release\/verify-staged.mjs/,
+    );
+  });
+
   it('dist-tag.mjs prints the dist-tag', () => {
     const view = JSON.stringify({
       versions: ['0.0.0-stage', '1.0.0-alpha.0', '1.0.0-alpha.1'],

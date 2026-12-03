@@ -3,6 +3,7 @@
 
 export const PACKAGE_NAME = '@bluedynamics/plone-glossary';
 export const PACKAGE_DIR = 'packages/plone-glossary';
+export const GITHUB_REPOSITORY = 'bluedynamics/plone-glossary';
 // npm's trusted publishing requires that repository.url matches the
 // repository exactly.
 export const REPOSITORY_URL =
