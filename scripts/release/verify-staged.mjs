@@ -29,7 +29,10 @@
 //
 // For check 5 it reads the staged tarball first, then sets up a checkout of
 // the released commit of its own exactly as the release workflow's pack job
-// does, and packs it: Volto at the tag that mrs.developer.json pins, an
+// does: it refuses a tree with anything but regular files and folders
+// (check-tree.mjs) before it reads the tree, and Volto comes from its own
+// repository at the tag that mrs.developer.json names (volto.mjs). Then it
+// packs it: Volto at the tag that mrs.developer.json pins, an
 // install without scripts for the package, and the pack of pack.mjs, which
 // runs no script and loads no pnpmfile. The tools start in the root of the
 // checkout, with the root as pnpm's workspace root, and the tree chooses
@@ -76,6 +79,8 @@ import {
   prereleaseOf,
 } from './dist-tag.mjs';
 import { isMain } from './main.mjs';
+import { treeProblems } from './check-tree.mjs';
+import { VOLTO_URL, readVoltoTag } from './volto.mjs';
 import {
   COREPACK_SETTINGS,
   GIT_SETTINGS,
@@ -677,6 +682,8 @@ export async function verifyStaged({
   exec = run,
   fetchJson: readJson = fetchJson,
   makeFolder = (prefix) => mkdtempSync(join(tmpdir(), prefix)),
+  // Where Volto is fetched from: always VOLTO_URL, but for tests.
+  voltoUrl = VOLTO_URL,
 }) {
   const results = [];
   const folders = {};
@@ -1325,9 +1332,33 @@ export async function verifyStaged({
       );
       return;
     }
-    const pinned = readJsonFile(join(checkout, 'mrs.developer.json'))?.core;
-    const voltoUrl = String(pinned?.https);
-    const voltoTag = String(pinned?.tag);
+    // Before anything reads the tree: only regular files and folders, as
+    // git's tree of the commit and the working tree show them.
+    const treeRefused = await treeProblems({
+      dir: checkout,
+      git: (args) => checkoutGit(...args),
+      folders: [PACKAGE_DIR],
+    });
+    if (treeRefused.length > 0) {
+      record(
+        '5',
+        'fail',
+        'The released commit holds symbolic links, submodules, or other entries than regular files and folders, which a release refuses: a link can make a step read or run something else than the tree. Reject the version.',
+        treeRefused,
+      );
+      return;
+    }
+    let voltoTag;
+    try {
+      voltoTag = readVoltoTag(checkout);
+    } catch (error) {
+      record(
+        '5',
+        'fail',
+        `The released commit pins no Volto that a release can fetch: ${error.message} mrs.developer.json must be a JSON file that names Volto at ${VOLTO_URL} and a version as its tag. Reject the version, and release a fixed one.`,
+      );
+      return;
+    }
     for (const step of [
       PACK_JOB.voltoInit,
       PACK_JOB.voltoFetch(voltoUrl, voltoTag),
@@ -1338,11 +1369,24 @@ export async function verifyStaged({
         record(
           '5',
           'fail',
-          `Fetching Volto ${voltoTag} from ${voltoUrl}, as mrs.developer.json names it, failed.`,
+          `Fetching Volto ${voltoTag} from ${voltoUrl} failed.`,
           said(answer),
         );
         return;
       }
+    }
+    const coreRefused = await treeProblems({
+      dir: join(checkout, 'core'),
+      git: (args) => gitIn(join(checkout, 'core'))(...args),
+    });
+    if (coreRefused.length > 0) {
+      record(
+        '5',
+        'fail',
+        `Volto ${voltoTag} in core/ holds symbolic links, submodules, or other entries than regular files and folders, which a release refuses.`,
+        coreRefused,
+      );
+      return;
     }
     const volto = readJsonFile(
       join(checkout, 'core', 'packages', 'volto', 'package.json'),

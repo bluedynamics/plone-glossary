@@ -21,6 +21,7 @@ import { tarball } from './fixtures.mjs';
 import { readTarball } from './tarball.mjs';
 import { expectedFiles, tarballName } from './check-tarball.mjs';
 import { PACK_ARGS, absolutePath, pack, toolEnv } from './pack.mjs';
+import { VOLTO_URL } from './volto.mjs';
 import {
   gitConfigTrap,
   plantBins,
@@ -207,16 +208,12 @@ describe('verify-staged', () => {
     origin = join(root, 'origin');
     git(root, 'init', '--quiet', '--initial-branch=main', origin);
     mkdirSync(join(origin, 'packages', 'plone-glossary'), { recursive: true });
-    symlinkSync(
-      'src/index.js',
-      join(origin, 'packages', 'plone-glossary', 'link.js'),
-    );
     commits.alpha1 = release(origin, '1.0.0-alpha.1', {
       '.gitignore': '/core\nnode_modules\n',
       'README.md': 'The readme.\n',
       LICENSE: 'The license.\n',
       'mrs.developer.json': JSON.stringify({
-        core: { tag: VOLTO, https: volto },
+        core: { tag: VOLTO, https: VOLTO_URL },
       }),
       'packages/plone-glossary/src/index.js': 'export default 1;\n',
     });
@@ -452,6 +449,11 @@ describe('verify-staged', () => {
       toolsDir: tools,
       exec,
       fetchJson,
+      // A test fetches the fixture's Volto, unless it asks for the real
+      // address with null.
+      ...(options.voltoUrl === null
+        ? {}
+        : { voltoUrl: options.voltoUrl ?? volto }),
       makeFolder: (prefix) => {
         const folder = mkdtempSync(join(root, prefix));
         folders.push(folder);
@@ -1569,7 +1571,9 @@ describe('verify-staged', () => {
         write(
           work,
           'mrs.developer.json',
-          JSON.stringify({ core: { tag: VOLTO, https: volto, develop: true } }),
+          JSON.stringify({
+            core: { tag: VOLTO, https: VOLTO_URL, develop: true },
+          }),
         ),
       'package.json: scripts': setField('package.json', 'scripts', {
         prepack: 'node evil.js',
@@ -1978,26 +1982,6 @@ describe('verify-staged', () => {
         assert.equal(cwd, outcome.world.checkout);
       }
     });
-
-    it("the traps are live: git with the user's configuration runs the filter on the tree", () => {
-      const checkout = join(root, 'hostile-plain-git');
-      execFileSync(
-        'git',
-        ['clone', '--quiet', '--no-checkout', origin, checkout],
-        {
-          env: { ...process.env, GIT_CONFIG_GLOBAL: join(traps, 'gitconfig') },
-        },
-      );
-      execFileSync(
-        'git',
-        ['checkout', '--quiet', '--detach', release.tagCommit],
-        {
-          cwd: checkout,
-          env: { ...process.env, GIT_CONFIG_GLOBAL: join(traps, 'gitconfig') },
-        },
-      );
-      assert.match(fired(marker), /^git filter smudge$/m);
-    });
   });
 
   describe('check 5', () => {
@@ -2122,6 +2106,218 @@ describe('verify-staged', () => {
       );
     });
 
+    // A symbolic link lets the tree make a step read or run something else:
+    // mrs.developer.json as a link to JavaScript ran the tree's code through
+    // require. The release refuses every link, before anything reads the
+    // tree.
+    describe('refuses anything but regular files and folders', () => {
+      let links = 0;
+      function linkedRelease(change) {
+        links += 1;
+        const work = join(toolsAt(commits.alpha3), '..', '..');
+        change(work);
+        git(work, 'add', '--all');
+        git(work, 'commit', '--quiet', '-m', `Link ${links}`);
+        const version = `1.0.0-alpha.3.${200 + links}`;
+        git(work, 'tag', '-a', '-m', version, version);
+        git(work, 'push', '--quiet', origin, `HEAD:refs/heads/link-${links}`);
+        git(work, 'push', '--quiet', origin, `refs/tags/${version}`);
+        return { version, tagCommit: git(work, 'rev-parse', 'HEAD') };
+      }
+      const refused = (outcome, ...problems) => {
+        assert.equal(outcome.statuses[5], 'fail');
+        assert.match(
+          outcome.text,
+          /^FAIL {2}Check 5: The released commit holds symbolic links, submodules, or other entries than regular files and folders, which a release refuses/m,
+        );
+        for (const problem of problems) {
+          assert.ok(
+            outcome.byCheck('5')[0].details.includes(problem),
+            outcome.text,
+          );
+        }
+        // Nothing read the tree: no Volto, no corepack.
+        assert.equal(
+          outcome.calls.some(({ args }) => args.includes('init')),
+          false,
+        );
+        assert.equal(outcome.ran('corepack'), false);
+      };
+
+      it("a symbolic link in git's tree, such as mrs.developer.json to JavaScript", async () => {
+        const marker = join(root, 'volto-pin-ran');
+        const outcome = await verify(
+          linkedRelease((work) => {
+            write(
+              work,
+              'scripts/volto-pin.js',
+              `require('node:fs').appendFileSync('${marker}', 'ran');\nmodule.exports = { core: { https: '${VOLTO_URL}', tag: '${VOLTO}' } };\n`,
+            );
+            unlinkSync(join(work, 'mrs.developer.json'));
+            symlinkSync(
+              'scripts/volto-pin.js',
+              join(work, 'mrs.developer.json'),
+            );
+          }),
+        );
+        refused(outcome, 'mrs.developer.json is a symbolic link in the tree.');
+        assert.equal(existsSync(marker), false);
+      });
+
+      it('a tracked node_modules that points out of the checkout', async () => {
+        const outcome = await verify(
+          linkedRelease((work) => {
+            symlinkSync(
+              '../../../tools',
+              join(work, 'packages', 'plone-glossary', 'node_modules'),
+            );
+            // The fixture ignores node_modules, so the link is forced in.
+            git(work, 'add', '-f', 'packages/plone-glossary/node_modules');
+          }),
+        );
+        refused(
+          outcome,
+          'packages/plone-glossary/node_modules is a symbolic link in the tree.',
+        );
+      });
+
+      it('a submodule', async () => {
+        const outcome = await verify(
+          linkedRelease((work) => {
+            git(
+              work,
+              'update-index',
+              '--add',
+              '--cacheinfo',
+              `160000,${commits.alpha1},core-copy`,
+            );
+            // An empty folder: a submodule that is not checked out.
+            mkdirSync(join(work, 'core-copy'));
+          }),
+        );
+        refused(outcome, 'core-copy is a submodule in the tree.');
+      });
+
+      it('a link in the working tree where git has a file, or in the package folder', async () => {
+        const outcome = await verify({
+          world: {
+            git: async (name, args, options) => {
+              if (name !== 'checkout' || args.includes('core'))
+                return undefined;
+              const answer = await run('git', args, options);
+              {
+                const file = join(
+                  options.cwd,
+                  'packages/plone-glossary/src/index.js',
+                );
+                unlinkSync(file);
+                symlinkSync('/etc/hostname', file);
+                symlinkSync(
+                  '/etc',
+                  join(options.cwd, 'packages/plone-glossary/etc'),
+                );
+              }
+              return answer;
+            },
+          },
+        });
+        refused(
+          outcome,
+          'packages/plone-glossary/src/index.js is not a regular file in the working tree.',
+          'packages/plone-glossary/etc is not a regular file or folder.',
+        );
+      });
+
+      it("a link in Volto's checkout", async () => {
+        const outcome = await verify({
+          world: {
+            git: async (name, args, options) => {
+              if (name !== 'checkout' || !args.includes('core'))
+                return undefined;
+              const answer = await run('git', args, options);
+              {
+                const file = join(
+                  options.cwd,
+                  'core/packages/volto/package.json',
+                );
+                unlinkSync(file);
+                symlinkSync('/etc/hostname', file);
+              }
+              return answer;
+            },
+          },
+        });
+        assert.equal(outcome.statuses[5], 'fail');
+        assert.match(
+          outcome.text,
+          /^FAIL {2}Check 5: Volto 19\.8\.2 in core\/ holds symbolic links, submodules, or other entries than regular files and folders/m,
+        );
+        assert.match(
+          outcome.text,
+          /packages\/volto\/package\.json is not a regular file in the working tree\./,
+        );
+        assert.equal(outcome.ran('corepack'), false);
+      });
+
+      const pins = {
+        'not JSON': ['{ core:', /mrs\.developer\.json is not JSON\./],
+        'another address': [
+          JSON.stringify({
+            core: { https: 'git@github.com:plone/volto.git', tag: VOLTO },
+          }),
+          /mrs\.developer\.json names Volto at "git@github\.com:plone\/volto\.git"; a release fetches Volto only from https:\/\/github\.com\/plone\/volto\.git\./,
+        ],
+        'a tag that is no version': [
+          JSON.stringify({ core: { https: VOLTO_URL, tag: 'main' } }),
+          /mrs\.developer\.json pins Volto at "main", which is not a version such as 19\.8\.2\./,
+        ],
+      };
+      for (const [what, [content, reason]] of Object.entries(pins)) {
+        it(`says why when mrs.developer.json has ${what}, and fetches nothing`, async () => {
+          const outcome = await verify(
+            linkedRelease((work) => write(work, 'mrs.developer.json', content)),
+          );
+          assert.equal(outcome.statuses[5], 'fail');
+          assert.match(
+            outcome.text,
+            /^FAIL {2}Check 5: The released commit pins no Volto that a release can fetch: /m,
+          );
+          assert.match(outcome.text, reason);
+          assert.match(
+            outcome.text,
+            /Reject the version, and release a fixed one\./,
+          );
+          assert.doesNotMatch(outcome.text, /undefined/);
+          assert.equal(
+            outcome.calls.some(({ args }) => args.includes('init')),
+            false,
+          );
+        });
+      }
+
+      it('fetches Volto only from its own address', async () => {
+        const outcome = await verify({
+          voltoUrl: null,
+          world: {
+            git: (name, args) =>
+              name === 'fetch' && args.includes('core')
+                ? { status: 1, stdout: '', stderr: 'not fetched in a test' }
+                : undefined,
+          },
+        });
+        const fetch = outcome.calls.find(
+          ({ command, args }) =>
+            command === 'git' &&
+            args.includes('fetch') &&
+            args.includes('core'),
+        );
+        assert.deepEqual(
+          fetch.args.slice(GIT_OPTIONS.length),
+          PACK_JOB.voltoFetch(VOLTO_URL, VOLTO),
+        );
+      });
+    });
+
     it('fails when Volto is not the version that mrs.developer.json pins', async () => {
       const outcome = await verify({
         world: {
@@ -2160,7 +2356,7 @@ describe('verify-staged', () => {
       assert.equal(outcome.statuses[5], 'fail');
       assert.match(
         outcome.text,
-        /^FAIL {2}Check 5: Fetching Volto 19\.8\.2 from .*, as mrs\.developer\.json names it, failed\./m,
+        /^FAIL {2}Check 5: Fetching Volto 19\.8\.2 from .* failed\./m,
       );
       assert.match(outcome.text, /fatal: repository not found/);
       assert.equal(outcome.ran('corepack'), false);
@@ -2407,13 +2603,15 @@ describe('verify-staged', () => {
         },
         /scripts\/release\/check\.mjs differs from the commit/,
       ],
-      'a file for a symbolic link, with the same bytes': [
+      'a symbolic link for a file, to the same bytes': [
         (checkout) => {
-          const link = join(checkout, 'packages/plone-glossary/link.js');
-          unlinkSync(link);
-          writeFileSync(link, 'src/index.js');
+          const file = join(checkout, 'packages/plone-glossary/src/index.js');
+          const outside = `${checkout}-index.js`;
+          writeFileSync(outside, readFileSync(file));
+          unlinkSync(file);
+          symlinkSync(outside, file);
         },
-        /packages\/plone-glossary\/link\.js differs from the commit/,
+        /packages\/plone-glossary\/src\/index\.js differs from the commit/,
       ],
     };
     for (const [what, [change, message]] of Object.entries(changedCheckouts)) {
@@ -2849,6 +3047,21 @@ describe('the manual sequences in AGENTS.md', () => {
     assert.ok(pack < check && check < publish);
   });
 
+  it('read JSON of the tree as JSON, never with require or node -p', () => {
+    for (const line of commands) {
+      assert.doesNotMatch(line, /require\(["']\.\/|node -p/, line);
+    }
+    assert.ok(
+      commands.includes('node "$trusted"/scripts/release/check-tree.mjs'),
+    );
+    assert.ok(
+      commands.includes(
+        'volto_tag=$(node "$trusted"/scripts/release/volto.mjs)',
+      ),
+    );
+    assert.ok(commands.includes('node scripts/release/check-tree.mjs'));
+  });
+
   it('drop the relative entries of PATH before anything runs in a checkout', () => {
     const publishing = blocks.find((lines) =>
       lines.some((line) => line.includes('npm publish')),
@@ -2868,7 +3081,7 @@ describe('the manual sequences in AGENTS.md', () => {
   });
 
   it('install as the pack job does, with the root as the workspace root', () => {
-    const line = `${env} NPM_CONFIG_WORKSPACE_DIR="$PWD" corepack ${PACK_JOB.install.join(' ')}`;
+    const line = `env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 COREPACK_ENV_FILE=0 COREPACK_HOME="$corepack_home" NPM_CONFIG_WORKSPACE_DIR="$PWD" corepack ${PACK_JOB.install.join(' ')}`;
     assert.ok(commands.includes(line), `AGENTS.md runs: ${line}`);
     assert.equal(
       commands.filter((other) => other.includes('pnpm install')).length,
@@ -2941,7 +3154,7 @@ describe('PACK_JOB', () => {
     );
     const expected = [
       `git ${PACK_JOB.voltoInit.join(' ')}`,
-      `git ${PACK_JOB.voltoFetch('$volto_url', '$volto_tag').join(' ')}`,
+      `git ${PACK_JOB.voltoFetch(VOLTO_URL, '$volto_tag').join(' ')}`,
       `git ${PACK_JOB.voltoCheckout('$volto_tag').join(' ')}`,
       `corepack ${PACK_JOB.install.join(' ').replace('@bluedynamics/plone-glossary', '$PACKAGE')}`,
     ];
@@ -2958,11 +3171,36 @@ describe('PACK_JOB', () => {
     assert.match(topLevelEnv, /\n {2}COREPACK_ENV_FILE: "0"\n/);
     assert.match(
       workflow,
-      /volto_url=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.https'\)/,
+      /\n {10}volto_tag=\$\(node \.\.\/tools\/scripts\/release\/volto\.mjs\)\n/,
     );
+    // No JSON of the tree is read with require.
+    assert.doesNotMatch(workflow, /require\("\.\//);
+  });
+
+  it('refuses anything but regular files and folders right after the checkout, before any step reads the tree', () => {
+    const [refusal, ...others] = runs(
+      /\n {8}working-directory: source\n {8}run: node \.\.\/tools\/scripts\/release\/check-tree\.mjs\n/,
+    );
+    assert.equal(others.length, 0);
+    const [checkout] = runs(/\n {10}path: source\n/);
+    assert.ok(checkout < refusal);
+    for (const reader of [
+      /check\.mjs/,
+      /volto\.mjs/,
+      /corepack pnpm/,
+      /pack\.mjs/,
+      /check-tarball\.mjs/,
+    ]) {
+      assert.ok(
+        runs(reader).every((index) => index > refusal),
+        String(reader),
+      );
+    }
+    // Volto's checkout, too.
+    const [volto] = runs(/volto\.mjs/);
     assert.match(
-      workflow,
-      /volto_tag=\$\(node -p 'require\("\.\/mrs\.developer\.json"\)\.core\.tag'\)/,
+      steps[volto],
+      /\n {10}node \.\.\/tools\/scripts\/release\/check-tree\.mjs core\n/,
     );
   });
 

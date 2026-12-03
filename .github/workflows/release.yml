@@ -123,6 +123,15 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
 
+      # Before anything reads the tag's tree: a symbolic link could make a
+      # step read or run something else than the tree's own regular files,
+      # such as mrs.developer.json pointing to JavaScript, or node_modules
+      # pointing into tools/. The tree may hold regular files and folders
+      # only, in git's tree and in the working tree.
+      - name: Refuse anything but regular files and folders in the tag's tree
+        working-directory: source
+        run: node ../tools/scripts/release/check-tree.mjs
+
       - name: Check that npm can stage
         run: |
           npm_version=$(npm --version)
@@ -157,17 +166,18 @@ jobs:
       # pnpm replaces the workspace: specifiers with the versions of the
       # packages under core/. It finds them only through the links that an
       # install creates, so packing needs Volto in core/ and an install.
-      # The tag from mrs.developer.json, fetched as refs/tags/<tag>, so that a
-      # branch of the same name cannot stand in for it; `--` keeps the URL
-      # from being read as an option.
+      # Always from Volto's own repository: the tree's mrs.developer.json
+      # chooses the tag only, which volto.mjs reads as JSON and accepts only
+      # when it looks like a version. Fetched as refs/tags/<tag>, so that a
+      # branch of the same name cannot stand in for it.
       - name: Fetch Volto into core/, as make install does
         working-directory: source
         run: |
-          volto_url=$(node -p 'require("./mrs.developer.json").core.https')
-          volto_tag=$(node -p 'require("./mrs.developer.json").core.tag')
+          volto_tag=$(node ../tools/scripts/release/volto.mjs)
           git init --quiet core
-          git -C core fetch --quiet --depth 1 -- "$volto_url" "+refs/tags/$volto_tag:refs/tags/$volto_tag"
+          git -C core fetch --quiet --depth 1 -- https://github.com/plone/volto.git "+refs/tags/$volto_tag:refs/tags/$volto_tag"
           git -C core -c advice.detachedHead=false checkout --quiet --detach "refs/tags/$volto_tag^{commit}"
+          node ../tools/scripts/release/check-tree.mjs core
 
       # The root is pnpm's workspace root, whatever pnpm-workspace.yaml lies
       # further down. The install loads the root's .pnpmfile.cjs: the

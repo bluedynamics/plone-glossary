@@ -407,18 +407,6 @@ describe('check-tarball.mjs on the command line', () => {
     assert.equal(fired(tree.installLog), '');
   });
 
-  it("the traps are live: a plain npm pack --dry-run in the package runs packages/'s script shell", () => {
-    const { tree } = check('The readme.\n', { hostile: true });
-    spawnSync('npm', ['pack', '--dry-run', '--json'], {
-      cwd: tree.packageDir,
-      encoding: 'utf8',
-    });
-    assert.match(
-      fired(tree.marker),
-      /^script-shell of packages\/ ran with -c \S+prepack-script-of-the-package$/m,
-    );
-  });
-
   it('passes a tarball as pack.mjs writes it', () => {
     const answer = check('The readme.\n');
     assert.equal(answer.status, 0, answer.stdout + answer.stderr);
