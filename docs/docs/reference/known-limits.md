@@ -278,6 +278,15 @@ This relies on the order in which the browser handles the jump.
 It was checked in Chromium and Firefox.
 Other browsers are not tested.
 
+(limits-wide-content)=
+
+### Wide content in definitions
+
+A definition fits the width of its container, see {ref}`components-classes`.
+The cells of a wide table break their text to fit, which can make the table hard to read.
+An element that keeps itself wider with its own inline style is cut off at the edge of the container.
+Keep tables in definitions narrow.
+
 (limits-definition-links)=
 
 ### Links in definitions

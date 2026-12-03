@@ -8,11 +8,13 @@ import {
 // The backend's output filter lets style attributes, iframes and images of
 // any size through. Where the package inserts a definition, in the
 // glossary list, the term view and the popover, its container holds it:
-// nothing of it covers or shifts the page around it.
+// nothing of it covers or shifts the page around it. The content fits the
+// container and never scrolls sideways; what an inline style keeps wider is
+// cut off at the container's edge.
 
 const { ENTER, ESC, TAB } = Cypress.Keyboard.Keys;
 
-const SCROLL_KEY_CODES = { ArrowRight: 39, PageDown: 34 };
+const SCROLL_KEY_CODES = { PageDown: 34 };
 
 /**
  * Presses a key that scrolls. In Chromium, `cy.press` sends no virtual key
@@ -41,7 +43,15 @@ const DEFINITIONS = {
   // Would reach far above and left of its place, above everything.
   shift:
     '<p style="position: relative; z-index: 2147483647; margin: -100vh 0 0 -100vw; width: 300vw; height: 200vh; background: #00c;">Covers from above</p>',
-  wide: '<table style="width: 3000px"><tbody><tr><td>Start of the row</td><td style="text-align: right">End of the row</td></tr></tbody></table>',
+  wide: '<table style="width: 3000px"><tbody><tr><td>Start of the row</td><td nowrap style="text-align: right">End of the row, which the markup keeps on one line</td></tr></tbody></table>',
+  pre: `<pre>${'compute(' + 'argument, '.repeat(40)})</pre>`,
+  image:
+    '<p><img src="https://www.example.org/x.png" width="5000" height="2500" alt="A large chart"></p>',
+  columns:
+    '<table><tbody><tr><td>One</td><td>Two</td><td>Three</td></tr></tbody></table>',
+  // Its own inline style forbids it to shrink.
+  stubborn:
+    '<div style="min-width: 3000px; height: 2rem; background: #ccc;">Refuses to shrink</div>',
   plain:
     '<p>The usual weather of a place. <a href="https://www.example.org/">More about it</a></p>' +
     '<ul><li>Warm summers</li><li>Cold winters</li></ul>' +
@@ -56,7 +66,8 @@ const DEFINITIONS = {
     ).join('') + '<p>End of the long definition.</p>',
 };
 
-const TEXT = 'Cover, shift, wide, plain, named and long are terms.';
+const TEXT =
+  'Cover, shift, wide, pre, image, columns, plain, named and long are terms.';
 
 function createTerms() {
   for (const [id, html] of Object.entries(DEFINITIONS)) {
@@ -122,41 +133,127 @@ function listedDefinition(title) {
 }
 
 /**
- * Asserts that the boxes of the definition's content and of `next` stay
- * where they are when the container's confinement, the CSS properties in
- * `off`, is switched off.
+ * Runs `measure` with the rules of the page's stylesheets whose selectors
+ * match `pattern` switched off, and switches them on again.
  */
-function sameBoxesWithout(container, off, next) {
+function withoutRules(win, pattern, measure) {
+  const removed = [];
+  for (const sheet of win.document.styleSheets) {
+    const rules = sheet.cssRules;
+    for (let index = rules.length - 1; index >= 0; index -= 1) {
+      const rule = rules[index];
+      if (rule.selectorText && pattern.test(rule.selectorText)) {
+        removed.push([sheet, index, rule.cssText]);
+        sheet.deleteRule(index);
+      }
+    }
+  }
+  try {
+    return measure();
+  } finally {
+    removed
+      .reverse()
+      .forEach(([sheet, index, text]) => sheet.insertRule(text, index));
+  }
+}
+
+/**
+ * The boxes of the elements inside `element`, and the position of `next`,
+ * relative to `origin`: a shift above `origin` does not count.
+ */
+function boxesOf(origin, element, next) {
+  const base = origin.getBoundingClientRect();
+  const format = (values) =>
+    values
+      .map((value) =>
+        typeof value === 'number' ? (value + 0).toFixed(1) : value,
+      )
+      .join(' ');
+  const boxes = [...element.querySelectorAll('*')].map((child) => {
+    const rect = child.getBoundingClientRect();
+    return format([
+      child.tagName,
+      rect.left - base.left,
+      rect.top - base.top,
+      rect.width,
+      rect.height,
+    ]);
+  });
+  if (next) {
+    const rect = next.getBoundingClientRect();
+    boxes.push(
+      format([next.tagName, rect.left - base.left, rect.top - base.top]),
+    );
+  }
+  return boxes;
+}
+
+// The package's rules for the definitions of the glossary view and the term
+// view; before them, the package set no rule on a definition's container or
+// its content there. The rules that make a definition fit name the
+// popover's definitions together with those of the views.
+const VIEW_RULES = /\.definition\b/;
+const POPOVER_RULES = /glossary-popover__definition.*\.definition\b/;
+
+/**
+ * Asserts that the boxes of the definition's content and the position of
+ * `next`, relative to `origin`, stay as they are without the package's
+ * `rules`, and with the CSS properties in `inline` set on the container.
+ */
+function sameBoxesWithout(container, { rules, inline = {}, origin }, next) {
   cy.window().then((win) => {
     const element = container[0];
-    const boxes = () =>
-      [...element.querySelectorAll('*'), ...(next ? [next] : [])].map(
-        (child) => {
-          const rect = child.getBoundingClientRect();
-          return [
-            child.tagName,
-            rect.left,
-            rect.top + win.scrollY,
-            rect.width,
-            rect.height,
-          ]
-            .map((value) =>
-              typeof value === 'number' ? value.toFixed(1) : value,
-            )
-            .join(' ');
-        },
+    const from = origin ?? element.parentElement;
+    const held = boxesOf(from, element, next);
+    const free = withoutRules(win, rules, () => {
+      const before = Object.keys(inline).map((name) => [
+        name,
+        element.style.getPropertyValue(name),
+      ]);
+      Object.entries(inline).forEach(([name, value]) =>
+        element.style.setProperty(name, value),
       );
-    const held = boxes();
-    const before = Object.keys(off).map((name) => [
-      name,
-      element.style.getPropertyValue(name),
-    ]);
-    Object.entries(off).forEach(([name, value]) =>
-      element.style.setProperty(name, value),
+      const boxes = boxesOf(from, element, next);
+      before.forEach(([name, value]) => element.style.setProperty(name, value));
+      return boxes;
+    });
+    expect(held, 'boxes with and without the rules').to.deep.equal(free);
+  });
+}
+
+/**
+ * Asserts that `container` does not scroll sideways and that every element
+ * inside it lies within its box, from left to right.
+ */
+function contentInside(container) {
+  container.should(($container) => {
+    const element = $container[0];
+    expect(element.scrollWidth, 'scroll width').to.be.at.most(
+      element.clientWidth,
     );
-    const free = boxes();
-    before.forEach(([name, value]) => element.style.setProperty(name, value));
-    expect(held, 'boxes with and without the confinement').to.deep.equal(free);
+    const box = element.getBoundingClientRect();
+    element.querySelectorAll('*').forEach((child) => {
+      const rect = child.getBoundingClientRect();
+      expect(rect.left, `left of ${child.tagName}`).to.be.at.least(
+        box.left - 1,
+      );
+      expect(rect.right, `right of ${child.tagName}`).to.be.at.most(
+        box.right + 1,
+      );
+    });
+  });
+}
+
+/** Asserts that no Tab stop of the page is the container of a definition. */
+function noStopOnDefinitions() {
+  cy.tabThroughPage().then(({ stops }) => {
+    const containers = stops.filter((stop) =>
+      stop.matches('.definition, .glossary-popover__definition'),
+    );
+    expect(
+      containers.map((stop) => stop.textContent.slice(0, 40)),
+      'stops on a definition',
+    ).to.deep.equal([]);
   });
 }
 
@@ -199,7 +296,7 @@ describe('Definitions that would cover the page', () => {
 
   it('stay inside their containers in the glossary list', () => {
     cy.visit('/en/glossary');
-    cy.get('main article.term').should('have.length', 9);
+    cy.get('main article.term').should('have.length', 13);
     underPointer('.logo a');
     underPointer('.glossary-alphabet a');
     underPointer('main article.term h3 a');
@@ -244,64 +341,100 @@ describe('Definitions that would cover the page', () => {
   });
 });
 
-describe('A wide table in a definition', () => {
+describe('Content wider than its container', () => {
   beforeEach(createTerms);
 
-  it('scrolls inside its container with the keyboard, in the list and the term view', () => {
-    // `container` yields the container afresh for every assertion.
-    const scrollsWithKeys = (container) => {
-      container().should(($container) => {
-        expect($container[0].scrollWidth).to.be.greaterThan(
-          $container[0].clientWidth,
-        );
-        expect($container[0].scrollLeft).to.equal(0);
-      });
-      cy.focused().then(($focused) =>
-        container().should(($container) =>
-          expect($container[0], 'the container has the focus').to.equal(
-            $focused[0],
-          ),
-        ),
-      );
-      pressScrollKey('ArrowRight');
-      pressScrollKey('ArrowRight');
-      container().should(($container) => {
-        expect($container[0].scrollLeft, 'scrolled').to.be.greaterThan(0);
-      });
-      pageFits();
-    };
-    cy.visit('/en/glossary');
-    pageFits();
-    cy.get('main').findByRole('link', { name: 'Wide' }).focus();
-    cy.press(TAB);
-    scrollsWithKeys(() => listedDefinition('Wide'));
+  const VIEWPORTS = [
+    [1280, 900],
+    [320, 568],
+  ];
 
-    cy.visit('/en/glossary/wide');
+  it('fits its container in the list and the term view, without a scroll region', () => {
+    VIEWPORTS.forEach(([width, height]) => {
+      cy.viewport(width, height);
+      cy.visit('/en/glossary');
+      cy.get('main article.term').should('have.length', 13);
+      noStopOnDefinitions();
+      ['Wide', 'Pre', 'Image'].forEach((title) =>
+        contentInside(listedDefinition(title)),
+      );
+      cy.injectAxe();
+      cy.checkWcagAA('main');
+      ['wide', 'pre', 'image'].forEach((id) => {
+        cy.visit(`/en/glossary/${id}`);
+        cy.get('main .definition').should('exist');
+        noStopOnDefinitions();
+        contentInside(cy.get('main .definition'));
+        cy.injectAxe();
+        cy.checkWcagAA('main');
+      });
+    });
+  });
+
+  it('fits the popover, which scrolls only up and down', () => {
+    VIEWPORTS.forEach(([width, height]) => {
+      cy.viewport(width, height);
+      cy.visit('/en/terms');
+      cy.injectAxe();
+      ['wide', 'pre', 'image'].forEach((id) => {
+        cy.findByRole('button', { name: id }).click();
+        cy.findByRole('dialog').should('exist');
+        cy.checkWcagAA('.glossary-popover');
+        contentInside(cy.get('.glossary-popover'));
+        cy.press(ESC);
+        cy.findByRole('dialog').should('not.exist');
+      });
+    });
+  });
+
+  it('keeps a narrow table at its own width and cuts off what refuses to shrink', () => {
+    cy.visit('/en/glossary');
+    listedDefinition('Columns').then((container) => {
+      cy.window().then((win) => {
+        const table = container[0].querySelector('table');
+        const held = table.getBoundingClientRect().width;
+        const free = withoutRules(
+          win,
+          VIEW_RULES,
+          () => table.getBoundingClientRect().width,
+        );
+        expect(held, 'width of the table').to.equal(free);
+        expect(held, 'narrower than the container').to.be.lessThan(
+          container[0].clientWidth / 2,
+        );
+      });
+    });
+    listedDefinition('Stubborn').then((container) => {
+      cy.wrap(container).scrollIntoView();
+      cy.wrap(container).should(($container) => {
+        const element = $container[0];
+        const stubborn = element.querySelector('div');
+        const box = element.getBoundingClientRect();
+        const rect = stubborn.getBoundingClientRect();
+        expect(rect.right, 'wider than the container').to.be.greaterThan(
+          box.right,
+        );
+        // Right of the container, the page shows through.
+        const hit = element.ownerDocument.elementFromPoint(
+          box.right + 4,
+          rect.top + rect.height / 2,
+        );
+        expect(stubborn.contains(hit), 'cut off at the edge').to.equal(false);
+      });
+    });
     pageFits();
-    cy.findByRole('heading', { level: 1, name: 'Wide' })
-      .invoke('attr', 'tabindex', '-1')
-      .focus();
-    cy.press(TAB);
-    scrollsWithKeys(() => cy.get('main .definition'));
   });
 });
 
 describe('An ordinary definition', () => {
   beforeEach(createTerms);
 
-  const OFF = {
-    contain: 'none',
-    overflow: 'visible',
-    padding: '0',
-    margin: '0',
-  };
-
   it('keeps its place and its focus outline in the list, the term view and the popover', () => {
     cy.visit('/en/glossary');
     listedDefinition('Plain').then((container) => {
       sameBoxesWithout(
         container,
-        OFF,
+        { rules: VIEW_RULES },
         container[0].closest('article').nextElementSibling ??
           container[0].closest('.glossary-letter').nextElementSibling,
       );
@@ -315,7 +448,10 @@ describe('An ordinary definition', () => {
     cy.get('main .definition').then((container) => {
       sameBoxesWithout(
         container,
-        OFF,
+        {
+          rules: VIEW_RULES,
+          origin: container[0].ownerDocument.querySelector('main h1'),
+        },
         container[0].ownerDocument.querySelector('.glossary-back'),
       );
     });
@@ -327,11 +463,67 @@ describe('An ordinary definition', () => {
     cy.press(ENTER);
     cy.findByRole('dialog').should('be.focused');
     cy.get('.glossary-popover').then((popover) => {
-      sameBoxesWithout(popover, { contain: 'none' }, null);
+      sameBoxesWithout(
+        popover,
+        { rules: POPOVER_RULES, inline: { contain: 'none', overflow: 'auto' } },
+        null,
+      );
     });
     cy.press(TAB);
     cy.focused().should('have.text', 'More about it');
     cy.get('.glossary-popover').then(outlineInside);
+  });
+});
+
+describe('A definition that begins or ends with margins of its own', () => {
+  // A paragraph, a list, preformatted text and a heading, each as the first
+  // and as the last child of a definition.
+  // The term view shows the variants of the last one above its definition.
+  const MARGINS = {
+    paragraphs: '<p>First</p><p>Middle</p><p>Last</p>',
+    lists: '<ul><li>First</li></ul><p>Middle</p><ul><li>Last</li></ul>',
+    preformatted: '<pre>First</pre><p>Middle</p><pre>Last</pre>',
+    headings: '<h4>First</h4><p>Middle</p><h4>Last</h4>',
+    variants: '<ul><li>First</li></ul><p>Middle</p><pre>Last</pre>',
+  };
+
+  beforeEach(() => {
+    for (const [id, html] of Object.entries(MARGINS)) {
+      createPublished('/en/glossary', {
+        '@type': 'Term',
+        id,
+        title: id[0].toUpperCase() + id.slice(1),
+        variants: id === 'variants' ? ['Variant'] : [],
+        definition: richText(html),
+      });
+    }
+  });
+
+  it('stays where it was before the package confined it, in the list and the term view', () => {
+    cy.visit('/en/glossary');
+    Object.keys(MARGINS).forEach((id) => {
+      listedDefinition(id[0].toUpperCase() + id.slice(1)).then((container) =>
+        sameBoxesWithout(
+          container,
+          { rules: VIEW_RULES },
+          container[0].closest('article').nextElementSibling ??
+            container[0].closest('.glossary-letter').nextElementSibling,
+        ),
+      );
+    });
+    Object.keys(MARGINS).forEach((id) => {
+      cy.visit(`/en/glossary/${id}`);
+      cy.get('main .definition').then((container) =>
+        sameBoxesWithout(
+          container,
+          {
+            rules: VIEW_RULES,
+            origin: container[0].ownerDocument.querySelector('main h1'),
+          },
+          container[0].ownerDocument.querySelector('.glossary-back'),
+        ),
+      );
+    });
   });
 });
 

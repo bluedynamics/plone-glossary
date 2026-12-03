@@ -102,6 +102,12 @@ Cypress.Commands.add('loginAsAdmin', () =>
   apiLogin().then((token) => cy.setCookie('auth_token', token)),
 );
 
+/**
+ * The body of `doc`. An image named `body`, which a definition may hold,
+ * replaces `document.body`; the getter on the prototype cannot be replaced.
+ */
+const bodyOf = (doc) => Reflect.get(Document.prototype, 'body', doc);
+
 /** A short description of an element for an error message. */
 const describeElement = (element) =>
   element ? element.outerHTML.slice(0, 80) : String(element);
@@ -127,11 +133,11 @@ Cypress.Commands.add('tabThroughPage', (limit = 200) => {
     // Temporary focus points before and after everything else on the page.
     start = doc.createElement('span');
     start.tabIndex = -1;
-    doc.body.prepend(start);
+    bodyOf(doc).prepend(start);
     start.addEventListener('blur', () => start.remove(), { once: true });
     end = doc.createElement('span');
     end.tabIndex = 0;
-    doc.body.append(end);
+    bodyOf(doc).append(end);
   });
   cy.window({ log: false }).should((win) => {
     const doc = win.document;
@@ -158,7 +164,7 @@ Cypress.Commands.add('tabThroughPage', (limit = 200) => {
           `Tab did not move the focus from ${describeElement(previous)}`,
         );
       }
-      if (!element || element === doc.body || stops.includes(element)) {
+      if (!element || element === bodyOf(doc) || stops.includes(element)) {
         throw new Error(
           `Tab moved the focus to ${describeElement(element)} before the end of the page`,
         );

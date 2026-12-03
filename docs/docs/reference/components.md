@@ -506,15 +506,24 @@ The stylesheet gives the elements this appearance:
 - The popover is at most `24rem` wide and never wider than the viewport minus `2rem`.
 - The popover has a white background, dark text, a gray border, and a shadow.
   These colors are fixed.
-- A long definition scrolls inside the popover.
-  Long words wrap, and images and videos shrink to the popover's width.
+- A long definition scrolls up and down inside the popover.
+  The popover never scrolls sideways.
 - The popover, and the `div` with the class `definition` in the glossary view and in the term view, hold the definitions inside them.
   They have the CSS property `contain: paint`.
   Positioned and fixed elements of a definition are placed inside this container.
   Nothing of a definition shows outside the container, and a `z-index` in a definition applies only inside it.
-- In the glossary view and in the term view, content wider than the container, such as a wide table, scrolls inside the container.
-  The container has a padding of `0.5rem` and a negative margin of the same size.
-  The definition stays in its place, and a focus outline at the edge of the container stays visible.
+- A definition fits its container and never scrolls sideways.
+  No element of a definition is wider than its container.
+  Images, videos, and canvases shrink and keep their proportions.
+  Long words and the text in table cells break where they must, also in a cell that the markup keeps on one line.
+  Preformatted text wraps.
+  A table that fits keeps its own width.
+- An element can keep itself wider than the container with its own inline style, for example with `min-width`.
+  Such an element is cut off at the edge of the container.
+- In the glossary view and in the term view, the container has a padding of `0.5rem` and a negative margin of the same size.
+  A focus outline at the edge of the container stays visible.
+  Where a definition follows the heading of its term or its variants, the top margin of its first element is dropped.
+  The definition starts where it would start without the container.
 - The container is a stacking context, painted like a positioned element with a `z-index` of `0`.
   A control of the page that overlaps a definition, such as a sticky header, needs a positive `z-index` to stay above it.
 - The printed page leaves out an open popover.

@@ -32,10 +32,10 @@
  * definitions, their container holds them: paint containment makes it the
  * containing block of positioned and fixed elements, clips what lies
  * outside it and stacks its content in a stacking context of its own.
- * The popover scrolls and is positioned already.
+ * The popover scrolls up and down, never sideways.
  */
 .glossary-popover {
-  overflow: auto;
+  overflow: hidden auto;
   max-width: min(var(--glossary-popover-max-width, 24rem), 100vw - 2rem);
   padding: 0.75rem 1rem;
   border: 1px solid #767676;
@@ -45,18 +45,6 @@
   contain: paint;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
-}
-
-/* Images and videos in a definition fit the popover, which only scrolls up and down. */
-.glossary-popover img,
-.glossary-popover video {
-  max-width: 100%;
-  height: auto;
-}
-
-/* Preformatted lines wrap too; overflow-wrap has no effect under white-space: pre. */
-.glossary-popover pre {
-  white-space: pre-wrap;
 }
 
 /* An open popover would print over the text it belongs to. */
@@ -106,16 +94,63 @@
 
 /*
  * The definitions in the glossary view and the term view, held as in the
- * popover (see there). Content wider than the container, such as a wide
- * table, scrolls inside it. The padding keeps a focus outline at its edge
- * inside the clip, the negative margin keeps the content where it was.
+ * popover (see there). The padding keeps a focus outline at the edge inside
+ * the clip, the negative margin keeps the content where it was.
  */
 .glossary .term .definition,
 .term-view .definition {
   padding: 0.5rem;
   margin: -0.5rem;
   contain: paint;
-  overflow-x: auto;
+}
+
+/*
+ * As a formatting context of its own, the container keeps the top margin of
+ * its first child inside. Where the definition follows an element with a
+ * bottom margin, the two margins used to collapse into the larger one: the
+ * child's margin goes, and a definition that begins with a list stays where
+ * it was.
+ */
+.glossary .term .definition > :first-child,
+.term-view .variants + .definition > :first-child {
+  margin-top: 0;
+}
+
+/*
+ * A definition fits its container and never scrolls sideways: no element
+ * is wider than the container, images, videos and canvases keep their
+ * proportions, long words and the content of table cells break where they
+ * must, and preformatted lines wrap. What an element keeps wider with its
+ * own inline style is cut off at the container's edge.
+ */
+.glossary-popover__definition,
+.glossary .term .definition,
+.term-view .definition {
+  overflow-wrap: anywhere;
+}
+
+.glossary-popover__definition *,
+.glossary .term .definition *,
+.term-view .definition * {
+  max-width: 100%;
+}
+
+.glossary-popover__definition :is(img, video, canvas),
+.glossary .term .definition :is(img, video, canvas),
+.term-view .definition :is(img, video, canvas) {
+  height: auto;
+}
+
+.glossary-popover__definition pre,
+.glossary .term .definition pre,
+.term-view .definition pre {
+  white-space: pre-wrap;
+}
+
+.glossary-popover__definition :is(td, th),
+.glossary .term .definition :is(td, th),
+.term-view .definition :is(td, th) {
+  white-space: normal;
 }
 
 .glossary-back {
