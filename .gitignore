@@ -12,6 +12,8 @@ node_modules
 results
 yarn.lock
 /volto/public
+# An install at the root, which has no dependencies, writes an empty lockfile
+/pnpm-lock.yaml
 
 # Local agent settings and working notes stay out of the repository
 .claude/
