@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import { useIntl } from 'react-intl';
@@ -7,11 +7,8 @@ import {
   flattenToAppURL,
 } from '@plone/volto/helpers/Url/Url';
 
-import { mayShow, sectionsOf } from '@bluedynamics/plone-glossary-core/core';
-import {
-  activeElement,
-  documentBody,
-} from '@bluedynamics/plone-glossary-core/react';
+import { mayShow } from '@bluedynamics/plone-glossary-core/core';
+import { GlossaryListView } from '@bluedynamics/plone-glossary-core/react';
 import { getGlossaryTerms } from '../actions';
 import messages from '../messages';
 import { glossaryPath, needsReload, type StoreState } from '../selectors';
@@ -21,31 +18,6 @@ import { getGlossarySettings } from '../settings';
 interface GlossaryViewProps {
   content: { '@id'?: string; title?: string; description?: string };
   location: { pathname: string };
-}
-
-/** The element id a location hash names, percent-decoded like the browser does. */
-function idOfHash(hash: string): string {
-  const fragment = hash.slice(1);
-  try {
-    return decodeURIComponent(fragment);
-  } catch {
-    return fragment;
-  }
-}
-
-/**
- * Moves the keyboard and screen reader position to the letter heading that
- * `hash` names, if `glossary` holds it, and tells whether it did; any other
- * hash is left to the browser.
- */
-function focusLetterOfHash(glossary: HTMLElement | null, hash: string) {
-  const id = idOfHash(hash);
-  const headings = glossary?.querySelectorAll<HTMLElement>(
-    '.glossary-letter > h2',
-  );
-  const heading = Array.from(headings ?? []).find((h) => h.id === id);
-  heading?.focus();
-  return !!heading;
 }
 
 /**
@@ -84,97 +56,24 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
     }
   }, [present, session, reload, path, dispatch, store]);
 
-  // The letter links stay native in-page links (hash, Back, new tab). The
-  // focus follows the hash after the browser's own fragment navigation:
-  // Firefox clears the focus while it navigates to a fragment, so a focus
-  // set before, in the click handler, would be lost. This covers a letter
-  // link, Back and Forward, and a page loaded with a hash; it runs again
-  // when the terms arrive, so a hash that names a later loaded letter counts.
-  const glossaryRef = useRef<HTMLElement>(null);
-  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  // The list with its letter navigation, focus, and retry comes from the
+  // core. It gets the terms only while they may be shown, the router's hash
+  // and the action that reached it, react-router's `Link`, Volto's
+  // conversion of backend URLs to app URLs, and the strings.
   const history = useHistory();
   const { hash } = useLocation();
-  useEffect(() => {
-    const onHashChange = () => {
-      focusLetterOfHash(glossaryRef.current, window.location.hash);
-    };
-    // An in-app link to a letter (a push of the router) is the reader's own
-    // navigation, but fires no hashchange, and the link may stay mounted in
-    // a header or footer and keep the focus. At hydration and when the terms
-    // arrive, the reader may already be elsewhere, for example in the search
-    // field: take the focus only when nothing else has it. A hash change is
-    // the reader's own navigation.
-    const pushed =
-      history.action === 'PUSH' && focusLetterOfHash(glossaryRef.current, hash);
-    // Read so that a definition in the list cannot replace them, see
-    // `documentBody`.
-    const active = activeElement();
-    if (!pushed && (!active || active === documentBody())) {
-      onHashChange();
-    }
-    window.addEventListener('hashchange', onHashChange);
-    return () => {
-      window.removeEventListener('hashchange', onHashChange);
-      clearTimeout(focusTimer.current);
-    };
-  }, [present, history, hash]);
-
-  // A click on the letter whose hash is already in the URL changes nothing,
-  // so no hashchange follows. The browser still navigates to the fragment,
-  // Firefox in a task after the click, so the focus moves in a later task.
-  // A click with another button or a modifier key opens the link elsewhere
-  // (new tab or window, download) and leaves this page as it is.
-  const onLetterClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    const plain =
-      event.button === 0 &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.shiftKey &&
-      !event.altKey;
-    if (plain && event.currentTarget.hash === window.location.hash) {
-      clearTimeout(focusTimer.current);
-      focusTimer.current = setTimeout(() =>
-        focusLetterOfHash(glossaryRef.current, window.location.hash),
-      );
-    }
-  };
-
-  // "Try again" stays mounted and focused while the retry loads, so the
-  // reader keeps the position; the outcome is announced, and after a success
-  // the focus moves to the list.
-  const [retrying, setRetrying] = useState(false);
-  const [retried, setRetried] = useState(false);
-  const retry = () => {
-    if (loading) return;
-    setRetrying(true);
-    setRetried(false);
-    dispatch(getGlossaryTerms(path, session));
-  };
-
-  // The letters in the order of the letter navigation, and the letters with
-  // entries, each with its entries.
-  const { letters, sections } = sectionsOf(present && state ? state.items : {});
-  const matched = new Set(sections.map((section) => section.letter));
   const { showAlphabetNavigation } = getGlossarySettings();
-  // A failed load and an empty glossary look the same without a message.
   const loaded = present && !!state?.loaded;
   const loading = present && !!state?.loading;
   const failed = loaded && !!state?.error;
-  const empty = loaded && !failed && sections.length === 0;
-
-  useEffect(() => {
-    if (!retrying || !loaded) return;
-    if (!failed) {
-      const heading = glossaryRef.current?.querySelector<HTMLElement>(
-        '.glossary-letter > h2',
-      );
-      (heading ?? glossaryRef.current)?.focus();
-      setRetried(true);
-    }
-    setRetrying(false);
-  }, [retrying, loaded, failed]);
+  const strings = {
+    alphabetNavigation: intl.formatMessage(messages.alphabetNavigation),
+    termsLoading: intl.formatMessage(messages.termsLoading),
+    termsNotLoaded: intl.formatMessage(messages.termsNotLoaded),
+    termsLoaded: intl.formatMessage(messages.termsLoaded),
+    noTerms: intl.formatMessage(messages.noTerms),
+    tryAgain: intl.formatMessage(messages.tryAgain),
+  };
 
   return (
     <div className="ui container view-wrapper glossary-view">
@@ -186,108 +85,21 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
           )}
         </header>
 
-        {showAlphabetNavigation && (
-          <nav
-            className="glossary-alphabet"
-            aria-label={intl.formatMessage(messages.alphabetNavigation)}
-          >
-            {letters.map((letter) =>
-              matched.has(letter) ? (
-                <a
-                  key={letter}
-                  className="matched"
-                  href={`#glossary-letter-${letter}`}
-                  onClick={onLetterClick}
-                >
-                  {letter}
-                </a>
-              ) : (
-                <span key={letter} className="unmatched">
-                  {letter}
-                </span>
-              ),
-            )}
-          </nav>
-        )}
-
-        <section
-          id="content-core"
-          className="glossary"
-          ref={glossaryRef}
-          tabIndex={-1}
-        >
-          {/* Announced when it changes, for example after a retry. */}
-          <div className="glossary-status" role="status">
-            {retrying && loading && (
-              <p>{intl.formatMessage(messages.termsLoading)}</p>
-            )}
-            {failed && <p>{intl.formatMessage(messages.termsNotLoaded)}</p>}
-            {retried && loaded && !failed && (
-              <p>{intl.formatMessage(messages.termsLoaded)}</p>
-            )}
-            {empty && <p>{intl.formatMessage(messages.noTerms)}</p>}
-          </div>
-          {(failed || retrying) && (
-            <button
-              type="button"
-              className="glossary-retry"
-              aria-disabled={loading || undefined}
-              onClick={retry}
-            >
-              {intl.formatMessage(messages.tryAgain)}
-            </button>
-          )}
-          {sections.map(({ letter, entries }) => (
-            <div key={letter} className="glossary-letter">
-              <h2 id={`glossary-letter-${letter}`} tabIndex={-1}>
-                {letter}
-              </h2>
-              {entries.map((entry, index) => {
-                const { id, variants, definitions } = entry;
-                return (
-                  <article className="term" key={id ?? `entry-${index}`}>
-                    <h3>
-                      {id ? (
-                        <Link to={flattenToAppURL(id)}>{entry.title}</Link>
-                      ) : (
-                        entry.title
-                      )}
-                      {variants.length > 0 && (
-                        <span className="variants"> {variants.join(', ')}</span>
-                      )}
-                    </h3>
-                    {/* Only HTML that the backend's output filter passed:
-                        the definitions of `@tooltip_terms`, see `GlossaryEntry`. */}
-                    {definitions.length > 1 ? (
-                      <div className="definition">
-                        <ol>
-                          {definitions.map((definition, position) => (
-                            <li
-                              // Definitions have no identity of their own and
-                              // keep their order.
-                              // eslint-disable-next-line react/no-array-index-key
-                              key={position}
-                              dangerouslySetInnerHTML={{
-                                __html: flattenHTMLToAppURL(definition),
-                              }}
-                            />
-                          ))}
-                        </ol>
-                      </div>
-                    ) : (
-                      <div
-                        className="definition"
-                        dangerouslySetInnerHTML={{
-                          __html: flattenHTMLToAppURL(definitions[0] ?? ''),
-                        }}
-                      />
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          ))}
-        </section>
+        <GlossaryListView
+          groups={present && state ? state.items : {}}
+          shown={present}
+          loaded={loaded}
+          loading={loading}
+          failed={failed}
+          onRetry={() => dispatch(getGlossaryTerms(path, session))}
+          showAlphabetNavigation={showAlphabetNavigation}
+          strings={strings}
+          hash={hash}
+          navigationType={history.action}
+          Link={Link}
+          toAppURL={flattenToAppURL}
+          toAppHTML={flattenHTMLToAppURL}
+        />
       </article>
     </div>
   );
