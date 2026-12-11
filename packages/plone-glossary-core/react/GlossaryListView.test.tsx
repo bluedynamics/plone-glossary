@@ -403,7 +403,7 @@ describe('GlossaryListView', () => {
     },
   );
 
-  it('focuses the letter heading of a hash once the terms have loaded', () => {
+  it('focuses the letter heading of a hash when shown turns true in the render in which the terms arrive', () => {
     window.history.replaceState(null, '', `${PAGE}#glossary-letter-K`);
     const { update } = setup({ shown: false });
     expect(document.getElementById('glossary-letter-K')).toBeNull();
@@ -497,7 +497,7 @@ describe('GlossaryListView', () => {
     );
     const link = screen.getByRole('link', { name: 'K' });
     act(() => link.focus());
-    // Elements of the view that are not letter headings (one of them
+    // Elements of the view that are not letter headings (both of them
     // focusable), a letter without entries, and a hash that does not decode.
     for (const hash of [
       '#content-core',

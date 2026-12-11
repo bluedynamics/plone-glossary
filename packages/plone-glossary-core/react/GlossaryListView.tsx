@@ -23,8 +23,23 @@ export interface GlossaryViewStrings {
 export interface GlossaryListViewProps {
   /** The groups to show, `{}` while none may be shown. */
   groups: Record<string, unknown>;
-  /** Whether terms of this glossary may be shown now; the focus follows the hash again when it changes. */
+  /**
+   * Whether terms of this glossary may be shown now. The focus follows the
+   * hash again when this changes, so it follows a hash that names a letter
+   * that arrives later only when this turns true in the same render in which
+   * the groups arrive. A frontend that turns it true when the request starts
+   * leaves a reader who follows an in-app link to a letter before the terms
+   * are in at the top of the page, without the focus on the letter.
+   */
   shown: boolean;
+  /**
+   * The state of the request. Between `onRetry` and its outcome, the frontend
+   * passes `loaded: false` and `failed: false`; `failed` is true only together
+   * with `loaded`; `loading` is true from the first render after `onRetry`
+   * until the outcome. A frontend that keeps the failed answer until the new
+   * one arrives and only toggles `loading` gets no "Loading" announcement, and
+   * after a success no announcement and no focus move.
+   */
   loaded: boolean;
   loading: boolean;
   failed: boolean;
@@ -37,7 +52,9 @@ export interface GlossaryListViewProps {
   /** How the router reached the current location. */
   navigationType: 'PUSH' | 'POP' | 'REPLACE';
   Link: ComponentType<{ to: string; children: ReactNode }>;
+  /** Converts a URL for the app. It must not throw: it is called while the view renders. */
   toAppURL: (url: string) => string;
+  /** Converts HTML for the app. It must not throw: it is called while the view renders. */
   toAppHTML: (html: string) => string;
 }
 
@@ -109,8 +126,11 @@ export function GlossaryListView({
   // focus follows the hash after the browser's own fragment navigation:
   // Firefox clears the focus while it navigates to a fragment, so a focus
   // set before, in the click handler, would be lost. This covers a letter
-  // link, Back and Forward, and a page loaded with a hash; it runs again
-  // when the terms arrive, so a hash that names a later loaded letter counts.
+  // link, Back and Forward, and a page loaded with a hash. It runs again when
+  // `shown` or the hash changes, so a hash that names a later loaded letter
+  // counts only when `shown` turns true in the render in which the groups
+  // arrive. A frontend that turns it true earlier, as the Volto adapter does
+  // when the request starts, does not get the focus on the letter then.
   useEffect(() => {
     const glossary = glossaryRef.current as HTMLElement;
     const onHashChange = () => {
