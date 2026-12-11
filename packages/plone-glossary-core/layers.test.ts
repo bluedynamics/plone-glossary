@@ -66,6 +66,12 @@ const leaving: [string, string][] = [
   ['react/x.tsx', "const a = require('../volto/settings');"],
   ['react/x.tsx', "import a = require('../volto/settings');"],
   ['react/x.tsx', "type A = import('../volto/settings').B;"],
+  ['index.ts', "import config from '@plone/volto/registry';"],
+  ['index.ts', "import React from 'react';"],
+  ['index.ts', "import { a } from './styles/x';"],
+  ['index.ts', "import { a } from '../x';"],
+  ['other/x.ts', "import React from 'react';"],
+  ['other/x.ts', "import { a } from '../core';"],
 ];
 
 it.each([
@@ -82,11 +88,25 @@ it.each([
   ['react/x.tsx', "import { createMatcher } from '../core';", 0],
   ['react/x.tsx', "import { createMatcher } from '../core/matcher';", 0],
   ['react/x.tsx', "import { PlainText } from './PlainText';", 0],
-  ['volto/x.tsx', "import config from '@plone/volto/registry';", 0],
+  // The two version 1 cases for a Volto file, kept: they guard that no
+  // override of the core package reaches a file outside it. Their file
+  // moved from the core package's own volto/ folder, which is now an
+  // 'other' folder with the strictest rule (see below), to the Volto app's
+  // folder volto/ of the repository, where ESLint applies none of them.
+  ['../../volto/x.tsx', "import config from '@plone/volto/registry';", 0],
   // core and react import statically only, which the patterns check.
   ['core/x.ts', "const a = import('./matcher');", 1],
   ['react/x.tsx', "const a = require('react');", 1],
-  ['volto/x.tsx', "const a = import('../react');", 0],
+  ['../../volto/x.tsx', "const a = import('../react');", 0],
+  // The root files of the package import './core' and './react' at most.
+  ['index.ts', "import { a } from './core';", 0],
+  ['index.ts', "import { a } from './react';", 0],
+  // A file in any other folder may not leave its folder or use a package.
+  ['other/x.ts', "import { a } from './y';", 0],
+  // The folder volto/ of the core package, where the version 1 cases above
+  // used to lie, is such a folder now.
+  ['volto/x.tsx', "import config from '@plone/volto/registry';", 1],
+  ['volto/x.tsx', "const a = import('../react');", 1],
   ['core/x.test.ts', "import React from 'react';", 0],
   ['react/test-utils.ts', "import config from '@plone/volto/registry';", 0],
   ...leaving.map(([file, code]): [string, string, number] => [file, code, 1]),
@@ -110,15 +130,29 @@ const LAYERS: Record<string, Layer> = {
     layers: ['core', 'react'],
     packages: ['react', 'react-dom', 'react-aria-components'],
   },
+  // The files at the root of the package, the entry: './core' and './react'.
+  root: { layers: ['core', 'react'], packages: [] },
 };
+
+/**
+ * The layer of a source file, from its path relative to the package: `core`,
+ * `react`, `root` for a file directly in the package, and for a file in any
+ * other folder a layer of its own that allows that folder only.
+ */
+function layerOf(relativeFile: string): Layer {
+  const [first, ...rest] = relativeFile.split('/');
+  if (rest.length === 0) return LAYERS.root;
+  return LAYERS[first] ?? { layers: [first], packages: [] };
+}
 
 const isTestFile = (file: string) =>
   /\.test\.tsx?$/.test(file) || path.basename(file) === 'test-utils.ts';
 
-/** The non-test source files below `dir`. */
+/** The non-test source files below `dir`, but not node_modules or coverage. */
 function sourceFiles(dir: string): string[] {
   return fs
     .readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((name) => !/(^|\/)(node_modules|coverage)(\/|$)/.test(name))
     .map((name) => path.join(dir, name))
     .filter((file) => /\.tsx?$/.test(file) && !isTestFile(file));
 }
@@ -149,24 +183,34 @@ function leavingImports(file: string, code: string, layer: Layer): string[] {
     });
 }
 
-describe.each(Object.entries(LAYERS))('the %s layer', (name, layer) => {
-  it('imports only what the layer rule allows', () => {
-    const files = sourceFiles(path.join(packageRoot, name));
+describe('every source file of the core package', () => {
+  it('imports only what the rule of its layer allows', () => {
+    const files = sourceFiles(packageRoot);
     expect(files.length).toBeGreaterThan(0);
-    const found = files.flatMap((file) =>
-      leavingImports(file, fs.readFileSync(file, 'utf8'), layer).map(
-        (specifier) => `${path.relative(packageRoot, file)}: ${specifier}`,
-      ),
+    // The three layers all have source, so that the classification is
+    // exercised: a root file, core and react.
+    const kinds = new Set(
+      files.map((file) => path.relative(packageRoot, file).split('/')[0]),
     );
+    expect(kinds).toContain('core');
+    expect(kinds).toContain('react');
+    expect(kinds).toContain('index.ts');
+    const found = files.flatMap((file) => {
+      const relative = path.relative(packageRoot, file);
+      return leavingImports(
+        file,
+        fs.readFileSync(file, 'utf8'),
+        layerOf(relative),
+      ).map((specifier) => `${relative}: ${specifier}`);
+    });
     expect(found).toEqual([]);
   });
 });
 
 describe('the independent check', () => {
   it.each(leaving)('%s: %s leaves the layer', (file, code) => {
-    const name = file.split('/')[0];
     expect(
-      leavingImports(path.join(packageRoot, file), code, LAYERS[name]),
+      leavingImports(path.join(packageRoot, file), code, layerOf(file)),
     ).toHaveLength(1);
   });
 
@@ -177,10 +221,12 @@ describe('the independent check', () => {
     ['react/x.tsx', "import type { Matcher } from '../core/matcher';"],
     ['react/x.tsx', "import { renderToString } from 'react-dom/server';"],
     ['react/x.tsx', "import { Popover } from 'react-aria-components';"],
+    ['index.ts', "import { a } from './core';"],
+    ['index.ts', "import { a } from './react';"],
+    ['other/x.ts', "import { a } from './y';"],
   ])('%s: %s stays inside', (file, code) => {
-    const name = file.split('/')[0];
     expect(
-      leavingImports(path.join(packageRoot, file), code, LAYERS[name]),
+      leavingImports(path.join(packageRoot, file), code, layerOf(file)),
     ).toEqual([]);
   });
 

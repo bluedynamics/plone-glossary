@@ -130,6 +130,46 @@ module.exports = {
     'import/no-unresolved': 1,
   },
   overrides: [
+    // Every other source file of the core package falls under one of the two
+    // overrides below, so that a new file or folder gets a rule at once. They
+    // come first: the overrides for core/ and react/ that follow replace
+    // these rules' options for their own files.
+    // - Root files (the entry): no package at all, and of the relative
+    //   specifiers only './core' and './react' with what lies below them.
+    // - Any other folder: no package, and nothing that leaves the folder, so
+    //   that adding a folder forces a decision about its rule.
+    {
+      files: [`${coreDir}/*.{ts,tsx}`],
+      excludedFiles: testFiles.map((f) => `${coreDir}/${f}`),
+      rules: {
+        'no-restricted-imports': layerRule(
+          'The entry of the core package imports only ./core and ./react.',
+          [
+            bareSpecifiers([]),
+            ['..', '**//'],
+            ['./*', '!./core', '!./react'],
+          ],
+          ['..', '../'],
+        ),
+        'no-restricted-syntax': staticImportsOnly('entry'),
+      },
+    },
+    {
+      files: [`${coreDir}/*/**/*.{ts,tsx}`],
+      excludedFiles: [
+        `${coreDir}/core/**`,
+        `${coreDir}/react/**`,
+        ...testFiles.map((f) => `${coreDir}/*/${f}`),
+      ],
+      rules: {
+        'no-restricted-imports': layerRule(
+          'A folder of the core package other than core and react imports only inside itself, and no package.',
+          [bareSpecifiers([]), ['..', '**//']],
+          ['..', '../'],
+        ),
+        'no-restricted-syntax': staticImportsOnly('folder'),
+      },
+    },
     {
       files: [`${coreDir}/core/**/*.{ts,tsx}`],
       excludedFiles: testFiles.map((f) => `${coreDir}/core/${f}`),

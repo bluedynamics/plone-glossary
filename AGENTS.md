@@ -54,6 +54,8 @@ The ESLint patterns in `.eslintrc.js` assume that the files of `core` and `react
 For the adapter, the patterns depend on how deep a file lies below `src/`, so `.eslintrc.js` has an override per depth; the deepest one also covers every deeper folder, where it is stricter than needed.
 A relative import that reaches another package, such as the core, is rejected whatever its spelling, because `import/no-relative-packages` resolves it.
 The tests resolve each import and have no such assumption.
+Every other source file of the core package has a rule too: a root file, such as the entry, imports no package and only `./core` and `./react`, and a file in any other folder imports no package and nothing outside its folder, so that a new folder forces a decision.
+ESLint's patterns see static imports of the adapter only; dynamic `import()`, `require()`, and `import('...')` types of deep core paths in the adapter are caught by the resolving check in `src/layers.test.ts`.
 Code in `core` and `react` must also be valid under React 19.
 
 Dependencies:

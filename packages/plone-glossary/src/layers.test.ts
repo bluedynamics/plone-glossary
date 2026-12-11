@@ -95,6 +95,12 @@ const allowed: [string, string][] = [
     'volto/x.ts',
     "import '@bluedynamics/plone-glossary-core/styles/glossary.css';",
   ],
+  // A dynamic import of an entry point is allowed: the boundary names the
+  // package's entry points, not the syntax of the import.
+  [
+    'volto/x.ts',
+    "const a = import('@bluedynamics/plone-glossary-core/react');",
+  ],
   ['volto/x.ts', "import { a } from '../settings';"],
   ['volto/x.ts', "import config from '@plone/volto/registry';"],
   ['volto/x.ts', "import { a } from '..';"],
