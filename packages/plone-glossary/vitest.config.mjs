@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import voltoVitestConfig from '@plone/volto/vitest.config.mjs';
 
@@ -9,9 +10,29 @@ const voltoProject = voltoVitestConfig.test.projects.find(
   (project) => project.test.name === 'volto',
 );
 
+// The ESLint that src/layers.test.ts runs, resolved from the Volto app in
+// volto/: pnpm hoists it into volto/node_modules, which is not above this
+// folder.
+const fromVoltoApp = createRequire(
+  new URL('../../volto/package.json', import.meta.url),
+);
+
 export default defineConfig({
   plugins: voltoProject.plugins,
-  resolve: voltoProject.resolve,
+  resolve: {
+    ...voltoProject.resolve,
+    alias: {
+      ...voltoProject.resolve.alias,
+      eslint: fromVoltoApp.resolve('eslint'),
+    },
+  },
+  // Vite loads only files below its workspace root, which it finds through
+  // a pnpm-workspace.yaml above this folder. The Volto app's workspace lies
+  // in volto/, beside this folder, so the root is given: the repository,
+  // with Volto's setup files in volto/core and the demo in volto/demo.
+  server: {
+    fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] },
+  },
   test: {
     name: 'plone-glossary',
     globals: true,

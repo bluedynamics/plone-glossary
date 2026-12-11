@@ -1,6 +1,6 @@
 {
   "plugins": {
-    "../../core/packages/scripts/prepublish.js": {}
+    "../../volto/core/packages/scripts/prepublish.js": {}
   },
   "hooks": {
     "after:bump": [

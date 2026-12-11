@@ -24,7 +24,7 @@ function logViolations(violations) {
 }
 
 // The package's own axe-core (cypress.config.js), not the one of Volto's
-// cypress-axe: the Makefile runs Cypress from core/packages/volto.
+// cypress-axe: the Makefile runs Cypress from volto/core/packages/volto.
 Cypress.Commands.overwrite('injectAxe', (injectAxe, options = {}) =>
   injectAxe({ axeCorePath: Cypress.expose('AXE_CORE_PATH'), ...options }),
 );

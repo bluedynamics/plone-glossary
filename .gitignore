@@ -7,11 +7,11 @@ acceptance/cypress/screenshots/
 acceptance/cypress/videos/
 acceptance/node_modules
 build
-/core
+/volto/core
 node_modules
 results
 yarn.lock
-/public
+/volto/public
 
 # Local agent settings and working notes stay out of the repository
 .claude/

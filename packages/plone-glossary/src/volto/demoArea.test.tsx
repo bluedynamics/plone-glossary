@@ -9,8 +9,8 @@ import {
   createActivationRegistry,
   GlossaryTrigger,
 } from '../react';
-import NoTooltips from '../../../demo/src/NoTooltips';
-import tooltipArea from '../../../demo/src/tooltipArea';
+import NoTooltips from '../../../../volto/demo/src/NoTooltips';
+import tooltipArea from '../../../../volto/demo/src/tooltipArea';
 import GlossaryTermsLoader from './GlossaryTermsLoader';
 import GlossaryText from './GlossaryText';
 import { makeState } from './test-utils';

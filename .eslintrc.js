@@ -1,12 +1,13 @@
-const fs = require('fs');
-const projectRootPath = __dirname;
-const { AddonRegistry } = require('@plone/registry/addon-registry');
+const path = require('path');
 
-let coreLocation;
-if (fs.existsSync(`${projectRootPath}/core`))
-  coreLocation = `${projectRootPath}/core`;
-else if (fs.existsSync(`${projectRootPath}/../../core`))
-  coreLocation = `${projectRootPath}/../../core`;
+// The Volto development app in volto/ has the installation and the Volto
+// checkout; the repository's root has neither. Modules are resolved from
+// the app, and the Volto checkout is volto/core, nothing else.
+const voltoApp = path.join(__dirname, 'volto');
+const coreLocation = path.join(voltoApp, 'core');
+const { AddonRegistry } = require(
+  require.resolve('@plone/registry/addon-registry', { paths: [voltoApp] }),
+);
 
 const { registry } = AddonRegistry.init(`${coreLocation}/packages/volto`);
 
@@ -105,7 +106,7 @@ module.exports = {
   ],
   settings: {
     // Volto's configuration detects the version, but eslint runs from the
-    // repository root, where react is not installed.
+    // app's folder volto/, where react is not installed.
     react: { version: '18.2' },
     'import/resolver': {
       alias: {
@@ -113,7 +114,10 @@ module.exports = {
           ['@plone/volto', `${coreLocation}/packages/volto/src`],
           ['@plone/volto-slate', `${coreLocation}/packages/volto-slate/src`],
           ['@plone/registry', `${coreLocation}/packages/registry/src`],
-          ['@bluedynamics/plone-glossary', './packages/plone-glossary/src'],
+          [
+            '@bluedynamics/plone-glossary',
+            path.join(__dirname, 'packages/plone-glossary/src'),
+          ],
           ...addonAliases,
         ],
         extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],

@@ -5,11 +5,11 @@
 
 const { ENTER, ESC } = Cypress.Keyboard.Keys;
 
-// The stylesheet of the guide, read from the demo add-on next to this
-// folder: Cypress runs from core/packages/volto.
+// The stylesheet of the guide, read from the demo add-on in volto/demo,
+// beside the folder cypress/: Cypress runs from volto/core/packages/volto.
 const THEME = Cypress.spec.absolute.replace(
   /cypress\/tests\/[^/]+$/,
-  'packages/demo/src/glossary-theme.css',
+  'volto/demo/src/glossary-theme.css',
 );
 
 // In Chromium and Electron, the DevTools protocol switches the page to the

@@ -1,8 +1,9 @@
 const path = require('path');
 const { defineConfig } = require('cypress');
 
-// The Makefile runs Cypress from core/packages/volto with this file as its
-// configuration, so every path is anchored here, not at the working directory.
+// The Makefile of the Volto app runs Cypress from volto/core/packages/volto
+// with this file as its configuration, so every path is anchored here, not
+// at the working directory.
 const cypressFolder = path.join(__dirname, 'cypress');
 // Generated files go where the reusable CI workflow
 // (plone/meta frontend-acceptance.yml) uploads them from after a failure.

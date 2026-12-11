@@ -27,13 +27,15 @@ When goals conflict, the earlier one wins.
 | Path | Content |
 | --- | --- |
 | `packages/plone-glossary/` | The package: `src/`, `locales/`, `news/`. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
-| `packages/demo/` | Private demo add-on with the code that the how-to guides show: the quote block and the card, which the development setup registers, and the wrapped trigger, the stylesheet with the dark theme, the component `NoTooltips`, and the setting of `tooltipRootSelector`, which it does not apply. In `make lint`, `scripts/check-guides.mjs` checks each code block of a guide against the file it shows, byte for byte, as a run of lines, or as an excerpt in order, and that each guide has the expected number of code blocks, counted as MyST reads them, 0 for a guide without code. One block shows the add-on list of the root `volto.config.js`. Change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it; `cypress/tests/guides.cy.js` registers the wrapped trigger through the demo's test hook and puts the dark theme into the page |
-| `cypress/` | Acceptance tests and their fixture |
+| `volto/` | The Volto development app, a pnpm workspace of its own: `package.json` with the scripts, the dependencies, and pnpm's settings, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.npmrc`, `.pnpmfile.cjs`, `mrs.developer.json`, and the `Makefile` with the targets for the install, lint, the tests, and the acceptance tests. The workspace lists Volto's packages, `../packages/plone-glossary`, and `demo` by name, never `../packages/*`, so that a package for another frontend stays out |
+| `volto/demo/` | Private demo add-on with the code that the how-to guides show: the quote block and the card, which the development setup registers, and the wrapped trigger, the stylesheet with the dark theme, the component `NoTooltips`, and the setting of `tooltipRootSelector`, which it does not apply. In `make lint`, `scripts/check-guides.mjs` checks each code block of a guide against the file it shows, byte for byte, as a run of lines, or as an excerpt in order, and that each guide has the expected number of code blocks, counted as MyST reads them, 0 for a guide without code. One block shows the add-on list of `volto/volto.config.js`. Change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it; `cypress/tests/guides.cy.js` registers the wrapped trigger through the demo's test hook and puts the dark theme into the page |
+| `volto/core/` | Volto checkout, fetched by `make install` in `volto/`. Not part of the repository, never edit it |
+| `volto/volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
+| `cypress/`, `cypress.config.js` | Acceptance tests and their fixture, at the root. Cypress bundles the specs with webpack, which looks for packages only in the folders above a file, so `make install` in `volto/` links `cypress/node_modules` to `volto/node_modules`; git ignores the link |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
-| `core/` | Volto checkout, fetched by `make install`. Not part of the repository, never edit it |
 | `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack, and `verify-staged.mjs` runs the maintainer's checks before approving a staged version |
 | `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job, which checks that Volto 19.5.1 is checked out and runs the unit tests and the type check against it, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
-| `volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
+| `package.json`, `Makefile` | The root's `package.json` has the name, the version, the pin of pnpm, and nothing else, so that an install at the root links nothing. The root's `Makefile` has the targets for the documentation and the release |
 
 ## Architecture rules
 
@@ -79,7 +81,7 @@ Do not change them without the maintainer:
 ## Environment and commands
 
 Use Node 24 or 26 and the pnpm version pinned in `package.json`, through corepack.
-The root `package.json` pins pnpm with the hash of its tarball, so that corepack refuses another download; `corepack use pnpm@<version>` changes the version and the hash together.
+The root's `package.json` and `volto/package.json` pin pnpm with the hash of its tarball, so that corepack refuses another download; `corepack use pnpm@<version>` changes the version and the hash together in the folder where it runs, so run it in both.
 Do not install global tools and do not change the Node installation of the machine.
 The make targets call `pnpm`.
 If it is not on the path and your Node ships corepack (`corepack --version` answers), let corepack put its shims into a folder of your own and put that folder first in the path:
@@ -93,8 +95,12 @@ export PATH=~/.local/corepack-bin:$PATH
 The CI installs corepack with `npm i -g corepack@latest` before `corepack enable`, on every Node version.
 Without corepack, a pnpm of the version pinned in `package.json`, in a folder of your own that comes first in the path, serves the same purpose.
 
+The targets of the Volto development app run in `volto/`, and so do the `pnpm` commands below.
+An install at the repository's root installs nothing.
+
 ```shell
-make install     # fetch Volto into core/, install, build Volto's dependencies
+cd volto
+make install     # fetch Volto into volto/core/, install, build Volto's dependencies, link cypress/node_modules
 make lint        # ESLint without warnings, Prettier, Stylelint, the type check (source, tests, demo, options per tsconfig),
                  # and the check that the guides show the demo's code
 make format      # fix what can be fixed automatically
@@ -103,7 +109,12 @@ make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs the
                  # it compares the whole working tree, so it also fails on any uncommitted change: commit first
 ```
 
-The documentation in `docs/` needs `uv`, which keeps the Python environment in `docs/.venv`:
+The lint tools run in `volto/` and read the configuration at the root: `.eslintrc.js`, `.prettierrc`, and `.stylelintrc`.
+`.eslintrc.js` resolves its modules from `volto/` and takes Volto from `volto/core` only.
+The unit tests resolve the ESLint of `src/layers.test.ts` from `volto/` too, in `vitest.config.mjs` and, for its types, in `tsconfig.test.json`.
+
+The documentation in `docs/` needs `uv`, which keeps the Python environment in `docs/.venv`.
+Its targets run at the repository's root:
 
 ```shell
 make docs-html             # Sphinx build, a warning fails it, the first run needs the network
@@ -111,13 +122,13 @@ make docs-vale             # Vale style and spelling checks, an error fails them
 make docs-linkcheckbroken  # link check, fails on a broken link, needs the network
 ```
 
-Run one test file:
+Run one test file, in `volto/`:
 
 ```shell
 pnpm --filter @bluedynamics/plone-glossary exec vitest run src/core/matcher.test.ts
 ```
 
-Acceptance tests need Docker and three processes:
+Acceptance tests need Docker and three processes, all started in `volto/`:
 
 ```shell
 make ci-acceptance-backend-start      # container plone-glossary-acceptance-backend, port 55001
@@ -126,10 +137,10 @@ make ci-acceptance-test               # Cypress, ACCEPTANCE_BROWSER=electron|chr
 make acceptance-backend-stop
 ```
 
-Run one spec with an absolute path in `ACCEPTANCE_SPECS`, because Cypress runs from `core/packages/volto`:
+Run one spec with an absolute path in `ACCEPTANCE_SPECS`, because Cypress runs from `volto/core/packages/volto`:
 
 ```shell
-make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(pwd)/cypress/tests/keyboard.cy.js
+make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(realpath ../cypress/tests/keyboard.cy.js)
 ```
 
 The specs `edit-terms.cy.js` and `session.cy.js` also run against a backend that caches the glossary terms, as `collective.glossary` 3.2.0 sets it up with `plone.app.caching`.
@@ -144,7 +155,7 @@ make ci-acceptance-test-caching            # both specs, with caching enabled fo
 The whole suite does not run against that backend: the browser keeps answers without a login from one test to the next.
 A check before each spec fails the run when the caching of the backend's glossary endpoints does not match the target.
 
-The root `package.json` pins Cypress to 15.21.2 with a pnpm override.
+`volto/package.json` pins Cypress to 15.21.2 with a pnpm override.
 Cypress 15.16.0, which Volto 19.8.2 brings, crashes in Chrome 158 between two specs.
 Remove the override when Volto's catalog pins 15.21.2 or later.
 

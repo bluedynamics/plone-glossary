@@ -5,7 +5,7 @@ import type { ComponentProps, ComponentType } from 'react';
 import config from '@plone/volto/registry';
 import { GlossaryTrigger } from '../react';
 import { expectNoA11yViolations } from '../react/test-utils';
-import QuoteView from '../../../demo/src/QuoteView';
+import QuoteView from '../../../../volto/demo/src/QuoteView';
 import { makeState } from './test-utils';
 
 // The block of the guide "Show tooltips in your own block".

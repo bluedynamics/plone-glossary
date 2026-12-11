@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Check that the how-to guides show the demo add-on's code.
-// The guides present files of packages/demo/src, and the guide "Choose
-// where tooltips appear" the development setup's volto.config.js. Each
+// The guides present files of volto/demo/src, and the guide "Choose
+// where tooltips appear" the development setup's volto/volto.config.js. Each
 // entry below names a code block of a guide (counted from 0 in the order of
 // the page) and the file it shows: `file`, a file of the demo add-on, or
 // `path`, a file of the repository. It compares them in one of three modes:
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const guides = 'docs/docs/how-to-guides';
-const demo = 'packages/demo/src';
+const demo = 'volto/demo/src';
 
 const blockCounts = {
   'add-tooltips-to-a-block.md': 3,
@@ -129,7 +129,7 @@ const checks = [
     guide: 'choose-where-tooltips-appear.md',
     block: 2,
     lang: 'js',
-    path: 'volto.config.js',
+    path: 'volto/volto.config.js',
     mode: 'excerpt',
   },
 ];

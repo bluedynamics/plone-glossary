@@ -294,7 +294,7 @@ describe('codeBlocks reads what MyST reads', () => {
 
 describe('checkGuides', () => {
   const GUIDES = 'docs/docs/how-to-guides';
-  const DEMO = 'packages/demo/src';
+  const DEMO = 'volto/demo/src';
   const files = {
     [`${GUIDES}/one.md`]: page('# One', '', '```ts', 'const a = 1;', '```', ''),
     [`${GUIDES}/two.md`]: page('# Two', '', '```ts', 'other', '```', ''),
@@ -369,7 +369,7 @@ describe('checkGuides', () => {
   it('reads a file of the repository that a check gives as its path', () => {
     const repositoryFiles = {
       ...files,
-      'volto.config.js': 'const addons = [\n  "a",\n  "b",\n];\n',
+      'volto/volto.config.js': 'const addons = [\n  "a",\n  "b",\n];\n',
       [`${GUIDES}/three.md`]: page(
         '```js',
         'const addons = [',
@@ -387,7 +387,7 @@ describe('checkGuides', () => {
             guide: 'three.md',
             lang: 'js',
             file: undefined,
-            path: 'volto.config.js',
+            path: 'volto/volto.config.js',
             mode: 'excerpt',
           }),
         ],
