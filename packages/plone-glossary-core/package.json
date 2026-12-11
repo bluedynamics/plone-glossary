@@ -1,7 +1,7 @@
 {
   "name": "@bluedynamics/plone-glossary-core",
   "version": "2.0.0-alpha.0",
-  "description": "The frontend-neutral core of plone-glossary: the term matcher, the activation registry, the trigger, and the popover.",
+  "description": "The frontend-neutral core of plone-glossary: the reading of the backend's answers, the settings rules, the term matcher and its cache, the activation registry, the trigger, the popover, the text view, and the glossary list view.",
   "main": "index.ts",
   "files": [
     "index.ts",
