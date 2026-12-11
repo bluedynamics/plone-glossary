@@ -22,7 +22,7 @@ const CORE_ENTRY_POINTS = ['core', 'react', 'styles/glossary.css'].map(
 
 const manifest = JSON.parse(
   fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'),
-) as { peerDependencies: Record<string, string> };
+) as { peerDependencies: Record<string, string>; files: string[] };
 const PEERS = Object.keys(manifest.peerDependencies);
 
 // The configuration of the adapter's own tests, which the package does not
@@ -90,6 +90,67 @@ function leavingImports(file: string, code: string): string[] {
     ),
     ...typeReferenceDirectives.map(({ fileName }) => fileName),
   ].filter((specifier) => !staysInside(file, specifier));
+}
+
+// A relative import of a shipped file must name a file that the package
+// publishes too: one that its `files` field includes and does not exclude,
+// and no test and no configuration of the tests. Otherwise the package
+// builds here and breaks where it is installed. npm publishes package.json
+// whatever `files` says.
+const ALWAYS_PUBLISHED = ['package.json'];
+const INCLUDED = manifest.files.filter((entry) => !entry.startsWith('!'));
+const EXCLUDED = manifest.files
+  .filter((entry) => entry.startsWith('!'))
+  .map((entry) => entry.slice(1));
+const EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.d.ts'];
+
+/**
+ * The file that the relative import `specifier` of the file `file` names,
+ * relative to the package and with forward slashes: the file itself, the
+ * file with an extension, or the index of a folder, as a bundler resolves
+ * it, and the path as written when none exists.
+ */
+function targetOf(file: string, specifier: string): string {
+  const target = path.resolve(path.dirname(file), specifier);
+  const found = [
+    target,
+    ...EXTENSIONS.map((extension) => `${target}${extension}`),
+    ...EXTENSIONS.map((extension) => path.join(target, `index${extension}`)),
+  ].find(
+    (candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
+  );
+  return path
+    .relative(packageRoot, found ?? target)
+    .split(path.sep)
+    .join('/');
+}
+
+/** Whether the package publishes the file `relative`, a path in the package. */
+function isPublished(relative: string): boolean {
+  if (isTestFile(relative) || TEST_TOOLING.includes(relative)) return false;
+  if (ALWAYS_PUBLISHED.includes(relative)) return true;
+  return (
+    INCLUDED.some(
+      (entry) => relative === entry || relative.startsWith(`${entry}/`),
+    ) && !EXCLUDED.some((pattern) => path.matchesGlob(relative, pattern))
+  );
+}
+
+/** The relative imports in `code` of the file `file` that name an unpublished file. */
+function unpublishedImports(file: string, code: string): string[] {
+  const { importedFiles, referencedFiles } = ts.preProcessFile(
+    code,
+    true,
+    true,
+  );
+  return [
+    ...importedFiles.map(({ fileName }) => fileName),
+    ...referencedFiles.map(({ fileName }) =>
+      fileName.startsWith('.') ? fileName : `./${fileName}`,
+    ),
+  ]
+    .filter((specifier) => specifier.startsWith('.'))
+    .filter((specifier) => !isPublished(targetOf(file, specifier)));
 }
 
 // Imports that cross the boundary.
@@ -168,6 +229,66 @@ describe('the source of the adapter', () => {
       ),
     );
     expect(found).toEqual([]);
+  });
+
+  it('is published, and imports only files that are published too', () => {
+    const unpublished = files.flatMap((file) =>
+      unpublishedImports(file, fs.readFileSync(file, 'utf8')).map(
+        (specifier) => `${path.relative(packageRoot, file)}: ${specifier}`,
+      ),
+    );
+    expect(unpublished).toEqual([]);
+    expect(relative.filter((file) => !isPublished(file))).toEqual([]);
+  });
+});
+
+// Relative imports of files that the package does not publish.
+const unpublished: [string, string][] = [
+  ['index.ts', "import x from './vitest.setup.mjs';"],
+  ['index.ts', "import config from './vitest.config.mjs';"],
+  ['index.ts', "import { jwt } from './test-utils';"],
+  ['routes/tooltipTerms.ts', "import { jwt } from '../test-utils';"],
+  ['index.ts', "import x from './index.test';"],
+  ['server/x.server.ts', "import x from './session.server.test';"],
+  ['server/x.server.ts', "import x from './session.server.test.ts';"],
+  ['index.ts', "import x from './tsconfig.json';"],
+  ['index.ts', "import x from './coverage/x';"],
+  ['index.ts', "import x from './helpers/x';"],
+  ['index.ts', "export { x } from './other';"],
+  ['index.ts', "const x = import('./layers.test');"],
+  ['index.ts', "const x = require('./peers.test');"],
+  ['index.ts', '/// <reference path="./types.test.ts" />'],
+];
+
+// Relative imports of files that the package publishes.
+const published: [string, string][] = [
+  ['index.ts', "import x from './config/server';"],
+  ['index.ts', "import x from './config/server.ts';"],
+  ['routes/tooltipTerms.ts', "import { a } from '../server/navroot.server';"],
+  ['routes/tooltipTerms.ts', "import { a } from '../server/x';"],
+  ['config/server.ts', "import x from '..';"],
+  ['config/server.ts', "import x from '../index';"],
+  ['index.ts', "import pkg from './package.json';"],
+];
+
+describe('the check of what is published', () => {
+  it.each(unpublished)('%s: %s names an unpublished file', (file, code) => {
+    expect(unpublishedImports(path.join(packageRoot, file), code)).toHaveLength(
+      1,
+    );
+  });
+
+  it.each(published)('%s: %s names a published file', (file, code) => {
+    expect(unpublishedImports(path.join(packageRoot, file), code)).toEqual([]);
+  });
+
+  it('leaves imports of packages to the boundary', () => {
+    expect(
+      unpublishedImports(
+        path.join(packageRoot, 'index.ts'),
+        "import { data } from 'react-router';",
+      ),
+    ).toEqual([]);
   });
 });
 

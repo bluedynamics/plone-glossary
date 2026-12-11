@@ -5,6 +5,9 @@
   "main": "index.ts",
   "files": [
     "index.ts",
+    "config",
+    "routes",
+    "server",
     "!**/*.test.ts",
     "!**/*.test.tsx",
     "!**/test-utils.ts"
