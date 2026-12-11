@@ -16,9 +16,7 @@
     "prettier:fix": "prettier --write '../packages/**/src/**/*.{js,jsx,ts,tsx}' '../packages/plone-glossary-core/**/*.{js,jsx,ts,tsx}' '!../packages/**/coverage/**' 'demo/src/**/*.{js,jsx,ts,tsx}' '../cypress/**/*.{js,ts}' ../cypress.config.js '../scripts/**/*.mjs'",
     "stylelint": "stylelint '../packages/**/src/**/*.{css,scss,less}' '../packages/plone-glossary-core/**/*.{css,scss,less}' 'demo/src/**/*.{css,scss,less}' '!../packages/**/node_modules/**' '!../packages/**/coverage/**' --allow-empty-input",
     "stylelint:fix": "stylelint '../packages/**/src/**/*.{css,scss,less}' '../packages/plone-glossary-core/**/*.{css,scss,less}' 'demo/src/**/*.{css,scss,less}' '!../packages/**/node_modules/**' '!../packages/**/coverage/**' --fix --allow-empty-input",
-    "typecheck": "pnpm --filter @bluedynamics/plone-glossary-core typecheck && pnpm --filter @bluedynamics/plone-glossary typecheck && pnpm --filter @bluedynamics/plone-glossary exec tsc --noEmit -p ../../volto/demo/tsconfig.json",
-    "dry-release": "pnpm --filter @bluedynamics/plone-glossary dry-release",
-    "release": "pnpm --filter @bluedynamics/plone-glossary release"
+    "typecheck": "pnpm --filter @bluedynamics/plone-glossary-core typecheck && pnpm --filter @bluedynamics/plone-glossary typecheck && pnpm --filter @bluedynamics/plone-glossary exec tsc --noEmit -p ../../volto/demo/tsconfig.json"
   },
   "dependencies": {
     "@plone/volto": "workspace:*",
