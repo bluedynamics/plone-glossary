@@ -8,6 +8,9 @@ acceptance/cypress/videos/
 acceptance/node_modules
 build
 /volto/core
+# Leftovers of version 1's layout, in a checkout that switched branches
+/core
+/public
 node_modules
 results
 yarn.lock
