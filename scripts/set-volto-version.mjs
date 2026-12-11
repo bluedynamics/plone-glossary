@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Set the Volto tag that mrs-developer checks out into `core/`.
+// Set the Volto tag that mrs-developer checks out into `volto/core/`.
 // Usage: node scripts/set-volto-version.mjs <tag>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -14,6 +14,7 @@ if (!tag) {
 const file = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '..',
+  'volto',
   'mrs.developer.json',
 );
 const config = JSON.parse(readFileSync(file, 'utf8'));

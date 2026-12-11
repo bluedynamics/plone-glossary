@@ -28,6 +28,7 @@ jobs:
         - config
     with:
         node-version: ${{ needs.config.outputs.node-version }}
+        working-directory: volto
 
   unit:
     name: "Run unit tests (Node ${{ matrix.node-version }})"
@@ -40,6 +41,7 @@ jobs:
         - config
     with:
         node-version: ${{ matrix.node-version }}
+        working-directory: volto
 
   unit-floor:
     name: "Run unit tests and type check (Volto 19.5.1)"
@@ -48,6 +50,9 @@ jobs:
       - config
     env:
       VOLTO_FLOOR: "19.5.1"
+    defaults:
+      run:
+        working-directory: volto
     steps:
       - name: Main checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,7 +72,7 @@ jobs:
           corepack prepare --activate
 
       - name: Pin Volto to the lowest supported version
-        run: node scripts/set-volto-version.mjs "$VOLTO_FLOOR"
+        run: node ../scripts/set-volto-version.mjs "$VOLTO_FLOOR"
 
       # The committed lockfile belongs to the development Volto version,
       # so this job must not install with a frozen lockfile.
@@ -81,7 +86,7 @@ jobs:
       - name: Check that Volto 19.5.1 is checked out
         run: |
           version=$(node -p "require('./core/packages/volto/package.json').version")
-          echo "Volto in core/: $version"
+          echo "Volto in volto/core/: $version"
           test "$version" = "$VOLTO_FLOOR"
 
       # Fails when the package uses an API that Volto 19.5.1 does not have.
@@ -99,6 +104,7 @@ jobs:
         - config
     with:
         node-version: ${{ needs.config.outputs.node-version }}
+        working-directory: volto
 
   acceptance:
     name: "Run acceptance tests"
@@ -107,6 +113,7 @@ jobs:
         - config
     with:
         node-version: ${{ needs.config.outputs.node-version }}
+        working-directory: volto
 
   # The reusable workflow above runs Cypress in Electron and has no input
   # for the browser. This job does the same steps in Firefox.
@@ -115,6 +122,9 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - config
+    defaults:
+      run:
+        working-directory: volto
     steps:
       - name: Main checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,22 +133,25 @@ jobs:
 
       - name: Setup uv
         uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
+        with:
+          working-directory: volto
 
       - name: Setup codebase
         uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
         with:
           node-version: ${{ needs.config.outputs.node-version }}
+          working-directory: volto
 
       - name: Cache Cypress binary
         id: cache-cypress-binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/Cypress
-          key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('volto/pnpm-lock.yaml') }}
 
       - name: Install Cypress if not in cache
         if: steps.cache-cypress-binary.outputs.cache-hit != 'true'
-        working-directory: core/packages/volto
+        working-directory: volto/core/packages/volto
         run: make cypress-install
 
       - name: Show the browsers that Cypress finds
@@ -158,6 +171,7 @@ jobs:
           wait-for: 10m
           log-output: stderr,stdout
           log-output-if: failure
+          working-directory: volto
 
       # Retries stay off: the Makefile passes retries=0 to Cypress.
       - name: Run acceptance tests in Firefox
@@ -188,6 +202,9 @@ jobs:
       fail-fast: false
       matrix:
         browser: [electron, firefox]
+    defaults:
+      run:
+        working-directory: volto
     steps:
       - name: Main checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,22 +213,25 @@ jobs:
 
       - name: Setup uv
         uses: plone/meta/.github/actions/setup_uv@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
+        with:
+          working-directory: volto
 
       - name: Setup codebase
         uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
         with:
           node-version: ${{ needs.config.outputs.node-version }}
+          working-directory: volto
 
       - name: Cache Cypress binary
         id: cache-cypress-binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/Cypress
-          key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('volto/pnpm-lock.yaml') }}
 
       - name: Install Cypress if not in cache
         if: steps.cache-cypress-binary.outputs.cache-hit != 'true'
-        working-directory: core/packages/volto
+        working-directory: volto/core/packages/volto
         run: make cypress-install
 
       - name: Show the browsers that Cypress finds
@@ -231,6 +251,7 @@ jobs:
           wait-for: 10m
           log-output: stderr,stdout
           log-output-if: failure
+          working-directory: volto
 
       # Retries stay off: the Makefile passes retries=0 to Cypress.
       - name: Run the acceptance tests with caching
