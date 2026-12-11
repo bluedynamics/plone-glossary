@@ -28,12 +28,14 @@ When goals conflict, the earlier one wins.
 | --- | --- |
 | `packages/plone-glossary-core/` | The core package `@bluedynamics/plone-glossary-core`, shipped as TypeScript source without a build: the layers `core/` and `react/` (the matcher, the reading of the backend's answers, the session decision, the settings' rules, and the matcher cache in `core/`; the activation registry, trigger, popover, localized text, and glossary list view in `react/`), `styles/glossary.css`, and `index.ts`, whose `applyConfig` changes nothing, so that a frontend registers the package as an add-on and transpiles it. Its `files` field limits what is published to these, without tests. Its tests, `layers.test.ts` included, run without Volto, with the development dependencies of its own `package.json`; `layers.test.ts` lints with the layer rules in `eslint-layers.cjs`, which the repository's `.eslintrc.js` uses too |
 | `packages/plone-glossary/` | The Volto adapter `@bluedynamics/plone-glossary`: `src/`, `locales/`, `news/`. It depends on the core package and lists it in `addons`, so that Volto transpiles the core's source. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
+| `packages/plone-glossary-aurora/` | The Aurora adapter `@bluedynamics/plone-glossary-aurora`, shipped as TypeScript source without a build: `index.ts`, whose `applyConfig` is the add-on's configuration for Plone Aurora's registry. It depends on the core package and lists it in `addons`, so that Aurora's registry bundles the core's source with the app. Its tests, the type check included, run in `aurora/`: `layers.test.ts` checks its imports, and `peers.test.ts` fails when the Aurora app's lockfile holds more than one copy of a peer of the adapter. Its development dependency `vite` keeps pnpm from resolving the `vite` peer of `@plone/registry` and `@plone/react-router` in the adapter's folder to the older vite of vitest, which made a second copy of both |
+| `aurora/` | The Plone Aurora development app, a pnpm workspace of its own: `package.json` with the scripts, the dependencies, and pnpm's override of `@types/react` and `@types/react-dom` to version 19, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, the app's `registry.config.ts`, `vite.config.ts`, `react-router.config.ts`, `tsconfig.json`, and `app/`, as Aurora's own app has them, and the `Makefile` with the targets for the install, lint, the tests, and the acceptance tests. The workspace lists `../packages/plone-glossary-core` and `../packages/plone-glossary-aurora` by name. The app pins `@plone/aurora` and lists `@plone/registry`, `@plone/react-router`, `@plone/client`, `@plone/types`, and `platejs` at the versions that `@plone/aurora` resolves, so that pnpm resolves the adapter's peers to the copies that Aurora uses. It does not list the core: Aurora's registry finds an add-on's `addons` from the add-on's own folder. Git ignores what the app generates: `node_modules/`, `.plone/`, `.react-router/`, `build/`, and `public/locales/` |
 | `volto/` | The Volto development app, a pnpm workspace of its own: `package.json` with the scripts, the dependencies, and pnpm's settings, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.npmrc`, `.pnpmfile.cjs`, `mrs.developer.json`, and the `Makefile` with the targets for the install, lint, the tests, and the acceptance tests. The workspace lists Volto's packages, `../packages/plone-glossary-core`, `../packages/plone-glossary`, and `demo` by name, never `../packages/*`, so that a package for another frontend stays out. The app depends on the core package itself: Volto's registry resolves the add-ons that an add-on lists only from the app's folder, and pnpm links a workspace package only into the folders of the packages that depend on it |
 | `volto/demo/` | Private demo add-on with the code that the how-to guides show: the quote block and the card, which the development setup registers, and the wrapped trigger, the stylesheet with the dark theme, the component `NoTooltips`, and the setting of `tooltipRootSelector`, which it does not apply. In `make lint`, `scripts/check-guides.mjs` checks each code block of a guide against the file it shows, byte for byte, as a run of lines, or as an excerpt in order, and that each guide has the expected number of code blocks, counted as MyST reads them, 0 for a guide without code. One block shows the add-on list of `volto/volto.config.js`. Change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it; `cypress/tests/guides.cy.js` registers the wrapped trigger through the demo's test hook and puts the dark theme into the page |
 | `volto/core/` | Volto checkout, fetched by `make install` in `volto/`. Not part of the repository, never edit it |
 | `volto/volto.config.js` | The add-ons of the development setup: the Volto adapter with its two optional block views, which registers the core package through its `addons`, and the demo |
 | `acceptance-backend.mk` | The variables and targets of the acceptance backend (the Docker container with the robot server), which each app's `Makefile` includes. The app keeps its Cypress browser and specs |
-| `cypress/`, `cypress.config.js` | Acceptance tests and their fixture, at the root. Cypress bundles the specs with webpack, which looks for packages only in the folders above a file, so `make install` in `volto/` links `cypress/node_modules` to `volto/node_modules`; git ignores the link |
+| `cypress/`, `cypress.config.js` | Acceptance tests and their fixture, at the root: the specs of the Volto app in `cypress/tests/`, those of the Aurora app in `cypress/aurora/`, and the support and fixture that both share. Cypress bundles the specs with webpack, which looks for packages only in the folders above a file, so `make install` in `volto/` links `cypress/node_modules` to `volto/node_modules`, and `make install` in `aurora/` to `aurora/node_modules`; git ignores the link |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `consumer-check.mjs` packs the core and the adapter, builds a Volto project that has the core only as a pnpm override, and checks that the build passes, that the core's code is in the server bundle exactly once, and that the client bundles contain it (`make consumer-check SHAPE=direct` or `policy` in `volto/`), with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack, and `verify-staged.mjs` runs the maintainer's checks before approving a staged version |
 | `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job, which checks that Volto 19.5.1 is checked out and runs the unit tests and the type check against it, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
@@ -43,10 +45,12 @@ When goals conflict, the earlier one wins.
 
 The source has three layers.
 `core` and `react` live in the core package, `packages/plone-glossary-core/`; `volto` is the Volto adapter, `packages/plone-glossary/src/`.
+The Aurora adapter, `packages/plone-glossary-aurora/`, is the frontend adapter for Plone Aurora, beside `volto`, under the same rules.
 
 - `core`: the term matcher in plain TypeScript, the reading of the backend's answers, the sections of the list, the decision of the session, the rules of the settings, and the matcher cache. It imports only relatively inside `core`.
 - `react`: activation registry, trigger, popover, text view, localized text, and list view. It imports `core`, `react`, `react-dom`, and `react-aria-components`, nothing else. It does not know Volto, Redux, or react-intl.
 - `volto`: settings, store, loader, Slate integration, views. It may import everything Volto ships. It imports the core package only as `@bluedynamics/plone-glossary-core/core`, `@bluedynamics/plone-glossary-core/react`, and `@bluedynamics/plone-glossary-core/styles/glossary.css`, and nothing outside `src/` by a relative path.
+- The Aurora adapter: registration, the loading of data, routing, and the Plate integration. It imports a package that its `peerDependencies` name, the core package only through the same three entry points, and nothing outside its own folder by a relative path.
 
 What lives where:
 
@@ -77,14 +81,17 @@ A relative import that reaches another package, such as the core, is rejected wh
 The tests resolve each import and have no such assumption.
 Every other source file of the core package has a rule too: a root file, such as the entry, imports no package and only `./core` and `./react`, and a file in any other folder imports no package and nothing outside its folder, so that a new folder forces a decision.
 ESLint's patterns see static imports of the adapter only; dynamic `import()`, `require()`, and `import('...')` types of deep core paths in the adapter are caught by the resolving check in `src/layers.test.ts`.
+The Aurora adapter has no ESLint: the root `.eslintrc.js` loads Volto and ignores `aurora/` and `packages/plone-glossary-aurora/`.
+Its boundary is enforced by the resolving check in its `layers.test.ts` alone, over every source file of the package but the tests and the configuration of the tests, with static imports, re-exports, dynamic `import()`, `require()`, `import('...')` types, and reference directives.
 Code in `core` and `react` must also be valid under React 19.
 
 Dependencies:
 
 - The packages have no third-party `dependencies`. Every imported third-party library is listed in `peerDependencies`.
-- The only `dependencies` entry allowed is a package of this repository on another one, written `workspace:*`, which pnpm publishes as the exact version. The Volto adapter depends on the core package so. It also lists the core's peers among its own, because pnpm resolves a dependency's peers through the package that depends on it.
+- The only `dependencies` entry allowed is a package of this repository on another one, written `workspace:*`, which pnpm publishes as the exact version. The Volto adapter and the Aurora adapter depend on the core package so. Each also lists the core's peers among its own, because pnpm resolves a dependency's peers through the package that depends on it.
 - Peer ranges of the Volto adapter follow Volto 19.5.1. Use only APIs that exist there. The core package's peers also allow React 19: `react` and `react-dom` `^18.2.0 || ^19.0.0`, `react-aria-components` `^1.22.1`.
-- A new dependency, including a development dependency, needs a written justification in the commit message. A few lines of code are not a justification. The same holds for an override of a tool's version in `volto/package.json`.
+- Peer ranges of the Aurora adapter follow `@plone/aurora` 1.0.0-alpha.36: the core's peers with `react` and `react-dom` `^19.0.0`, `react-router` `^8.5.0`, and `@plone/registry`, `@plone/react-router`, `@plone/client`, `@plone/types`, and `platejs` at the floors that the manifests of Aurora's packages give. A further peer is added only for a package that the adapter imports.
+- A new dependency, including a development dependency, needs a written justification in the commit message. A few lines of code are not a justification. The same holds for an override of a tool's version in an app's `package.json`.
 - The popover passes react-aria-components' `UNSTABLE_portalContainer`, which is deprecated and outside semver. Its type in `GlossaryTrigger.tsx` stops compiling when a version drops it. Then use `UNSAFE_PortalProvider` from `react-aria` instead: add `react-aria` as a peer dependency of the core package and of the adapter, and allow it as an import of the `react` layer, in the layer rule above, in `.eslintrc.js`, and in the core package's `layers.test.ts`.
 
 Decisions that were made on purpose.
@@ -109,7 +116,7 @@ Do not change them without the maintainer:
 ## Environment and commands
 
 Use Node 24 or 26 and the pnpm version pinned in `package.json`, through corepack.
-The root's `package.json` and `volto/package.json` pin pnpm with the hash of its tarball, so that corepack refuses another download; `corepack use pnpm@<version>` changes the version and the hash together in the folder where it runs, so run it in both.
+The root's `package.json`, `volto/package.json`, and `aurora/package.json` pin pnpm with the hash of its tarball, so that corepack refuses another download; `corepack use pnpm@<version>` changes the version and the hash together in the folder where it runs, so run it in all three.
 Do not install global tools and do not change the Node installation of the machine.
 The make targets call `pnpm`.
 If it is not on the path and your Node ships corepack (`corepack --version` answers), let corepack put its shims into a folder of your own and put that folder first in the path:
@@ -152,6 +159,23 @@ A `pnpm install` inside a package's folder, without a workspace above it, makes 
 Install only through an app's `make install`, never inside a package folder.
 The adapter's `babel.config.js`, which the i18n extraction reads, resolves its preset and plugin from `volto/` as well.
 
+The targets of the Plone Aurora development app run in `aurora/`, and so do the `pnpm` commands for the Aurora adapter:
+
+```shell
+cd aurora
+make install     # install the app, the core, and the adapter, fetch Cypress's binary, link cypress/node_modules
+make lint        # Prettier on the core, the adapter, the app's own files, and cypress/aurora/,
+                 # then the type checks of the core and the adapter
+make format      # fix the formatting
+make ci-test     # the core's unit tests under React 19 with coverage thresholds, then the adapter's
+make start       # development server on port 3000, against the backend in PLONE_API_PATH
+```
+
+There the core's tests run under React 19 and its type check runs against React 19's types: `aurora/package.json` overrides `@types/react` and `@types/react-dom` to version 19 for the whole workspace, the core's development dependencies included.
+The two apps are not installed side by side.
+`make install` in one app links `packages/plone-glossary-core/node_modules` and `cypress/node_modules` into that app's installation, so after work in one app run `make install` in the other before its checks.
+Port 3000 serves one app's frontend at a time.
+
 The documentation in `docs/` needs `uv`, which keeps the Python environment in `docs/.venv`.
 Its targets run at the repository's root:
 
@@ -166,6 +190,12 @@ Run one test file, in `volto/`:
 ```shell
 pnpm --filter @bluedynamics/plone-glossary-core exec vitest run core/matcher.test.ts
 pnpm --filter @bluedynamics/plone-glossary exec vitest run src/volto/settings.test.ts
+```
+
+In `aurora/`, the core's test files run the same way, and the adapter's as
+
+```shell
+pnpm --filter @bluedynamics/plone-glossary-aurora exec vitest run layers.test.ts
 ```
 
 Acceptance tests need Docker and three processes, all started in `volto/`:
@@ -183,6 +213,10 @@ Run one spec with an absolute path in `ACCEPTANCE_SPECS`, because Cypress runs f
 make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(realpath ../cypress/tests/keyboard.cy.js)
 ```
 
+The Aurora app has the same targets in `aurora/`, against the same backend.
+There `make acceptance-frontend-prod-start` builds the app and serves it with `plone-aurora-serve` on port 3000, with `PLONE_API_PATH` set to the acceptance backend and a fixed `COOKIE_SECRET`, and `ACCEPTANCE_SPECS` defaults to the specs in `cypress/aurora/`.
+Cypress runs from `aurora/`, at the version that `volto/` pins.
+
 The specs `edit-terms.cy.js` and `session.cy.js` also run against a backend that caches the glossary terms, as `collective.glossary` 3.2.0 sets it up with `plone.app.caching`.
 The CI job `acceptance-caching` runs them there in Electron and Firefox.
 Start that backend instead of the plain one, then run them:
@@ -199,7 +233,7 @@ A check before each spec fails the run when the caching of the backend's glossar
 Cypress 15.16.0, which Volto 19.8.2 brings, crashes in Chrome 158 between two specs.
 Remove the override when Volto's catalog pins 15.21.2 or later.
 
-Coverage thresholds: `core/**` and `react/**` of the core package 100 percent, by the core package's own tests, and the Volto adapter at least 90 percent.
+Coverage thresholds: `core/**` and `react/**` of the core package 100 percent, by the core package's own tests, under React 18 in `volto/` and under React 19 in `aurora/`, and each adapter at least 90 percent.
 Do not add unreachable guard branches to satisfy them.
 
 ## How we work

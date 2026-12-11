@@ -2,6 +2,7 @@
 # An app's Makefile includes this file, for example
 # include $(REPOSITORY_DIR)/acceptance-backend.mk
 # and keeps the Cypress browser and specs for itself.
+# The including Makefile sets .DEFAULT_GOAL (else this file's first target is its default) and REPOSITORY_DIR first.
 
 PLONE_VERSION=6.2.3
 DOCKER_IMAGE_ACCEPTANCE=plone/server-acceptance:${PLONE_VERSION}

@@ -1,0 +1,48 @@
+{
+  "name": "@bluedynamics/plone-glossary-aurora-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "react-router dev",
+    "build": "react-router build",
+    "start:prod": "plone-aurora-serve build/server/index.js",
+    "typegen": "react-router typegen",
+    "test": "pnpm --parallel --filter @bluedynamics/plone-glossary-core --filter @bluedynamics/plone-glossary-aurora exec vitest --passWithNoTests",
+    "test:ci": "pnpm --filter @bluedynamics/plone-glossary-core exec vitest run --coverage && pnpm --filter @bluedynamics/plone-glossary-aurora exec vitest run --coverage",
+    "prettier": "prettier --check '../packages/plone-glossary-aurora/**/*.{js,jsx,ts,tsx,mjs}' '../packages/plone-glossary-core/**/*.{js,jsx,ts,tsx}' '!../packages/**/coverage/**' 'app/**/*.{ts,tsx}' '*.ts' '../cypress/aurora/**/*.{js,ts}'",
+    "prettier:fix": "prettier --write '../packages/plone-glossary-aurora/**/*.{js,jsx,ts,tsx,mjs}' '../packages/plone-glossary-core/**/*.{js,jsx,ts,tsx}' '!../packages/**/coverage/**' 'app/**/*.{ts,tsx}' '*.ts' '../cypress/aurora/**/*.{js,ts}'",
+    "typecheck": "pnpm --filter @bluedynamics/plone-glossary-core typecheck && pnpm --filter @bluedynamics/plone-glossary-aurora typecheck"
+  },
+  "dependencies": {
+    "@bluedynamics/plone-glossary-aurora": "workspace:*",
+    "@plone/aurora": "1.0.0-alpha.36",
+    "@plone/client": "2.0.0-alpha.16",
+    "@plone/react-router": "2.0.0-alpha.11",
+    "@plone/registry": "4.0.0-alpha.12",
+    "@plone/types": "3.0.0-alpha.16",
+    "platejs": "53.5.8",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-router": "8.5.0"
+  },
+  "devDependencies": {
+    "@react-router/dev": "8.5.0",
+    "@testing-library/cypress": "10.1.0",
+    "@types/node": "^24",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "cypress": "15.21.2",
+    "cypress-axe": "1.7.0",
+    "cypress-file-upload": "5.0.8",
+    "prettier": "3.2.5",
+    "typescript": "^5.9.2",
+    "vite": "^8.0.8"
+  },
+  "pnpm": {
+    "overrides": {
+      "@types/react": "^19.2.0",
+      "@types/react-dom": "^19.2.0"
+    }
+  },
+  "packageManager": "pnpm@10.34.9+sha512.f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32"
+}

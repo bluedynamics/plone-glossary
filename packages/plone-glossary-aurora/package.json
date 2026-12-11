@@ -1,0 +1,63 @@
+{
+  "name": "@bluedynamics/plone-glossary-aurora",
+  "version": "2.0.0-alpha.0",
+  "description": "Glossary tooltips and glossary views for Plone, built for Plone Aurora.",
+  "main": "index.ts",
+  "files": [
+    "index.ts",
+    "!**/*.test.ts",
+    "!**/*.test.tsx",
+    "!**/test-utils.ts"
+  ],
+  "license": "MIT",
+  "keywords": [
+    "plone",
+    "aurora",
+    "react",
+    "glossary",
+    "tooltip",
+    "accessibility"
+  ],
+  "author": "Jens W. Klein",
+  "homepage": "https://bluedynamics.github.io/plone-glossary/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluedynamics/plone-glossary.git",
+    "directory": "packages/plone-glossary-aurora"
+  },
+  "bugs": {
+    "url": "https://github.com/bluedynamics/plone-glossary/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "addons": [
+    "@bluedynamics/plone-glossary-core"
+  ],
+  "dependencies": {
+    "@bluedynamics/plone-glossary-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@plone/client": "^2.0.0-alpha.16",
+    "@plone/react-router": "^2.0.0-alpha.11",
+    "@plone/registry": "^4.0.0-alpha.11",
+    "@plone/types": "^3.0.0-alpha.15",
+    "platejs": "^53.3.14",
+    "react": "^19.0.0",
+    "react-aria-components": "^1.22.1",
+    "react-dom": "^19.0.0",
+    "react-router": "^8.5.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@types/node": "24.19.4",
+    "@vitest/coverage-v8": "^3.2.4",
+    "jsdom": "28.1.0",
+    "typescript": "^5.7.3",
+    "vite": "^8.0.8",
+    "vitest": "^3.1.2"
+  }
+}

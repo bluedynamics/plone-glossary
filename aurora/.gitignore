@@ -1,0 +1,7 @@
+# What the app generates: the installation, the files of the Plone registry,
+# React Router's types, the build, and the translations that the build copies.
+node_modules/
+.plone/
+.react-router/
+build/
+public/locales/

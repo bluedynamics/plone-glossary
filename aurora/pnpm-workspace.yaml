@@ -1,0 +1,6 @@
+packages:
+  # The core package and the Aurora adapter by their names.
+  # The repository's packages are listed one by one, never as
+  # ../packages/*, so that the package for another frontend stays out.
+  - '../packages/plone-glossary-core'
+  - '../packages/plone-glossary-aurora'
