@@ -34,7 +34,7 @@ When goals conflict, the earlier one wins.
 | `volto/volto.config.js` | The add-ons of the development setup: the Volto adapter with its two optional block views, which registers the core package through its `addons`, and the demo |
 | `cypress/`, `cypress.config.js` | Acceptance tests and their fixture, at the root. Cypress bundles the specs with webpack, which looks for packages only in the folders above a file, so `make install` in `volto/` links `cypress/node_modules` to `volto/node_modules`; git ignores the link |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
-| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `consumer-check.mjs` packs the core and the adapter, builds a Volto project that has the core only as a pnpm override, and checks that the build passes and that the core's code is in the server and client bundles once (`make consumer-check SHAPE=direct` or `policy` in `volto/`), with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack, and `verify-staged.mjs` runs the maintainer's checks before approving a staged version |
+| `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `consumer-check.mjs` packs the core and the adapter, builds a Volto project that has the core only as a pnpm override, and checks that the build passes, that the core's code is in the server bundle exactly once, and that the client bundles contain it (`make consumer-check SHAPE=direct` or `policy` in `volto/`), with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack, and `verify-staged.mjs` runs the maintainer's checks before approving a staged version |
 | `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job, which checks that Volto 19.5.1 is checked out and runs the unit tests and the type check against it, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
 | `package.json`, `Makefile` | The root's `package.json` has the name, the version, the pin of pnpm, and nothing else, so that an install at the root links nothing. The root's `Makefile` has the targets for the documentation and the release. The release targets do not work on the branch `2.x`, because the release tooling still expects the layout of version 1 |
 
@@ -43,8 +43,8 @@ When goals conflict, the earlier one wins.
 The source has three layers.
 `core` and `react` live in the core package, `packages/plone-glossary-core/`; `volto` is the Volto adapter, `packages/plone-glossary/src/`.
 
-- `core`: the term matcher in plain TypeScript. It imports only relatively inside `core`.
-- `react`: activation registry, trigger, and popover. It imports `core`, `react`, `react-dom`, and `react-aria-components`, nothing else. It does not know Volto, Redux, or react-intl.
+- `core`: the term matcher in plain TypeScript, the reading of the backend's answers, the sections of the list, the decision of the session, the rules of the settings, and the matcher cache. It imports only relatively inside `core`.
+- `react`: activation registry, trigger, popover, text view, localized text, and list view. It imports `core`, `react`, `react-dom`, and `react-aria-components`, nothing else. It does not know Volto, Redux, or react-intl.
 - `volto`: settings, store, loader, Slate integration, views. It may import everything Volto ships. It imports the core package only as `@bluedynamics/plone-glossary-core/core`, `@bluedynamics/plone-glossary-core/react`, and `@bluedynamics/plone-glossary-core/styles/glossary.css`, and nothing outside `src/` by a relative path.
 
 What lives where:
@@ -55,12 +55,14 @@ What lives where:
 - What differs between the frontends enters through an injection point, never through an import.
   The link conversion is the argument of `createMatcherCache`.
   The route support, a function that tests a route and the default routes, is the second argument of `withDefaults`.
-  The matcher cache, the locale, and the case rule are props of `LocalizedGlossaryText`.
+  `getMatcher`, `locale`, and `caseSensitive` are props of `LocalizedGlossaryText`.
   The router's hash and navigation type, the link component, the conversions of URLs and of HTML, the retry, and the six user-visible strings are props of `GlossaryListView`.
 - Shared components take their user-visible strings from the adapter, so that each adapter keeps its own translations: po files for Volto.
 - The exports of the core package are meant for the two adapters of this repository.
   Other use is possible but not planned, so the exports carry no compatibility promise of their own.
   The adapters pin the core to the exact version, which `workspace:*` does on publishing.
+- Code moves into the core when both adapters use it.
+  The bookkeeping of requests (the reducers' transitions, the marks of requests, and the marking of terms as out of date) and the reading of the session stay in the Volto adapter, by the maintainer's decision.
 - Code that cannot be shared within these rules stays in the adapters.
   Version 1's behavior is the guard: its Cypress suite and its unit tests keep their assertions.
 
@@ -137,6 +139,7 @@ The target `consumer-check` builds a Volto project that installs the adapter and
 The development app lists the core itself, so only this target checks the path where the core is the adapter's dependency alone.
 `make consumer-check SHAPE=direct` lists the adapter in the project's `volto.config.js`, and `SHAPE=policy` lists it in a policy add-on, the shape the README documents.
 Each run takes a minute or two and needs the network, because it fetches Volto and installs the dependencies.
+The consumer project has no lockfile and fetches `mrs-developer` unpinned, so a failure can also come from a newer dependency.
 The folder of the project lies under the system's temporary folder and is removed at the end, unless you run `node ../scripts/consumer-check.mjs --shape direct --keep`.
 
 The lint tools run in `volto/` and read the configuration at the root: `.eslintrc.js`, `.prettierrc`, and `.stylelintrc`.
