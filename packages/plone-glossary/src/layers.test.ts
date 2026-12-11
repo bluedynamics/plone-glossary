@@ -4,11 +4,22 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
 
+// The adapter's boundary: the source in src/ imports the core package only
+// through its entry points, and no relative import leaves src/. The layers
+// core and react are checked in the core package, in its layers.test.ts.
+
 const srcRoot = path.resolve(__dirname);
 
-// The ESLint rules of the layers: the import declarations, and the syntax
-// of imports that no-restricted-imports does not see.
-const LAYER_RULES = ['no-restricted-imports', 'no-restricted-syntax'];
+const CORE_PACKAGE = '@bluedynamics/plone-glossary-core';
+// The entry points of the core package that the adapter may import.
+const CORE_ENTRY_POINTS = ['core', 'react', 'styles/glossary.css'].map(
+  (subpath) => `${CORE_PACKAGE}/${subpath}`,
+);
+
+// The ESLint rules of the boundary: the import declarations, and the
+// relative imports that resolve into another package, whatever their
+// spelling.
+const BOUNDARY_RULES = ['no-restricted-imports', 'import/no-relative-packages'];
 
 // The configuration of the repository, without a rule that the test does not
 // read: `@typescript-eslint/no-unused-vars` of Volto's configuration (plugin
@@ -18,98 +29,96 @@ const eslint = new ESLint({
   overrideConfig: { rules: { '@typescript-eslint/no-unused-vars': 'off' } },
 });
 
-/** The number of imports in `code` that the ESLint layer rules report. */
+/** The number of imports in `code` that the ESLint boundary rules report. */
 const lint = async (file: string, code: string) => {
   const [result] = await eslint.lintText(code, {
     filePath: path.join(srcRoot, file),
   });
-  // One import can match more than one pattern group.
+  // One import can match more than one rule or pattern group.
   return new Set(
     result.messages
-      .filter((m) => m.ruleId !== null && LAYER_RULES.includes(m.ruleId))
+      .filter((m) => m.ruleId !== null && BOUNDARY_RULES.includes(m.ruleId))
       .map((m) => m.line),
   ).size;
 };
 
-// Imports that leave the layer, in the spellings the rule must catch.
+// Imports that cross the boundary, in the spellings the rules must catch.
 const leaving: [string, string][] = [
-  ['core/x.ts', "import { a } from '../react';"],
-  ['core/x.ts', "import { a } from '../volto';"],
-  ['core/x.ts', "import { a } from '../../src/volto/a';"],
-  ['core/x.ts', "import a from '..';"],
-  ['core/x.ts', "import a from '../';"],
-  ['core/x.ts', "import a from '../index.ts';"],
-  ['core/x.ts', "import '../styles/glossary.css';"],
-  ['core/x.ts', "import { a } from './../react';"],
-  ['core/x.ts', "import { a } from '..//react';"],
-  ['core/x.ts', "import { a } from '/abs/src/react';"],
-  ['core/x.ts', "export { a } from '../react';"],
-  ['core/x.ts', "const a = import('../volto/settings');"],
-  ['core/x.ts', "const a = require('../volto/settings');"],
-  ['core/x.ts', "import a = require('../volto/settings');"],
-  ['core/x.ts', "type A = import('../volto/settings').B;"],
-  ['react/x.tsx', "import { a } from '../volto';"],
-  ['react/x.tsx', "import { a } from '../../src/volto/a';"],
-  ['react/x.tsx', "import a from '..';"],
-  ['react/x.tsx', "import a from '../';"],
-  ['react/x.tsx', "import a from '../index.ts';"],
-  ['react/x.tsx', "import '../styles/glossary.css';"],
-  ['react/x.tsx', "import { a } from './../volto';"],
-  ['react/x.tsx', "import { a } from '../core/../volto';"],
-  ['react/x.tsx', "import { a } from '..//volto';"],
-  ['react/x.tsx', "import { a } from '../corex';"],
-  ['react/x.tsx', "import { a } from '/abs/src/volto';"],
-  ['react/x.tsx', "import { a } from 'reactx';"],
-  ['react/x.tsx', "export { a } from '../volto';"],
-  ['react/x.tsx', "const a = import('../volto/settings');"],
-  ['react/x.tsx', "const a = require('../volto/settings');"],
-  ['react/x.tsx', "import a = require('../volto/settings');"],
-  ['react/x.tsx', "type A = import('../volto/settings').B;"],
+  ['volto/x.ts', "import { a } from '../../../plone-glossary-core/react';"],
+  ['volto/x.ts', "import { a } from '../../../plone-glossary-core/core';"],
+  [
+    'volto/x.ts',
+    "import applyConfig from '@bluedynamics/plone-glossary-core';",
+  ],
+  [
+    'volto/x.ts',
+    "import { a } from '../../../../packages/plone-glossary-core/react/activation';",
+  ],
+  ['volto/x.ts', "import { a } from '@bluedynamics/plone-glossary-core/';"],
+  [
+    'volto/x.ts',
+    "import { a } from '@bluedynamics/plone-glossary-core/react/activation';",
+  ],
+  [
+    'volto/x.ts',
+    "import { a } from '@bluedynamics/plone-glossary-core/core/matcher';",
+  ],
+  ['volto/x.ts', "import a from '@bluedynamics/plone-glossary-core/index';"],
+  ['volto/x.ts', "import '@bluedynamics/plone-glossary-core/styles';"],
+  ['volto/x.ts', "import '@bluedynamics/plone-glossary-core/styles/x.css';"],
+  [
+    'volto/x.ts',
+    "import { a } from '@bluedynamics/plone-glossary-core//react';",
+  ],
+  ['volto/x.ts', "export { a } from '../../../plone-glossary-core/react';"],
+  ['volto/x.ts', "import { a } from '../../package.json';"],
+  [
+    'volto/x.ts',
+    "import { a } from '/abs/packages/plone-glossary-core/react';",
+  ],
+  ['index.ts', "import { a } from '../vitest.setup.mjs';"],
+  ['volto/views/x.tsx', "import { a } from '../../../package.json';"],
+  [
+    'volto/views/x.tsx',
+    "import { a } from './../../../../plone-glossary-core/react';",
+  ],
+];
+
+// Imports that stay inside the boundary.
+const allowed: [string, string][] = [
+  ['volto/x.ts', "import { a } from '@bluedynamics/plone-glossary-core/core';"],
+  [
+    'volto/x.ts',
+    "import { a } from '@bluedynamics/plone-glossary-core/react';",
+  ],
+  [
+    'volto/x.ts',
+    "import '@bluedynamics/plone-glossary-core/styles/glossary.css';",
+  ],
+  ['volto/x.ts', "import { a } from '../settings';"],
+  ['volto/x.ts', "import config from '@plone/volto/registry';"],
+  ['volto/x.ts', "import { a } from '..';"],
+  ['index.ts', "import { a } from './volto/settings';"],
+  ['volto/views/x.tsx', "import { a } from '../../index';"],
+  ['volto/views/x.tsx', "import { a } from '../messages';"],
 ];
 
 it.each([
-  ['core/x.ts', "import React from 'react';", 1],
-  ['core/x.ts', "import { a } from '../react/a';", 1],
-  ['core/x.ts', "import { a } from './types';", 0],
-  ['core/x.ts', "import { a } from '.';", 0],
-  ['react/x.tsx', "import config from '@plone/volto/registry';", 1],
-  ['react/x.tsx', "import { useSelector } from 'react-redux';", 1],
-  ['react/x.tsx', "import { a } from '../volto/a';", 1],
-  ['react/x.tsx', "import React from 'react';", 0],
-  ['react/x.tsx', "import { renderToString } from 'react-dom/server';", 0],
-  ['react/x.tsx', "import { Popover } from 'react-aria-components';", 0],
-  ['react/x.tsx', "import { createMatcher } from '../core';", 0],
-  ['react/x.tsx', "import { createMatcher } from '../core/matcher';", 0],
-  ['react/x.tsx', "import { PlainText } from './PlainText';", 0],
-  ['volto/x.tsx', "import config from '@plone/volto/registry';", 0],
-  // core and react import statically only, which the patterns check.
-  ['core/x.ts', "const a = import('./matcher');", 1],
-  ['react/x.tsx', "const a = require('react');", 1],
-  ['volto/x.tsx', "const a = import('../react');", 0],
-  ['core/x.test.ts', "import React from 'react';", 0],
-  ['react/test-utils.ts', "import config from '@plone/volto/registry';", 0],
   ...leaving.map(([file, code]): [string, string, number] => [file, code, 1]),
-])('%s: %s -> %i layer violations', async (file, code, expected) => {
+  ...allowed.map(([file, code]): [string, string, number] => [file, code, 0]),
+  // Test files are exempt.
+  [
+    'volto/x.test.tsx',
+    "import { a } from '@bluedynamics/plone-glossary-core/react/test-utils';",
+    0,
+  ],
+  ['volto/x.test.tsx', "import { a } from '../../../../volto/demo/src/a';", 0],
+])('%s: %s -> %i boundary violations', async (file, code, expected) => {
   expect(await lint(file, code)).toBe(expected);
 });
 
-// An independent check of the same rule: the imports of the layers' source
+// An independent check of the same rule: the imports of the adapter's source
 // files, resolved, not matched as written.
-
-interface Layer {
-  /** The layers whose files the layer may import. */
-  layers: string[];
-  /** The packages the layer may import, with their subpaths. */
-  packages: string[];
-}
-
-const LAYERS: Record<string, Layer> = {
-  core: { layers: ['core'], packages: [] },
-  react: {
-    layers: ['core', 'react'],
-    packages: ['react', 'react-dom', 'react-aria-components'],
-  },
-};
 
 const isTestFile = (file: string) =>
   /\.test\.tsx?$/.test(file) || path.basename(file) === 'test-utils.ts';
@@ -119,7 +128,7 @@ function sourceFiles(dir: string): string[] {
   return fs
     .readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .map((name) => path.join(dir, name))
-    .filter((file) => /\.tsx?$/.test(file) && !isTestFile(file));
+    .filter((file) => /\.(js|jsx|ts|tsx)$/.test(file) && !isTestFile(file));
 }
 
 const packageOf = (specifier: string) =>
@@ -130,30 +139,30 @@ const packageOf = (specifier: string) =>
 
 /**
  * The specifiers of the imports, re-exports, dynamic imports and requires in
- * `code` of the file `file` that leave what `layer` may import.
+ * `code` of the file `file` that cross the adapter's boundary.
  */
-function leavingImports(file: string, code: string, layer: Layer): string[] {
+function leavingImports(file: string, code: string): string[] {
   const { importedFiles } = ts.preProcessFile(code, true, true);
   return importedFiles
     .map(({ fileName }) => fileName)
     .filter((specifier) => {
       if (!specifier.startsWith('.') && !path.isAbsolute(specifier)) {
-        return !layer.packages.includes(packageOf(specifier));
+        return (
+          packageOf(specifier) === CORE_PACKAGE &&
+          !CORE_ENTRY_POINTS.includes(specifier)
+        );
       }
       const target = path.resolve(path.dirname(file), specifier);
-      return !layer.layers.some((name) => {
-        const root = path.join(srcRoot, name);
-        return target === root || target.startsWith(root + path.sep);
-      });
+      return !(target === srcRoot || target.startsWith(srcRoot + path.sep));
     });
 }
 
-describe.each(Object.entries(LAYERS))('the %s layer', (name, layer) => {
-  it('imports only what the layer rule allows', () => {
-    const files = sourceFiles(path.join(srcRoot, name));
+describe('the source of the adapter', () => {
+  it('imports the core package only through its entry points and stays in src', () => {
+    const files = sourceFiles(srcRoot);
     expect(files.length).toBeGreaterThan(0);
     const found = files.flatMap((file) =>
-      leavingImports(file, fs.readFileSync(file, 'utf8'), layer).map(
+      leavingImports(file, fs.readFileSync(file, 'utf8')).map(
         (specifier) => `${path.relative(srcRoot, file)}: ${specifier}`,
       ),
     );
@@ -162,35 +171,24 @@ describe.each(Object.entries(LAYERS))('the %s layer', (name, layer) => {
 });
 
 describe('the independent check', () => {
-  it.each(leaving)('%s: %s leaves the layer', (file, code) => {
-    const name = file.split('/')[0];
-    expect(
-      leavingImports(path.join(srcRoot, file), code, LAYERS[name]),
-    ).toHaveLength(1);
+  it.each(leaving)('%s: %s crosses the boundary', (file, code) => {
+    expect(leavingImports(path.join(srcRoot, file), code)).toHaveLength(1);
   });
 
-  it.each([
-    ['core/x.ts', "import { a } from './types';"],
-    ['core/x.ts', "import { a } from '.';"],
-    ['react/x.tsx', "import { a } from '../core';"],
-    ['react/x.tsx', "import type { Matcher } from '../core/matcher';"],
-    ['react/x.tsx', "import { renderToString } from 'react-dom/server';"],
-    ['react/x.tsx', "import { Popover } from 'react-aria-components';"],
-  ])('%s: %s stays inside', (file, code) => {
-    const name = file.split('/')[0];
-    expect(
-      leavingImports(path.join(srcRoot, file), code, LAYERS[name]),
-    ).toEqual([]);
+  it.each(allowed)('%s: %s stays inside', (file, code) => {
+    expect(leavingImports(path.join(srcRoot, file), code)).toEqual([]);
   });
 
   it('finds type imports, dynamic imports and requires', () => {
     const code = [
-      "import type { A } from '../volto/a';",
-      "const b = import('../volto/b');",
-      "const c = require('../volto/c');",
+      "import type { A } from '../../../plone-glossary-core/react';",
+      "const b = import('@bluedynamics/plone-glossary-core');",
+      "const c = require('../../x');",
     ].join('\n');
-    expect(
-      leavingImports(path.join(srcRoot, 'react/x.tsx'), code, LAYERS.react),
-    ).toEqual(['../volto/a', '../volto/b', '../volto/c']);
+    expect(leavingImports(path.join(srcRoot, 'volto/x.ts'), code)).toEqual([
+      '../../../plone-glossary-core/react',
+      '@bluedynamics/plone-glossary-core',
+      '../../x',
+    ]);
   });
 });

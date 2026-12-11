@@ -13,7 +13,7 @@ import {
   type GlossaryTriggerProps,
   type TooltipRoute,
 } from './index';
-import type { GlossaryTriggerProps as ReactTriggerProps } from './react';
+import type { GlossaryTriggerProps as ReactTriggerProps } from '@bluedynamics/plone-glossary-core/react';
 import type { GlossaryTextProps as VoltoTextProps } from './volto/GlossaryText';
 import type {
   GlossarySettings as VoltoSettings,

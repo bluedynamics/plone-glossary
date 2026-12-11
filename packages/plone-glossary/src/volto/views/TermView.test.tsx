@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import config from '@plone/volto/registry';
 import { MemoryRouter } from 'react-router-dom';
-import { expectNoA11yViolations } from '../../react/test-utils';
+import { expectNoA11yViolations } from '@bluedynamics/plone-glossary-core/react/test-utils';
 import { IntlProvider } from '../test-utils';
 import TermView from './TermView';
 

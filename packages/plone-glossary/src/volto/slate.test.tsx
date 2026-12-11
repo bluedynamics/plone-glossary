@@ -18,7 +18,7 @@ import {
   serializeNodesToHtml,
 } from '@plone/volto-slate/editor/render';
 import { makeEditor } from '@plone/volto-slate/utils/editor';
-import { GlossaryTrigger } from '../react';
+import { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
 import GlossaryText from './GlossaryText';
 import { installSlateLeaf } from './slate';
 import { IntlProvider, makeConfig, makeState } from './test-utils';

@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { ConfigType } from '@plone/registry';
-import { GlossaryTrigger } from './react';
+import { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
 import { glossaryTerms, glossaryTooltipTerms } from './volto/reducers';
 import { withDefaults } from './volto/settings';
 import GlossaryTermsLoader from './volto/GlossaryTermsLoader';
@@ -8,7 +8,7 @@ import { installSlateLeaf } from './volto/slate';
 import { glossaryAsyncPropsExtender } from './volto/ssr';
 import GlossaryView from './volto/views/GlossaryView';
 import TermView from './volto/views/TermView';
-import './styles/glossary.css';
+import '@bluedynamics/plone-glossary-core/styles/glossary.css';
 
 function applyConfig(config: ConfigType) {
   config.addonReducers = {
@@ -62,7 +62,7 @@ export { default as GlossaryText } from './volto/GlossaryText';
 export type { GlossaryTextProps } from './volto/GlossaryText';
 export { titleBlock, descriptionBlock } from './volto/blocks';
 // For a project that replaces the registered trigger or wraps this one.
-export { GlossaryTrigger } from './react';
-export type { GlossaryTriggerProps } from './react';
+export { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
+export type { GlossaryTriggerProps } from '@bluedynamics/plone-glossary-core/react';
 // For a project that types its `config.settings.glossary`.
 export type { GlossarySettings, TooltipRoute } from './volto/settings';

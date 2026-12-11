@@ -17,14 +17,16 @@ const addonAliases = Object.keys(registry.packages).map((o) => [
   registry.packages[o].modulePath,
 ]);
 
-const srcDir = 'packages/plone-glossary/src';
+const coreDir = 'packages/plone-glossary-core';
+const adapterSrcDir = 'packages/plone-glossary/src';
 const testFiles = ['**/*.test.ts', '**/*.test.tsx', '**/test-utils.ts'];
 
-// Layer rule: core -> nothing, react -> core, volto -> everything.
+// Layer rule of the core package: core -> nothing, react -> core. The Volto
+// adapter imports the core package by its name, see its boundary below.
 // The patterns are gitignore patterns, tested against the import's specifier
 // as written. They assume that the files of a layer lie directly in its
-// folder, as they do; src/layers.test.ts checks the resolved imports of the
-// source on its own.
+// folder, as they do; the core package's layers.test.ts checks the resolved
+// imports of the source on its own.
 // - The first group matches every bare specifier (and, via its parent
 //   directory, every subpath) and every absolute one ('/'); the negations
 //   let relative specifiers and the allowed packages through.
@@ -63,15 +65,74 @@ const staticImportsOnly = (layer) => {
   ];
 };
 
+// The boundary of the Volto adapter: its source in src/ imports the core
+// package only through the entry points `/core`, `/react`, and
+// `/styles/glossary.css`, and nothing outside src/ by a relative path.
+// - The first group forbids every subpath of the core package but the entry
+//   points. `paths` forbids the package's name itself, also with a trailing
+//   slash, and its folder `styles`, which no gitignore pattern can tell from
+//   their subpaths.
+// - The second group depends on how deep the file lies below src/: leaving
+//   src/ takes one leading '..' more than that depth. Each depth has an
+//   override of its own; the last one also covers every deeper file, where
+//   it reports too much rather than too little. The group also catches an
+//   absolute specifier and a doubled slash. A '.' or '..' further inside a
+//   specifier escapes it.
+// - import/no-relative-packages resolves relative specifiers and reports
+//   each one that reaches another package, such as the core, whatever its
+//   spelling.
+// packages/plone-glossary/src/layers.test.ts checks the resolved imports of
+// the adapter's source on its own.
+const corePackage = '@bluedynamics/plone-glossary-core';
+// src/, src/volto/, and src/volto/views/ with every deeper folder.
+const adapterDepths = 3;
+const adapterBoundary = (depth) => {
+  const coreMessage = `The adapter imports the core package only as ${corePackage}/core, ${corePackage}/react, and ${corePackage}/styles/glossary.css.`;
+  const srcMessage =
+    "The adapter's source imports nothing outside src/ by a relative or absolute path.";
+  return [
+    'error',
+    {
+      paths: [corePackage, `${corePackage}/`, `${corePackage}/styles`].map(
+        (name) => ({ name, message: coreMessage }),
+      ),
+      patterns: [
+        {
+          group: [
+            `${corePackage}/*`,
+            `!${corePackage}/core`,
+            `!${corePackage}/react`,
+            `!${corePackage}/styles`,
+            `${corePackage}/core/*`,
+            `${corePackage}/react/*`,
+            `${corePackage}/styles/*`,
+            `!${corePackage}/styles/glossary.css`,
+          ],
+          message: coreMessage,
+        },
+        {
+          group: [`/${Array(depth + 1).fill('..').join('/')}`, '/', '**//'],
+          message: srcMessage,
+        },
+      ],
+    },
+  ];
+};
+
 module.exports = {
   extends: `${coreLocation}/packages/volto/.eslintrc`,
+  // The coverage reports that the unit tests write into a package's folder.
+  // ESLint's own pattern for node_modules is anchored at its working folder,
+  // volto/; beside a pattern anchored here it covers volto/ only, so
+  // node_modules is named here too, for the folders of the packages.
+  ignorePatterns: ['**/node_modules/', 'packages/*/coverage/'],
   rules: {
     'import/no-unresolved': 1,
   },
   overrides: [
     {
-      files: [`${srcDir}/core/**/*.{ts,tsx}`],
-      excludedFiles: testFiles.map((f) => `${srcDir}/core/${f}`),
+      files: [`${coreDir}/core/**/*.{ts,tsx}`],
+      excludedFiles: testFiles.map((f) => `${coreDir}/core/${f}`),
       rules: {
         'no-restricted-imports': layerRule(
           'The core layer imports only relatively inside core.',
@@ -81,8 +142,8 @@ module.exports = {
       },
     },
     {
-      files: [`${srcDir}/react/**/*.{ts,tsx}`],
-      excludedFiles: testFiles.map((f) => `${srcDir}/react/${f}`),
+      files: [`${coreDir}/react/**/*.{ts,tsx}`],
+      excludedFiles: testFiles.map((f) => `${coreDir}/react/${f}`),
       rules: {
         'no-restricted-imports': layerRule(
           'The react layer imports only core, react, react-dom and react-aria-components.',
@@ -96,6 +157,19 @@ module.exports = {
         'no-restricted-syntax': staticImportsOnly('react'),
       },
     },
+    ...Array.from({ length: adapterDepths }, (_, depth) => {
+      const deepest = depth === adapterDepths - 1;
+      return {
+        files: [
+          `${adapterSrcDir}/${'*/'.repeat(depth)}${deepest ? '**/' : ''}*.{js,jsx,ts,tsx}`,
+        ],
+        excludedFiles: testFiles.map((f) => `${adapterSrcDir}/${f}`),
+        rules: {
+          'no-restricted-imports': adapterBoundary(depth),
+          'import/no-relative-packages': 'error',
+        },
+      };
+    }),
     {
       // Command line scripts report on the console.
       files: ['scripts/**/*.mjs'],

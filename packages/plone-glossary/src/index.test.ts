@@ -2,7 +2,7 @@ import * as entry from './index';
 import applyConfig, { GlossaryText } from './index';
 import GlossaryTextDefault from './volto/GlossaryText';
 import { descriptionBlock, titleBlock } from './volto/blocks';
-import { GlossaryTrigger } from './react';
+import { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
 import { glossaryTerms, glossaryTooltipTerms } from './volto/reducers';
 import GlossaryTermsLoader from './volto/GlossaryTermsLoader';
 import { withDefaults } from './volto/settings';

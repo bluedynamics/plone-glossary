@@ -16,8 +16,11 @@ import {
   GlossaryTrigger as EntryTrigger,
   type GlossaryTriggerProps,
 } from '../index';
-import { GlossaryTrigger } from '../react';
-import { expectNoA11yViolations, FOREIGN_REWRITES } from '../react/test-utils';
+import { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
+import {
+  expectNoA11yViolations,
+  FOREIGN_REWRITES,
+} from '@bluedynamics/plone-glossary-core/react/test-utils';
 import GlossaryText from './GlossaryText';
 import { jwt, makeState, makeStore } from './test-utils';
 

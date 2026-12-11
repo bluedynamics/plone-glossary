@@ -4,7 +4,8 @@ import { apiLogin } from './fixture';
 const { TAB } = Cypress.Keyboard.Keys;
 
 // Every WCAG level A and AA tag the injected axe-core knows, as in the unit
-// tests (src/react/test-utils.ts). Best-practice rules stay out.
+// tests (packages/plone-glossary-core/react/test-utils.ts). Best-practice
+// rules stay out.
 function wcagTags(axe) {
   return [...new Set(axe.getRules().flatMap((rule) => rule.tags))].filter(
     (tag) => /^wcag2\d?a{1,2}$/.test(tag),

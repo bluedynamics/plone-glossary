@@ -1,6 +1,9 @@
 import { flattenHTMLToAppURL } from '@plone/volto/helpers/Url/Url';
-import { createMatcher } from '../core';
-import type { GlossaryTerm, Matcher } from '../core';
+import { createMatcher } from '@bluedynamics/plone-glossary-core/core';
+import type {
+  GlossaryTerm,
+  Matcher,
+} from '@bluedynamics/plone-glossary-core/core';
 
 const caches = {
   sensitive: new WeakMap<readonly GlossaryTerm[], Matcher>(),

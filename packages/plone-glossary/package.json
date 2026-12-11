@@ -42,9 +42,13 @@
     "dry-release": "release-it --dry-run",
     "release": "release-it"
   },
-  "addons": [],
+  "addons": [
+    "@bluedynamics/plone-glossary-core"
+  ],
   "theme": "",
-  "dependencies": {},
+  "dependencies": {
+    "@bluedynamics/plone-glossary-core": "workspace:*"
+  },
   "peerDependencies": {
     "@plone/volto": ">=19.5.1 <20",
     "@plone/registry": "^3.0.3",

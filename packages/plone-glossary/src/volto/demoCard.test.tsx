@@ -5,7 +5,7 @@ import { MemoryRouter, Route } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
 import type { ComponentProps, ComponentType } from 'react';
 import config from '@plone/volto/registry';
-import { GlossaryTrigger } from '../react';
+import { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
 import DemoCard from '../../../../volto/demo/src/DemoCard';
 import { makeState } from './test-utils';
 

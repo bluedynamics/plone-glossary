@@ -1,4 +1,4 @@
-import type { GlossaryTerm } from '../core';
+import type { GlossaryTerm } from '@bluedynamics/plone-glossary-core/core';
 import {
   CONTENT_WRITES,
   GET_GLOSSARY_TERMS,

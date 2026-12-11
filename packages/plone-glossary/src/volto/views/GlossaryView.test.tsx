@@ -14,7 +14,7 @@ import { Link, MemoryRouter, Route } from 'react-router-dom';
 import configureStore from 'redux-mock-store';
 import config from '@plone/volto/registry';
 import { StrictMode } from 'react';
-import { expectNoA11yViolations } from '../../react/test-utils';
+import { expectNoA11yViolations } from '@bluedynamics/plone-glossary-core/react/test-utils';
 import { getGlossaryTerms } from '../actions';
 import { glossaryTerms } from '../reducers';
 import {

@@ -3,7 +3,7 @@ import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
 import type { ComponentType } from 'react';
 import config from '@plone/volto/registry';
-import { GlossaryTrigger } from '../react';
+import { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
 import applyConfig, { descriptionBlock, titleBlock } from '../index';
 import { makeConfig, makeState } from './test-utils';
 

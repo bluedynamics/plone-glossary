@@ -21,6 +21,13 @@ let consoleWarn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // After each interaction of user-event, @testing-library/react waits for a
+  // timer of 0 ms. On fake timers it runs that timer only when it finds
+  // Jest's: a global `jest` with `advanceTimersByTime`. Without one the
+  // interaction never ends.
+  vi.stubGlobal('jest', {
+    advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms),
+  });
   consoleError = vi.spyOn(console, 'error');
   consoleWarn = vi.spyOn(console, 'warn');
 });
@@ -29,6 +36,7 @@ afterEach(() => {
   cleanup();
   act(() => vi.runOnlyPendingTimers());
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   // React reports missing act() and other mistakes on the console.
   expect(consoleError).not.toHaveBeenCalled();
   expect(consoleWarn).not.toHaveBeenCalled();

@@ -7,7 +7,10 @@ import {
   flattenToAppURL,
 } from '@plone/volto/helpers/Url/Url';
 
-import { activeElement, documentBody } from '../../react';
+import {
+  activeElement,
+  documentBody,
+} from '@bluedynamics/plone-glossary-core/react';
 import { getGlossaryTerms } from '../actions';
 import messages from '../messages';
 import { glossaryPath, needsReload, type StoreState } from '../selectors';

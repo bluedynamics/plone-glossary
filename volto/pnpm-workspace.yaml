@@ -1,7 +1,9 @@
 packages:
-  # Volto's packages in the checkout, the add-on by its name, and the demo.
+  # Volto's packages in the checkout, the core package and the add-on by
+  # their names, and the demo.
   # The repository's packages are listed one by one, never as
   # ../packages/*, so that a package for another frontend stays out.
   - 'core/packages/*'
+  - '../packages/plone-glossary-core'
   - '../packages/plone-glossary'
   - 'demo'

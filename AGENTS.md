@@ -26,38 +26,43 @@ When goals conflict, the earlier one wins.
 
 | Path | Content |
 | --- | --- |
-| `packages/plone-glossary/` | The package: `src/`, `locales/`, `news/`. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
-| `volto/` | The Volto development app, a pnpm workspace of its own: `package.json` with the scripts, the dependencies, and pnpm's settings, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.npmrc`, `.pnpmfile.cjs`, `mrs.developer.json`, and the `Makefile` with the targets for the install, lint, the tests, and the acceptance tests. The workspace lists Volto's packages, `../packages/plone-glossary`, and `demo` by name, never `../packages/*`, so that a package for another frontend stays out |
+| `packages/plone-glossary-core/` | The core package `@bluedynamics/plone-glossary-core`, shipped as TypeScript source without a build: the layers `core/` and `react/`, `styles/glossary.css`, and `index.ts`, whose `applyConfig` changes nothing, so that a frontend registers the package as an add-on and transpiles it. Its `files` field limits what is published to these, without tests. Its tests run without Volto, except `layers.test.ts`, which lints with the repository's `.eslintrc.js` |
+| `packages/plone-glossary/` | The Volto adapter `@bluedynamics/plone-glossary`: `src/`, `locales/`, `news/`. It depends on the core package and lists it in `addons`, so that Volto transpiles the core's source. Its `files` field limits what is published to the source without tests, the locales, and `CHANGELOG.md`. Packing copies `README.md` and `LICENSE` from the root |
+| `volto/` | The Volto development app, a pnpm workspace of its own: `package.json` with the scripts, the dependencies, and pnpm's settings, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.npmrc`, `.pnpmfile.cjs`, `mrs.developer.json`, and the `Makefile` with the targets for the install, lint, the tests, and the acceptance tests. The workspace lists Volto's packages, `../packages/plone-glossary-core`, `../packages/plone-glossary`, and `demo` by name, never `../packages/*`, so that a package for another frontend stays out. The app depends on the core package itself: Volto's registry resolves the add-ons that an add-on lists only from the app's folder, and pnpm links a workspace package only into the folders of the packages that depend on it |
 | `volto/demo/` | Private demo add-on with the code that the how-to guides show: the quote block and the card, which the development setup registers, and the wrapped trigger, the stylesheet with the dark theme, the component `NoTooltips`, and the setting of `tooltipRootSelector`, which it does not apply. In `make lint`, `scripts/check-guides.mjs` checks each code block of a guide against the file it shows, byte for byte, as a run of lines, or as an excerpt in order, and that each guide has the expected number of code blocks, counted as MyST reads them, 0 for a guide without code. One block shows the add-on list of `volto/volto.config.js`. Change a guide and the demo file together. The acceptance tests and the unit tests `demoCard.test.tsx` and `demoQuote.test.tsx` use it; `cypress/tests/guides.cy.js` registers the wrapped trigger through the demo's test hook and puts the dark theme into the page |
 | `volto/core/` | Volto checkout, fetched by `make install` in `volto/`. Not part of the repository, never edit it |
-| `volto/volto.config.js` | The add-ons of the development setup: the package with its two optional block views, and the demo |
+| `volto/volto.config.js` | The add-ons of the development setup: the Volto adapter with its two optional block views, which registers the core package through its `addons`, and the demo |
 | `cypress/`, `cypress.config.js` | Acceptance tests and their fixture, at the root. Cypress bundles the specs with webpack, which looks for packages only in the folders above a file, so `make install` in `volto/` links `cypress/node_modules` to `volto/node_modules`; git ignores the link |
 | `docs/` | Sphinx documentation project, sources in `docs/docs/` |
 | `scripts/` | `set-volto-version.mjs` sets the Volto version that `make install` fetches, the floor job of the CI uses it for Volto 19.5.1. `check-guides.mjs` compares the guides' code blocks with the demo's files, with tests for Node's own test runner. `release/` holds the scripts of the release workflow: the checks before packing, the check of the tarball, and the dist-tag rule, with tests for Node's own test runner. Its `compare-tarballs.mjs` compares the contents of two tarballs, such as a staged one and a local pack, and `verify-staged.mjs` runs the maintainer's checks before approving a staged version |
 | `.github/workflows/` | `main.yml`: code analysis, unit tests on Node 24 and 26, the floor job, which checks that Volto 19.5.1 is checked out and runs the unit tests and the type check against it, i18n, acceptance tests in Electron and Firefox, and `edit-terms.cy.js` and `session.cy.js` in Electron and Firefox against the caching backend. `docs.yml`: build, Vale, link check, GitHub Pages. `changelog.yml`: a news fragment in every pull request. `release.yml`: stages a release on npm, see [Releasing](#releasing) |
-| `package.json`, `Makefile` | The root's `package.json` has the name, the version, the pin of pnpm, and nothing else, so that an install at the root links nothing. The root's `Makefile` has the targets for the documentation and the release |
+| `package.json`, `Makefile` | The root's `package.json` has the name, the version, the pin of pnpm, and nothing else, so that an install at the root links nothing. The root's `Makefile` has the targets for the documentation and the release. The release targets do not work on the branch `2.x`, because the release tooling still expects the layout of version 1 |
 
 ## Architecture rules
 
-The source has three layers under `packages/plone-glossary/src/`.
+The source has three layers.
+`core` and `react` live in the core package, `packages/plone-glossary-core/`; `volto` is the Volto adapter, `packages/plone-glossary/src/`.
 
 - `core`: the term matcher in plain TypeScript. It imports only relatively inside `core`.
 - `react`: activation registry, trigger, and popover. It imports `core`, `react`, `react-dom`, and `react-aria-components`, nothing else. It does not know Volto, Redux, or react-intl.
-- `volto`: settings, store, loader, Slate integration, views. It may import everything Volto ships.
+- `volto`: settings, store, loader, Slate integration, views. It may import everything Volto ships. It imports the core package only as `@bluedynamics/plone-glossary-core/core`, `@bluedynamics/plone-glossary-core/react`, and `@bluedynamics/plone-glossary-core/styles/glossary.css`, and nothing outside `src/` by a relative path.
 
 Test files (`*.test.ts`, `*.test.tsx`, `test-utils.ts`) are exempt.
-ESLint and `src/layers.test.ts` enforce the layers.
+ESLint and the core package's `layers.test.ts` enforce the layers `core` and `react`; ESLint and the adapter's `src/layers.test.ts` enforce the boundary of `volto`.
 `core` and `react` import statically only; ESLint rejects `import()` and `require()` there.
 The ESLint patterns in `.eslintrc.js` assume that the files of `core` and `react` lie directly in their folders: a file in a subfolder gets errors for legitimate imports and needs patterns of its own.
-The test resolves each import and has no such assumption.
+For the adapter, the patterns depend on how deep a file lies below `src/`, so `.eslintrc.js` has an override per depth; the deepest one also covers every deeper folder, where it is stricter than needed.
+A relative import that reaches another package, such as the core, is rejected whatever its spelling, because `import/no-relative-packages` resolves it.
+The tests resolve each import and have no such assumption.
 Code in `core` and `react` must also be valid under React 19.
 
 Dependencies:
 
-- The package has no `dependencies` of its own. Every imported third-party library is listed in `peerDependencies`.
-- Peer ranges follow Volto 19.5.1. Use only APIs that exist there.
-- A new dependency, including a development dependency, needs a written justification in the commit message. A few lines of code are not a justification. The same holds for an override of a tool's version in the root `package.json`.
-- The popover passes react-aria-components' `UNSTABLE_portalContainer`, which is deprecated and outside semver. Its type in `GlossaryTrigger.tsx` stops compiling when a version drops it. Then use `UNSAFE_PortalProvider` from `react-aria` instead: add `react-aria` as a peer dependency and allow it as an import of the `react` layer, in the layer rule above, in `.eslintrc.js`, and in `src/layers.test.ts`.
+- The packages have no third-party `dependencies`. Every imported third-party library is listed in `peerDependencies`.
+- The only `dependencies` entry allowed is a package of this repository on another one, written `workspace:*`, which pnpm publishes as the exact version. The Volto adapter depends on the core package so. It also lists the core's peers among its own, because pnpm resolves a dependency's peers through the package that depends on it.
+- Peer ranges of the Volto adapter follow Volto 19.5.1. Use only APIs that exist there. The core package's peers also allow React 19: `react` and `react-dom` `^18.2.0 || ^19.0.0`, `react-aria-components` `^1.22.1`.
+- A new dependency, including a development dependency, needs a written justification in the commit message. A few lines of code are not a justification. The same holds for an override of a tool's version in `volto/package.json`.
+- The popover passes react-aria-components' `UNSTABLE_portalContainer`, which is deprecated and outside semver. Its type in `GlossaryTrigger.tsx` stops compiling when a version drops it. Then use `UNSAFE_PortalProvider` from `react-aria` instead: add `react-aria` as a peer dependency of the core package and of the adapter, and allow it as an import of the `react` layer, in the layer rule above, in `.eslintrc.js`, and in the core package's `layers.test.ts`.
 
 Decisions that were made on purpose.
 Do not change them without the maintainer:
@@ -76,7 +81,7 @@ Do not change them without the maintainer:
 - Terms requested in a logged-in session are never shown to another session.
 - Requests for terms of a logged-in session (a token in the store, or a cookie `auth_token` or `__ac` in the browser) carry a query parameter that changes with every request, so no cache answers them. Requests without a login carry none.
 - The package inserts as HTML only what the backend's output filter has passed. The value `definition` of `@glossary_terms` is never stored or rendered; the glossary view takes its definitions from the glossary's `@tooltip_terms`.
-- The public API is exactly what `src/index.ts` exports. Actions, reducers, and store keys are internal, and the package has no `exports` map.
+- The public API is exactly what `src/index.ts` of the Volto adapter exports. Actions, reducers, and store keys are internal, and the package has no `exports` map.
 
 ## Environment and commands
 
@@ -111,8 +116,9 @@ make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs the
 
 The lint tools run in `volto/` and read the configuration at the root: `.eslintrc.js`, `.prettierrc`, and `.stylelintrc`.
 `.eslintrc.js` resolves its modules from `volto/` and takes Volto from `volto/core` only.
-The unit tests resolve the ESLint of `src/layers.test.ts` from `volto/` too, in `vitest.config.mjs` and, for its types, in `tsconfig.test.json`.
-The package's `babel.config.js`, which the i18n extraction reads, resolves its preset and plugin from `volto/` as well.
+The unit tests resolve the ESLint of the two `layers.test.ts`, the core package's and the adapter's, from `volto/` too, in each package's `vitest.config.mjs` and, for its types, in its `tsconfig.test.json`.
+The other tests of the core package run without Volto.
+The adapter's `babel.config.js`, which the i18n extraction reads, resolves its preset and plugin from `volto/` as well.
 
 The documentation in `docs/` needs `uv`, which keeps the Python environment in `docs/.venv`.
 Its targets run at the repository's root:
@@ -126,7 +132,8 @@ make docs-linkcheckbroken  # link check, fails on a broken link, needs the netwo
 Run one test file, in `volto/`:
 
 ```shell
-pnpm --filter @bluedynamics/plone-glossary exec vitest run src/core/matcher.test.ts
+pnpm --filter @bluedynamics/plone-glossary-core exec vitest run core/matcher.test.ts
+pnpm --filter @bluedynamics/plone-glossary exec vitest run src/volto/settings.test.ts
 ```
 
 Acceptance tests need Docker and three processes, all started in `volto/`:
@@ -160,7 +167,7 @@ A check before each spec fails the run when the caching of the backend's glossar
 Cypress 15.16.0, which Volto 19.8.2 brings, crashes in Chrome 158 between two specs.
 Remove the override when Volto's catalog pins 15.21.2 or later.
 
-Coverage thresholds: `src/core/**` and `src/react/**` 100 percent, the whole package at least 90 percent.
+Coverage thresholds: `core/**` and `react/**` of the core package 100 percent, by the core package's own tests, and the Volto adapter at least 90 percent.
 Do not add unreachable guard branches to satisfy them.
 
 ## How we work

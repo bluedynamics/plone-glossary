@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": false,
+    "noPropertyAccessFromIndexSignature": false,
+    "types": ["vitest/globals", "@testing-library/jest-dom/vitest"],
+    "paths": {
+      "eslint": ["../../volto/node_modules/@types/eslint"]
+    }
+  },
+  "include": ["**/*.test.ts", "**/*.test.tsx", "**/test-utils.ts"],
+  "exclude": ["node_modules", "coverage"]
+}

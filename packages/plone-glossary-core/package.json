@@ -1,0 +1,49 @@
+{
+  "name": "@bluedynamics/plone-glossary-core",
+  "version": "2.0.0-alpha.0",
+  "description": "The frontend-neutral core of plone-glossary: the term matcher, the activation registry, the trigger, and the popover.",
+  "main": "index.ts",
+  "files": [
+    "index.ts",
+    "core",
+    "react",
+    "styles",
+    "!**/*.test.ts",
+    "!**/*.test.tsx",
+    "!**/test-utils.ts"
+  ],
+  "license": "MIT",
+  "author": "Jens W. Klein",
+  "homepage": "https://bluedynamics.github.io/plone-glossary/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluedynamics/plone-glossary.git",
+    "directory": "packages/plone-glossary-core"
+  },
+  "bugs": {
+    "url": "https://github.com/bluedynamics/plone-glossary/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0",
+    "react-aria-components": "^1.22.1",
+    "react-dom": "^18.2.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.2.0",
+    "@testing-library/user-event": "14.5.2",
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@vitest/coverage-v8": "^3.2.4",
+    "axe-core": "4.14.1",
+    "typescript": "^5.7.3",
+    "vitest": "^3.1.2"
+  }
+}

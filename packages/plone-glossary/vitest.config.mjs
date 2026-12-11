@@ -29,7 +29,8 @@ export default defineConfig({
   // Vite loads only files below its workspace root, which it finds through
   // a pnpm-workspace.yaml above this folder. The Volto app's workspace lies
   // in volto/, beside this folder, so the root is given: the repository,
-  // with Volto's setup files in volto/core and the demo in volto/demo.
+  // with Volto's setup files in volto/core, the demo in volto/demo, and the
+  // core package in packages/plone-glossary-core.
   server: {
     fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] },
   },
@@ -53,18 +54,6 @@ export default defineConfig({
         branches: 90,
         functions: 90,
         statements: 90,
-        'src/core/**': {
-          lines: 100,
-          branches: 100,
-          functions: 100,
-          statements: 100,
-        },
-        'src/react/**': {
-          lines: 100,
-          branches: 100,
-          functions: 100,
-          statements: 100,
-        },
       },
     },
   },

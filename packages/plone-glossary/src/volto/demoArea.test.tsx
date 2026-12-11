@@ -8,7 +8,7 @@ import {
   ActivationContext,
   createActivationRegistry,
   GlossaryTrigger,
-} from '../react';
+} from '@bluedynamics/plone-glossary-core/react';
 import NoTooltips from '../../../../volto/demo/src/NoTooltips';
 import tooltipArea from '../../../../volto/demo/src/tooltipArea';
 import GlossaryTermsLoader from './GlossaryTermsLoader';

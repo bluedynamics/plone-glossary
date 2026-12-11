@@ -3,8 +3,8 @@ import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
 import type { ComponentProps, ComponentType } from 'react';
 import config from '@plone/volto/registry';
-import { GlossaryTrigger } from '../react';
-import { expectNoA11yViolations } from '../react/test-utils';
+import { GlossaryTrigger } from '@bluedynamics/plone-glossary-core/react';
+import { expectNoA11yViolations } from '@bluedynamics/plone-glossary-core/react/test-utils';
 import QuoteView from '../../../../volto/demo/src/QuoteView';
 import { makeState } from './test-utils';
 

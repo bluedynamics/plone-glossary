@@ -8,7 +8,7 @@ import {
   ActivationContext,
   createActivationRegistry,
   GlossaryTrigger,
-} from '../react';
+} from '@bluedynamics/plone-glossary-core/react';
 import { getTooltipTerms } from './actions';
 import { GET_GLOSSARY_TOOLTIP_TERMS } from './constants';
 import GlossaryTermsLoader from './GlossaryTermsLoader';

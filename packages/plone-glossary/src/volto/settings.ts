@@ -1,6 +1,6 @@
 import { matchPath } from 'react-router';
 import config from '@plone/volto/registry';
-import { DEFAULT_ACTIVATION_OPTIONS } from '../react';
+import { DEFAULT_ACTIVATION_OPTIONS } from '@bluedynamics/plone-glossary-core/react';
 
 /**
  * A route as `match` of Volto's `appExtras` takes it: a path pattern, or the

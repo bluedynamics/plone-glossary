@@ -1,6 +1,6 @@
 import { useContext, useEffect } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
-import { ActivationContext } from '../react';
+import { ActivationContext } from '@bluedynamics/plone-glossary-core/react';
 import { getTooltipTerms } from './actions';
 import { isTooltipRoute } from './routes';
 import { getNavroot, needsReload, type StoreState } from './selectors';
