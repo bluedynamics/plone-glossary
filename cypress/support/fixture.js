@@ -7,8 +7,6 @@
 // /de/seite     Page with a German text that also holds English terms
 // /en/page      Page with a text, a grid, a link to /de/seite and a demo card
 // /en/quotes    Page with the quote block of the demo add-on
-import { ploneAuth } from '@plone/volto/cypress/support/constants';
-
 export const API_PATH =
   Cypress.expose('API_PATH') || 'http://127.0.0.1:55001/plone';
 
@@ -25,7 +23,14 @@ export const CLIMATE_DEFINITION =
   '<p>The average weather over a long time. ' +
   '<a href="https://www.example.org/">More about the weather</a></p>';
 
-const auth = { user: ploneAuth[0], pass: ploneAuth[1] };
+/**
+ * The administrator of the robot server, the same for both apps: the value
+ * of Volto's cypress/support/constants.js, which this file does not import,
+ * so that the support runs against any frontend.
+ */
+export const SITE_ADMIN = { login: 'admin', password: 'secret' };
+
+const auth = { user: SITE_ADMIN.login, pass: SITE_ADMIN.password };
 
 /**
  * Matches the address of a request to the backend for `path` below the site,
@@ -46,7 +51,7 @@ export function apiLogin() {
       method: 'POST',
       url: `${API_PATH}/@login`,
       headers: { Accept: 'application/json' },
-      body: { login: ploneAuth[0], password: ploneAuth[1] },
+      body: { login: SITE_ADMIN.login, password: SITE_ADMIN.password },
     })
     .its('body.token');
 }

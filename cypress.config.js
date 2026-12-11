@@ -25,11 +25,11 @@ module.exports = defineConfig({
   // deprecated Cypress.env() in browser code is switched off.
   allowCypressEnv: false,
   expose: {
-    // The axe-core version of the unit tests (packages/plone-glossary), with
+    // The axe-core version of the unit tests (packages/plone-glossary-core), with
     // the WCAG 2.2 rules; cypress-axe would read Volto's older copy relative
     // to the working directory.
     AXE_CORE_PATH: require.resolve('axe-core/axe.min.js', {
-      paths: [path.join(__dirname, 'packages', 'plone-glossary')],
+      paths: [path.join(__dirname, 'packages', 'plone-glossary-core')],
     }),
   },
   e2e: {
