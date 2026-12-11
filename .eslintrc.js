@@ -17,53 +17,11 @@ const addonAliases = Object.keys(registry.packages).map((o) => [
   registry.packages[o].modulePath,
 ]);
 
+const { coreLayerOverrides } = require('./packages/plone-glossary-core/eslint-layers.cjs');
+
 const coreDir = 'packages/plone-glossary-core';
 const adapterSrcDir = 'packages/plone-glossary/src';
 const testFiles = ['**/*.test.ts', '**/*.test.tsx', '**/test-utils.ts'];
-
-// Layer rule of the core package: core -> nothing, react -> core. The Volto
-// adapter imports the core package by its name, see its boundary below.
-// The patterns are gitignore patterns, tested against the import's specifier
-// as written. They assume that the files of a layer lie directly in its
-// folder, as they do; the core package's layers.test.ts checks the resolved
-// imports of the source on its own.
-// - The first group matches every bare specifier (and, via its parent
-//   directory, every subpath) and every absolute one ('/'); the negations
-//   let relative specifiers and the allowed packages through.
-// - The other groups catch relative specifiers that leave the layer: a '..'
-//   segment, except '../core' for react, and a doubled slash.
-// - `paths` catches the two specifiers that name the parent folder itself
-//   and that no gitignore pattern can tell from that folder's subpaths.
-const bareSpecifiers = (allowed) => [
-  '/*',
-  '!/.',
-  '!/..',
-  ...allowed.map((name) => `!/${name}`),
-  '/',
-];
-const layerRule = (message, groups, paths = []) => [
-  'error',
-  {
-    paths: paths.map((name) => ({ name, message })),
-    patterns: groups.map((group) => ({ group, message })),
-  },
-];
-// no-restricted-imports sees import and export declarations only. core and
-// react therefore import statically only: dynamic imports, require() and
-// TypeScript's import forms are rejected whatever they import. The override
-// replaces the rule's options, so the restriction of Volto's configuration
-// for these files, `WithStatement`, is repeated.
-const staticImportsOnly = (layer) => {
-  const message = `The ${layer} layer imports statically only, with import declarations that the layer rule checks.`;
-  return [
-    'error',
-    'WithStatement',
-    { selector: 'ImportExpression', message },
-    { selector: "CallExpression[callee.name='require']", message },
-    { selector: 'TSImportEqualsDeclaration', message },
-    { selector: 'TSImportType', message },
-  ];
-};
 
 // The boundary of the Volto adapter: its source in src/ imports the core
 // package only through the entry points `/core`, `/react`, and
@@ -125,78 +83,21 @@ module.exports = {
   // ESLint's own pattern for node_modules is anchored at its working folder,
   // volto/; beside a pattern anchored here it covers volto/ only, so
   // node_modules is named here too, for the folders of the packages.
-  ignorePatterns: ['**/node_modules/', 'packages/*/coverage/'],
+  ignorePatterns: [
+    '**/node_modules/',
+    'packages/*/coverage/',
+    // The Aurora app and its adapter have their own tooling.
+    'aurora/',
+    'packages/plone-glossary-aurora/',
+  ],
   rules: {
     'import/no-unresolved': 1,
   },
   overrides: [
-    // Every other source file of the core package falls under one of the two
-    // overrides below, so that a new file or folder gets a rule at once. They
-    // come first: the overrides for core/ and react/ that follow replace
-    // these rules' options for their own files.
-    // - Root files (the entry): no package at all, and of the relative
-    //   specifiers only './core' and './react' with what lies below them.
-    // - Any other folder: no package, and nothing that leaves the folder, so
-    //   that adding a folder forces a decision about its rule.
-    {
-      files: [`${coreDir}/*.{ts,tsx}`],
-      excludedFiles: testFiles.map((f) => `${coreDir}/${f}`),
-      rules: {
-        'no-restricted-imports': layerRule(
-          'The entry of the core package imports only ./core and ./react.',
-          [
-            bareSpecifiers([]),
-            ['..', '**//'],
-            ['./*', '!./core', '!./react'],
-          ],
-          ['..', '../'],
-        ),
-        'no-restricted-syntax': staticImportsOnly('entry'),
-      },
-    },
-    {
-      files: [`${coreDir}/*/**/*.{ts,tsx}`],
-      excludedFiles: [
-        `${coreDir}/core/**`,
-        `${coreDir}/react/**`,
-        ...testFiles.map((f) => `${coreDir}/*/${f}`),
-      ],
-      rules: {
-        'no-restricted-imports': layerRule(
-          'A folder of the core package other than core and react imports only inside itself, and no package.',
-          [bareSpecifiers([]), ['..', '**//']],
-          ['..', '../'],
-        ),
-        'no-restricted-syntax': staticImportsOnly('folder'),
-      },
-    },
-    {
-      files: [`${coreDir}/core/**/*.{ts,tsx}`],
-      excludedFiles: testFiles.map((f) => `${coreDir}/core/${f}`),
-      rules: {
-        'no-restricted-imports': layerRule(
-          'The core layer imports only relatively inside core.',
-          [bareSpecifiers([]), ['..', '**//']],
-        ),
-        'no-restricted-syntax': staticImportsOnly('core'),
-      },
-    },
-    {
-      files: [`${coreDir}/react/**/*.{ts,tsx}`],
-      excludedFiles: testFiles.map((f) => `${coreDir}/react/${f}`),
-      rules: {
-        'no-restricted-imports': layerRule(
-          'The react layer imports only core, react, react-dom and react-aria-components.',
-          [
-            bareSpecifiers(['react', 'react-dom', 'react-aria-components']),
-            ['/../*', '!/../core'],
-            ['**/*/..', '**//'],
-          ],
-          ['..', '../'],
-        ),
-        'no-restricted-syntax': staticImportsOnly('react'),
-      },
-    },
+    // The layer rules of the core package live in its own module, so that its
+    // tests lint with them without this configuration. They come before the
+    // adapter's rules; the overrides' files lie below the core package.
+    ...coreLayerOverrides(`${coreDir}/`),
     ...Array.from({ length: adapterDepths }, (_, depth) => {
       const deepest = depth === adapterDepths - 1;
       return {

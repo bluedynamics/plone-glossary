@@ -1,8 +1,10 @@
 // @vitest-environment node
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
+import { coreLayerOverrides } from './eslint-layers.cjs';
 
 // The root of the core package, with the layers core/ and react/ in it.
 const packageRoot = path.resolve(__dirname);
@@ -11,13 +13,27 @@ const packageRoot = path.resolve(__dirname);
 // of imports that no-restricted-imports does not see.
 const LAYER_RULES = ['no-restricted-imports', 'no-restricted-syntax'];
 
-// The configuration of the repository, without a rule that the test does not
-// read: `@typescript-eslint/no-unused-vars` of Volto's configuration (plugin
-// 5.x) walks the nodes of the newer parser and writes a deprecation warning
-// for each kind of import that the snippets below use.
-const eslint = new ESLint({
-  overrideConfig: { rules: { '@typescript-eslint/no-unused-vars': 'off' } },
-});
+// The layer rules of the core package, from its own module: the test lints
+// without the repository's .eslintrc.js, which needs Volto, so that it runs in
+// any workspace that installs the core. The rules that Volto's configuration
+// adds on top are not part of the layers.
+// The package's ESLint is version 8, whose options are the legacy ones; the
+// types of the package @types/eslint describe version 9's flat options for
+// the class.
+const options: ESLint.LegacyOptions = {
+  useEslintrc: false,
+  cwd: packageRoot,
+  overrideConfig: {
+    parser: createRequire(import.meta.url).resolve('@typescript-eslint/parser'),
+    parserOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      ecmaFeatures: { jsx: true },
+    },
+    overrides: coreLayerOverrides(''),
+  },
+};
+const eslint = new ESLint(options as ESLint.Options);
 
 /** The number of imports in `code` that the ESLint layer rules report. */
 const lint = async (file: string, code: string) => {

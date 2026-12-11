@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
+import { coreLayerOverrides } from '../../plone-glossary-core/eslint-layers.cjs';
 
 // The adapter's boundary: the source in src/ imports the core package only
 // through its entry points, and no relative import leaves src/. The layers
@@ -197,4 +198,38 @@ describe('the independent check', () => {
       '../../x',
     ]);
   });
+});
+
+describe("the root configuration's rules for the core package", () => {
+  // The layer rules of the core package live in the core's own module, and
+  // the root configuration uses them. Both sides go through ESLint's own
+  // merging: the options that the root configuration calculates for a file of
+  // the core must be those of the module alone, so that the core's own
+  // layers.test.ts, which lints with the module, tests what this repository
+  // enforces.
+  const repositoryRoot = path.resolve(srcRoot, '../../..');
+  const corePrefix = 'packages/plone-glossary-core/';
+  // ESLint 8 takes legacy options, which the types of @types/eslint 9 give
+  // to another class.
+  const legacyOptions: ESLint.LegacyOptions = {
+    useEslintrc: false,
+    cwd: repositoryRoot,
+    overrideConfig: { overrides: coreLayerOverrides(corePrefix) },
+  };
+  const moduleOnly = new ESLint(legacyOptions as ESLint.Options);
+  const layerOptions = (config: { rules?: Record<string, unknown> }) =>
+    ['no-restricted-imports', 'no-restricted-syntax'].map(
+      (rule) => config.rules?.[rule],
+    );
+
+  it.each(['core/x.ts', 'react/x.tsx', 'x.ts', 'other/x.ts'])(
+    '%s: the options are those of the core package module',
+    async (file) => {
+      const filePath = path.join(repositoryRoot, corePrefix, file);
+      const fromRoot = await eslint.calculateConfigForFile(filePath);
+      const fromModule = await moduleOnly.calculateConfigForFile(filePath);
+      expect(layerOptions(fromModule).every((o) => o !== undefined)).toBe(true);
+      expect(layerOptions(fromRoot)).toEqual(layerOptions(fromModule));
+    },
+  );
 });
