@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, type ReactNode } from 'react';
+import { StrictMode, version as reactVersion, type ReactNode } from 'react';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { createMatcher, type Matcher } from '../core';
@@ -629,9 +629,16 @@ describe('GlossaryTextView', () => {
         expect(() => view.rerender(ui(true))).toThrow(
           'The node to be removed is not a child of this node.',
         );
-        expect(String(consoleError.mock.calls[0]?.[0])).toContain(
-          'The node to be removed is not a child of this node.',
-        );
+        // React 18 also logs the error with console.error. React 19 logs
+        // nothing inside act(): it hands the error to act(), which throws it.
+        const logged = consoleError.mock.calls.map(([first]) => String(first));
+        if (reactVersion.startsWith('18.')) {
+          expect(logged[0]).toContain(
+            'The node to be removed is not a child of this node.',
+          );
+        } else {
+          expect(logged).toEqual([]);
+        }
         consoleError.mockReset();
       },
     );
