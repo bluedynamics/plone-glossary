@@ -29,6 +29,17 @@ GIT_FOLDER=$(CURRENT_DIR)/.git
 help: ## Show this help
 	@echo -e "$$(grep -hE '^\S+:.*##' $(MAKEFILE_LIST) | sed -e 's/:.*##\s*/:/' -e 's/^\(.\+\):\(.*\)/\\x1b[36m\1\\x1b[m:\2/' | column -c2 -t -s :)"
 
+# The targets of the Volto development app live in volto/. Here they print
+# where to run them and fail, instead of ending in "No rule to make target".
+# Each target is named, no pattern rule: make would apply a `%:` rule to the
+# Makefile itself.
+VOLTO_APP_TARGETS:=install start build build-deps i18n ci-i18n format lint test ci-test acceptance-frontend-dev-start acceptance-frontend-prod-start acceptance-backend-start ci-acceptance-backend-start ci-acceptance-backend-caching-start ci-acceptance-test-caching acceptance-backend-stop acceptance-test ci-acceptance-test
+
+.PHONY: $(VOLTO_APP_TARGETS)
+$(VOLTO_APP_TARGETS):
+	echo "$(RED)The Volto app lives in volto/. Run: make -C volto $@$(RESET)" >&2
+	exit 1
+
 # The version to release, given on make's command line only, such as
 # `make release VERSION=1.0.0-alpha.1`. A VERSION from the environment does
 # not count. Without a version release-it would pick the increment itself.
