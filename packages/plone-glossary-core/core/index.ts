@@ -1,5 +1,6 @@
 export { createMatcher } from './matcher';
 export { mayShow } from './session';
+export { DEFAULT_ACTIVATION_SETTINGS, withDefaults } from './settings';
 export {
   definitionsByTerm,
   glossaryGroupsOf,
@@ -13,4 +14,5 @@ export type {
   GlossaryListEntry,
   GlossarySection,
 } from './terms';
+export type { GlossarySettings, RouteSupport } from './settings';
 export type { GlossaryTerm, Matcher, Segment } from './types';

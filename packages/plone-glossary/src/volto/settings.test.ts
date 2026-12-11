@@ -143,4 +143,28 @@ describe('glossary settings', () => {
       tooltipRoutes: ['/docs'],
     });
   });
+
+  it.each(['x', null, []])(
+    'gives the defaults for the configuration %j that is not an object',
+    (configured) => {
+      expect(withDefaults(configured)).toEqual(defaultGlossarySettings);
+    },
+  );
+
+  it('drops only the unparsable pattern of a list and keeps the rest', () => {
+    expect(withDefaults({ tooltipRoutes: ['/(?<x>y)'] }).tooltipRoutes).toEqual(
+      ['/'],
+    );
+    expect(
+      withDefaults({ tooltipRoutes: ['/(?<x>y)', '/news'] }).tooltipRoutes,
+    ).toEqual(['/news']);
+    expect(withDefaults({ tooltipRoutes: [] }).tooltipRoutes).toEqual([]);
+  });
+
+  it('keeps matchPath options and copies them', () => {
+    const route = { path: '/news', exact: true };
+    const { tooltipRoutes } = withDefaults({ tooltipRoutes: [route] });
+    expect(tooltipRoutes).toEqual([{ path: '/news', exact: true }]);
+    expect(tooltipRoutes[0]).not.toBe(route);
+  });
 });

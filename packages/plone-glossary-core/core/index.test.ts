@@ -1,6 +1,7 @@
 import * as core from './index';
 import { createMatcher } from './matcher';
 import { mayShow } from './session';
+import { DEFAULT_ACTIVATION_SETTINGS, withDefaults } from './settings';
 import {
   definitionsByTerm,
   glossaryGroupsOf,
@@ -23,5 +24,10 @@ describe('core index', () => {
     expect(core.glossaryGroupsOf).toBe(glossaryGroupsOf);
     expect(core.sectionsOf).toBe(sectionsOf);
     expect(core.mayShow).toBe(mayShow);
+  });
+
+  it('exports the settings and their defaults', () => {
+    expect(core.withDefaults).toBe(withDefaults);
+    expect(core.DEFAULT_ACTIVATION_SETTINGS).toBe(DEFAULT_ACTIVATION_SETTINGS);
   });
 });

@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { RefObject } from 'react';
+import { DEFAULT_ACTIVATION_SETTINGS } from '../core';
 import { documentBody } from './dom';
 
 /** Each option has the name of the package's setting that carries it. */
@@ -24,8 +25,7 @@ type GivenActivationOptions = {
  * settings that carry them.
  */
 export const DEFAULT_ACTIVATION_OPTIONS: ActivationOptions = {
-  matchOnlyFirstOccurrence: false,
-  tooltipRootSelector: 'main',
+  ...DEFAULT_ACTIVATION_SETTINGS,
 };
 
 const INTERACTIVE_SELECTOR =
