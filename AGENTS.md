@@ -112,6 +112,7 @@ make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs the
 The lint tools run in `volto/` and read the configuration at the root: `.eslintrc.js`, `.prettierrc`, and `.stylelintrc`.
 `.eslintrc.js` resolves its modules from `volto/` and takes Volto from `volto/core` only.
 The unit tests resolve the ESLint of `src/layers.test.ts` from `volto/` too, in `vitest.config.mjs` and, for its types, in `tsconfig.test.json`.
+The package's `babel.config.js`, which the i18n extraction reads, resolves its preset and plugin from `volto/` as well.
 
 The documentation in `docs/` needs `uv`, which keeps the Python environment in `docs/.venv`.
 Its targets run at the repository's root:
