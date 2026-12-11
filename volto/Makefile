@@ -87,6 +87,10 @@ install: ## Installs the add-on in a development environment
 	# importing file, so ../cypress/node_modules links to this app's.
 	ln -sfn ../volto/node_modules ../cypress/node_modules
 
+.PHONY: consumer-check
+consumer-check: ## Build a Volto project from the packages' tarballs, SHAPE=direct or policy
+	node ../scripts/consumer-check.mjs --shape $(or $(SHAPE),direct)
+
 .PHONY: start
 start: ## Starts Volto, allowing reloading of the add-on during development
 	pnpm start

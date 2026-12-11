@@ -116,6 +116,12 @@ make ci-i18n     # fails when the locales are out of sync, `make i18n` syncs the
                  # it compares the whole working tree, so it also fails on any uncommitted change: commit first
 ```
 
+The target `consumer-check` builds a Volto project that installs the adapter and the core from tarballs, as a real project does, and fails when an assertion about the build does not hold.
+The development app lists the core itself, so only this target checks the path where the core is the adapter's dependency alone.
+`make consumer-check SHAPE=direct` lists the adapter in the project's `volto.config.js`, and `SHAPE=policy` lists it in a policy add-on, the shape the README documents.
+Each run takes a minute or two and needs the network, because it fetches Volto and installs the dependencies.
+The folder of the project lies under the system's temporary folder and is removed at the end, unless you run `node ../scripts/consumer-check.mjs --shape direct --keep`.
+
 The lint tools run in `volto/` and read the configuration at the root: `.eslintrc.js`, `.prettierrc`, and `.stylelintrc`.
 `.eslintrc.js` resolves its modules from `volto/` and takes Volto from `volto/core` only.
 The unit tests resolve the ESLint of the two `layers.test.ts`, the core package's and the adapter's, from `volto/` too, in each package's `vitest.config.mjs` and, for its types, in its `tsconfig.test.json`.
