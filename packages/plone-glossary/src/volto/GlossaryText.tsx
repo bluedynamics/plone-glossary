@@ -1,16 +1,15 @@
 import {
   useContext,
-  useMemo,
   type ComponentType,
   type JSX,
   type ReactNode,
 } from 'react';
 import { ReactReduxContext, useSelector } from 'react-redux';
-import { I18nProvider } from 'react-aria-components';
 import config from '@plone/volto/registry';
 import { mayShow } from '@bluedynamics/plone-glossary-core/core';
 import {
   GlossaryTextView,
+  LocalizedGlossaryText,
   type GlossaryTriggerProps,
 } from '@bluedynamics/plone-glossary-core/react';
 import { getMatcher } from './matcherCache';
@@ -52,18 +51,6 @@ function selectItems(state: StoreState): GlossaryTerm[] | null {
 const selectLocale = (state: StoreState) => state.intl?.locale;
 
 /**
- * react-aria's `I18nProvider`, typed as it behaves: it takes a `locale` of
- * `undefined` as no locale and uses its default locale then, as when the
- * prop is left out. Its own type leaves `undefined` out under
- * `exactOptionalPropertyTypes`. Volto's store always holds a locale; a store
- * without one, as in tests, gets react-aria's default.
- */
-const LocaleProvider = I18nProvider as ComponentType<{
-  locale: string | undefined;
-  children: ReactNode;
-}>;
-
-/**
  * Text with glossary tooltips. Renders plain text unless the route gets
  * tooltips and the terms of the current navigation root are loaded.
  * Without a Redux store, as in volto-slate's `serializeNodesToHtml`, there
@@ -82,28 +69,22 @@ function ConnectedGlossaryText({ text }: GlossaryTextProps): JSX.Element {
   const locale = useSelector(selectLocale);
 
   const settings = getGlossarySettings();
-  const matcher = useMemo(
-    () => (items ? getMatcher(items, settings.caseSensitive) : null),
-    [items, settings.caseSensitive],
-  );
 
   const TriggerComponent = config.getComponent('GlossaryTrigger')?.component as
     | ComponentType<GlossaryTriggerProps>
     | undefined;
 
-  // The same elements with and without terms: React keeps the text view and
-  // its wrapper when the terms arrive or go away, and changes only what lies
-  // inside the wrapper.
   return (
-    <LocaleProvider locale={locale}>
-      <GlossaryTextView
-        text={text}
-        matcher={matcher}
-        // The setting `mentionTermInTooltip` becomes the trigger's public
-        // prop `showTermHeading`, named for what the trigger does with it.
-        showTermHeading={settings.mentionTermInTooltip}
-        TriggerComponent={TriggerComponent}
-      />
-    </LocaleProvider>
+    <LocalizedGlossaryText
+      text={text}
+      items={items}
+      getMatcher={getMatcher}
+      caseSensitive={settings.caseSensitive}
+      // The setting `mentionTermInTooltip` becomes the trigger's public
+      // prop `showTermHeading`, named for what the trigger does with it.
+      showTermHeading={settings.mentionTermInTooltip}
+      locale={locale}
+      TriggerComponent={TriggerComponent}
+    />
   );
 }

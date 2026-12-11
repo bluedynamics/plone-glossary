@@ -1,4 +1,5 @@
 export { createMatcher } from './matcher';
+export { createMatcherCache } from './matcherCache';
 export { mayShow } from './session';
 export { DEFAULT_ACTIVATION_SETTINGS, withDefaults } from './settings';
 export {
