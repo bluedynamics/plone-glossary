@@ -8,6 +8,7 @@ import {
 import { ReactReduxContext, useSelector } from 'react-redux';
 import { I18nProvider } from 'react-aria-components';
 import config from '@plone/volto/registry';
+import { mayShow } from '@bluedynamics/plone-glossary-core/core';
 import {
   GlossaryTextView,
   type GlossaryTriggerProps,
@@ -15,7 +16,7 @@ import {
 import { getMatcher } from './matcherCache';
 import { isTooltipRoute } from './routes';
 import { getNavroot, type StoreState } from './selectors';
-import { mayShow, sessionOf } from './session';
+import { sessionOf } from './session';
 import { getGlossarySettings } from './settings';
 import type { GlossaryTerm } from '@bluedynamics/plone-glossary-core/core';
 

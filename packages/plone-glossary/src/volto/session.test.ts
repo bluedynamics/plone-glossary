@@ -1,4 +1,4 @@
-import { mayShow, sessionOf } from './session';
+import { sessionOf } from './session';
 import { jwt } from './test-utils';
 
 // Terms belong to the session they were requested in: terms requested in a
@@ -32,22 +32,6 @@ describe('sessionOf', () => {
       expect(sessionOf(state(token))).toBe(token);
     },
   );
-});
-
-describe('mayShow', () => {
-  it('shows terms to the session they were requested for', () => {
-    expect(mayShow('admin', 'admin')).toBe(true);
-    expect(mayShow(undefined, undefined)).toBe(true);
-  });
-
-  it('shows terms of a reader who was not logged in to everyone', () => {
-    expect(mayShow(undefined, 'admin')).toBe(true);
-  });
-
-  it('never shows terms of a logged-in user to another session', () => {
-    expect(mayShow('admin', undefined)).toBe(false);
-    expect(mayShow('admin', 'editor')).toBe(false);
-  });
 });
 
 describe('sessionOf remembers the last token', () => {

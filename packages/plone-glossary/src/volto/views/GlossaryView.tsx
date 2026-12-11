@@ -7,6 +7,7 @@ import {
   flattenToAppURL,
 } from '@plone/volto/helpers/Url/Url';
 
+import { mayShow, sectionsOf } from '@bluedynamics/plone-glossary-core/core';
 import {
   activeElement,
   documentBody,
@@ -14,11 +15,8 @@ import {
 import { getGlossaryTerms } from '../actions';
 import messages from '../messages';
 import { glossaryPath, needsReload, type StoreState } from '../selectors';
-import { mayShow, sessionOf } from '../session';
+import { sessionOf } from '../session';
 import { getGlossarySettings } from '../settings';
-import type { GlossaryEntry } from '../reducers';
-
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 interface GlossaryViewProps {
   content: { '@id'?: string; title?: string; description?: string };
@@ -48,25 +46,6 @@ function focusLetterOfHash(glossary: HTMLElement | null, hash: string) {
   const heading = Array.from(headings ?? []).find((h) => h.id === id);
   heading?.focus();
   return !!heading;
-}
-
-/** An entry that can be shown: an object with a title. */
-function isEntry(entry: unknown): entry is GlossaryEntry {
-  return (
-    !!entry &&
-    typeof entry === 'object' &&
-    typeof (entry as { title?: unknown }).title === 'string'
-  );
-}
-
-/** The groups with at least one entry that can be shown. */
-function usableGroups(items: Record<string, unknown>) {
-  const groups: Record<string, GlossaryEntry[]> = {};
-  for (const [letter, entries] of Object.entries(items)) {
-    const usable = Array.isArray(entries) ? entries.filter(isEntry) : [];
-    if (usable.length > 0) groups[letter] = usable;
-  }
-  return groups;
 }
 
 /**
@@ -174,15 +153,10 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
     dispatch(getGlossaryTerms(path, session));
   };
 
-  const items = usableGroups(present && state ? state.items : {});
-  const groups = Object.keys(items);
-  const letters = [...ALPHABET, ...groups.filter((g) => !ALPHABET.includes(g))];
-  // The letters with entries, each with its entries, in the order of the
-  // letter navigation.
-  const sections = letters.flatMap((letter) => {
-    const entries = items[letter];
-    return entries ? [{ letter, entries }] : [];
-  });
+  // The letters in the order of the letter navigation, and the letters with
+  // entries, each with its entries.
+  const { letters, sections } = sectionsOf(present && state ? state.items : {});
+  const matched = new Set(sections.map((section) => section.letter));
   const { showAlphabetNavigation } = getGlossarySettings();
   // A failed load and an empty glossary look the same without a message.
   const loaded = present && !!state?.loaded;
@@ -218,7 +192,7 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
             aria-label={intl.formatMessage(messages.alphabetNavigation)}
           >
             {letters.map((letter) =>
-              groups.includes(letter) ? (
+              matched.has(letter) ? (
                 <a
                   key={letter}
                   className="matched"
@@ -269,22 +243,7 @@ export default function GlossaryView({ content, location }: GlossaryViewProps) {
                 {letter}
               </h2>
               {entries.map((entry, index) => {
-                const id =
-                  typeof entry['@id'] === 'string' ? entry['@id'] : null;
-                const variants = Array.isArray(entry.terms)
-                  ? entry.terms.filter(
-                      (variant): variant is string =>
-                        typeof variant === 'string',
-                    )
-                  : [];
-                // A state of other code, such as a project's own reducer or
-                // a hydrated state of another version, may lack them.
-                const definitions: string[] = Array.isArray(entry.definitions)
-                  ? entry.definitions.filter(
-                      (definition): definition is string =>
-                        typeof definition === 'string',
-                    )
-                  : [];
+                const { id, variants, definitions } = entry;
                 return (
                   <article className="term" key={id ?? `entry-${index}`}>
                     <h3>
