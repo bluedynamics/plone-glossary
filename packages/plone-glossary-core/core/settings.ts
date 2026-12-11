@@ -1,6 +1,6 @@
 /**
  * The defaults of the settings that the activation carries: the activation
- * applies the same values until the loader configures it.
+ * applies the same values until a frontend configures it.
  */
 export const DEFAULT_ACTIVATION_SETTINGS = {
   matchOnlyFirstOccurrence: false,
@@ -28,6 +28,11 @@ export interface RouteSupport<Route> {
    * router cannot parse would break the page.
    */
   isRoute(value: unknown): value is Route;
+  /**
+   * The routes of the default setting. `withDefaults` copies them without
+   * passing them through `isRoute`, so they must be routes that `isRoute`
+   * accepts.
+   */
   defaultRoutes: readonly Route[];
 }
 
