@@ -3,14 +3,7 @@ import { createMatcher } from './matcher';
 import { createMatcherCache } from './matcherCache';
 import { mayShow } from './session';
 import { DEFAULT_ACTIVATION_SETTINGS, withDefaults } from './settings';
-import {
-  definitionsByTerm,
-  glossaryGroupsOf,
-  itemsOf,
-  joinDefinitions,
-  sectionsOf,
-  tooltipItemsOf,
-} from './terms';
+import { glossaryGroupsOf, sectionsOf, tooltipItemsOf } from './terms';
 
 describe('core index', () => {
   it('exports createMatcher', () => {
@@ -22,9 +15,6 @@ describe('core index', () => {
   });
 
   it('exports the readers of the backend answers and the session decision', () => {
-    expect(core.itemsOf).toBe(itemsOf);
-    expect(core.definitionsByTerm).toBe(definitionsByTerm);
-    expect(core.joinDefinitions).toBe(joinDefinitions);
     expect(core.tooltipItemsOf).toBe(tooltipItemsOf);
     expect(core.glossaryGroupsOf).toBe(glossaryGroupsOf);
     expect(core.sectionsOf).toBe(sectionsOf);
