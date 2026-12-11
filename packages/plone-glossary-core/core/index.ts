@@ -1,6 +1,7 @@
 export { createMatcher } from './matcher';
 export { createMatcherCache } from './matcherCache';
-export { mayShow } from './session';
+export { BYPASS_PARAMETER, uncachedPath } from './requests';
+export { mayShow, tokenSubject } from './session';
 export { DEFAULT_ACTIVATION_SETTINGS, withDefaults } from './settings';
 export { glossaryGroupsOf, sectionsOf, tooltipItemsOf } from './terms';
 export type {

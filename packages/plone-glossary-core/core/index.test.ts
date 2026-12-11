@@ -1,7 +1,8 @@
 import * as core from './index';
 import { createMatcher } from './matcher';
 import { createMatcherCache } from './matcherCache';
-import { mayShow } from './session';
+import { BYPASS_PARAMETER, uncachedPath } from './requests';
+import { mayShow, tokenSubject } from './session';
 import { DEFAULT_ACTIVATION_SETTINGS, withDefaults } from './settings';
 import { glossaryGroupsOf, sectionsOf, tooltipItemsOf } from './terms';
 
@@ -19,6 +20,12 @@ describe('core index', () => {
     expect(core.glossaryGroupsOf).toBe(glossaryGroupsOf);
     expect(core.sectionsOf).toBe(sectionsOf);
     expect(core.mayShow).toBe(mayShow);
+  });
+
+  it('exports the helpers of the requests and the session that both adapters use', () => {
+    expect(core.uncachedPath).toBe(uncachedPath);
+    expect(core.BYPASS_PARAMETER).toBe(BYPASS_PARAMETER);
+    expect(core.tokenSubject).toBe(tokenSubject);
   });
 
   it('exports the settings and their defaults', () => {

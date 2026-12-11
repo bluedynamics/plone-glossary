@@ -1,27 +1,14 @@
+import { tokenSubject } from '@bluedynamics/plone-glossary-core/core';
 import type { StoreState } from './selectors';
 
 /**
  * The session a token belongs to, which decides who may see the terms
- * requested with it: the user id in the token. Plone
- * renews a token with another expiry and the same user id, so a renewal
- * keeps the session. A token whose user id cannot be read counts as a
- * session of its own, the token itself.
+ * requested with it: the user id in the token, see the core's
+ * `tokenSubject`. A token whose user id cannot be read counts as a session
+ * of its own, the token itself.
  */
 function readSession(token: string): string {
-  try {
-    // The payload is the token's second part. A token without one gives an
-    // empty string here, which JSON.parse rejects below.
-    const payload = token
-      .split('.')
-      .slice(1, 2)
-      .join('')
-      .replace(/-/g, '+')
-      .replace(/_/g, '/');
-    const sub: unknown = JSON.parse(atob(payload)).sub;
-    return typeof sub === 'string' ? sub : token;
-  } catch {
-    return token;
-  }
+  return tokenSubject(token) ?? token;
 }
 
 // The session of the last token, so a token is decoded once and not on
