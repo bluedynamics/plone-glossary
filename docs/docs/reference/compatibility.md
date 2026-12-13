@@ -28,6 +28,7 @@ Volto 19.5.1 ships each of them.
 | `react` | `^18.2.0` |
 | `react-dom` | `^18.2.0` |
 | `react-aria-components` | `^1.22.1` |
+| `react-aria` | `^3.53.1` |
 | `react-intl` | `^3.12.1` |
 | `react-redux` | `^8.1.2` |
 | `react-router` | `^5.2.0` |

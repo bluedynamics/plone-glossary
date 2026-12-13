@@ -51,20 +51,20 @@ It registers their parts in Volto's configuration.
 
 A layer imports only from the layers below it.
 `core` imports nothing but its own modules.
-`react` imports `core`, React, `react-dom`, and `react-aria-components`.
+`react` imports `core`, React, `react-dom`, `react-aria-components`, and `react-aria`.
 It knows nothing of Volto, Redux, or react-intl.
 `volto` imports both other layers and everything that Volto ships.
 Test files are exempt from the rule.
 
 ```{mermaid}
-:alt: The volto layer imports the react layer, the core layer, and Volto with the libraries it ships. The react layer imports the core layer, React, react-dom, and react-aria-components. The core layer imports nothing outside itself.
+:alt: The volto layer imports the react layer, the core layer, and Volto with the libraries it ships. The react layer imports the core layer, React, react-dom, react-aria-components, and react-aria. The core layer imports nothing outside itself.
 :caption: The three layers. Each arrow points from a layer to a layer it may import. The boxes name what else a layer may import.
 
 flowchart TB
     accTitle: The three layers and the direction of their imports
-    accDescr: The volto layer imports the react layer, the core layer, and Volto with the libraries it ships. The react layer imports the core layer, React, react-dom, and react-aria-components. The core layer imports nothing outside itself.
+    accDescr: The volto layer imports the react layer, the core layer, and Volto with the libraries it ships. The react layer imports the core layer, React, react-dom, react-aria-components, and react-aria. The core layer imports nothing outside itself.
     volto["volto, which also imports Volto and what it ships"]
-    react["react, which also imports React, react-dom, and react-aria-components"]
+    react["react, which also imports React, react-dom, react-aria-components, and react-aria"]
     core["core, which imports nothing else"]
     volto --> react
     volto --> core
@@ -200,6 +200,7 @@ When they arrive, it renders again with the matcher.
 Both renders put a string into the same element, the wrapper `span.glossary-text`.
 Every later change of the text happens inside elements that the package renders itself.
 Only the popover lies elsewhere, in a portal at the end of `body`.
+Under react-aria's `UNSAFE_PortalProvider` with a container element, the portal lies in that container instead.
 The reason for the wrapper is that a script may replace the content of the element around the text, for example to truncate it.
 React cannot replace nodes that such a script has already removed.
 It can still change the wrapper, also after the script has taken it out of the page.

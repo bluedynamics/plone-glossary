@@ -299,7 +299,7 @@ The package's stylesheet sets no rule on it.
 
 The package adds, removes, and replaces nodes only inside elements that it renders itself.
 This holds while the text of `GlossaryText` is a string or a value that React renders as nothing.
-The exception is the popover, which react-aria-components renders in a portal at the end of `body`.
+The exception is the popover, which react-aria-components renders in a portal, see {ref}`components-popover`.
 In the element that holds `GlossaryText`, the package renders the wrapper once and leaves it there until `GlossaryText` goes away.
 A text can change between a string and a value that passes through, such as a number or an element.
 Such a change creates or removes the wrapper there.
@@ -385,6 +385,7 @@ It decides again at most once per animation frame.
 
 The popover is a `div` with the class `glossary-popover`.
 The library react-aria-components renders it in a portal at the end of `body`.
+Under react-aria's `UNSAFE_PortalProvider` with a container element, the portal lies in that container instead.
 It holds a dialog, an element with the role `dialog` named after the term.
 It also holds a visually hidden dismiss button that react-aria-components adds.
 
@@ -521,7 +522,7 @@ The stylesheet gives the elements this appearance:
 | `--glossary-popover-max-width` | `24rem` | The maximum width of the popover. The popover is never wider than the viewport minus `2rem`. |
 
 Set the underline properties on `:root` or on any ancestor of the text.
-The popover renders at the end of `body`.
+The popover renders at the end of `body` or in a container inside it, see {ref}`components-popover`.
 Set `--glossary-popover-max-width` on `:root` or on `body`.
 
 ```css
