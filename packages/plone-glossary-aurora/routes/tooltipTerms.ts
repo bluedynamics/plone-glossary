@@ -1,9 +1,10 @@
 // The terms of a navigation root, for the glossary's tooltips. A resource
-// route: a fetcher in the browser loads `/@glossary-tooltip-terms/<path>`,
-// and the server asks the backend for `<path>/@tooltip_terms` with the
-// reader's login. Its loader and its headers run on the server only, and
-// React Router removes them, with the server modules they import, from the
-// client build.
+// route: the adapter's loader in the browser requests
+// `/@glossary-tooltip-terms/<path>` with a plain GET of `fetch`, which React
+// Router answers with the loader's JSON and headers, and the server asks the
+// backend for `<path>/@tooltip_terms` with the reader's login. Its loader and
+// its headers run on the server only, and React Router removes them, with
+// the server modules they import, from the client build.
 import {
   tooltipItemsOf,
   uncachedPath,
@@ -134,9 +135,11 @@ export async function loader({
 }
 
 /**
- * The headers of the answer, as the loader set them. A fetcher's request,
- * to `<path>.data`, takes a route's headers from this function alone:
- * without it, the answer would keep none of the loader's headers but
- * `Set-Cookie`.
+ * The headers of the answer, as the loader set them. The browser's loader
+ * requests the route itself, whose answer has the loader's headers without
+ * this function. React Router's own data request of the route, to
+ * `<path>.data`, which the package does not make, takes a route's headers
+ * from this function alone: without it, that answer would keep none of the
+ * loader's headers but `Set-Cookie`.
  */
 export const headers: HeadersFunction = ({ loaderHeaders }) => loaderHeaders;

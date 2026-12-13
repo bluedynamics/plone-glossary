@@ -330,8 +330,9 @@ describe('items of another shape', () => {
   });
 });
 
-// A request of React Router's fetcher, to `<path>.data`, takes the headers of
-// a route from its `headers` export alone.
+// React Router's own data request of the route, to `<path>.data`, takes the
+// headers of a route from its `headers` export alone. The browser's loader
+// requests the route itself, whose answer has the loader's headers anyway.
 describe('headers', () => {
   it("are the loader's", () => {
     const loaderHeaders = new Headers({
