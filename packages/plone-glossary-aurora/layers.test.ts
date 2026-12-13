@@ -334,7 +334,7 @@ const CORE_STYLESHEET = `${CORE_PACKAGE}/styles/glossary.css`;
 function styleImports(css: string): string[] {
   const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
   return Array.from(
-    code.matchAll(/@import\s+(?:url\(\s*)?(["']?)([^"')\s;]+)\1/g),
+    code.matchAll(/@import\s*(?:url\(\s*)?(["']?)([^"')\s;]+)\1/gi),
     (match) => match[2],
   );
 }
@@ -404,6 +404,8 @@ const refusedStyles: [string, string][] = [
   ['styles/publicui.css', "@import '../node_modules/x/y.css';"],
   ['styles/publicui.css', "@import '../helpers/x.css';"],
   ['styles/x/y.css', "@import '../../../x.css';"],
+  ['styles/publicui.css', "@IMPORT 'theme.css';"],
+  ['styles/publicui.css', '@import"theme.css";'],
 ];
 
 // `@import` rules that a stylesheet of the package may have.
@@ -443,7 +445,18 @@ describe('the check of the stylesheets', () => {
       '@import url(c.css);',
       "@import url( 'd.css' ) screen;",
       "/* @import 'e.css'; */",
+      "@IMPORT 'f.css';",
+      '@import"g.css";',
+      '@Import URL(h.css);',
     ].join('\n');
-    expect(styleImports(css)).toEqual(['a.css', 'b.css', 'c.css', 'd.css']);
+    expect(styleImports(css)).toEqual([
+      'a.css',
+      'b.css',
+      'c.css',
+      'd.css',
+      'f.css',
+      'g.css',
+      'h.css',
+    ]);
   });
 });
