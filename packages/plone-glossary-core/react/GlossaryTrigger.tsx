@@ -14,6 +14,7 @@ import {
   Pressable,
   type PopoverProps,
 } from 'react-aria-components';
+import { useUNSAFE_PortalContext } from 'react-aria';
 import { documentBody } from './dom';
 import { PlainText } from './PlainText';
 
@@ -278,15 +279,26 @@ export function GlossaryTrigger({
   // is displayed, and would position it against the image, above its
   // trigger with a small maximum height. The popover gets the body itself
   // for both, read while it is open.
-  // `UNSTABLE_portalContainer` is deprecated in favor of react-aria's
-  // `UNSAFE_PortalProvider`, which react-aria-components does not export.
-  // When a version drops the prop, this type stops compiling: then add
-  // `react-aria` as a peer dependency and wrap the popover in that provider.
+  // Under react-aria's portal provider, react-aria renders the popover into
+  // the provider's container instead, where a frontend's theme applies, such
+  // as Plone Aurora's `.app-slot`; the popover is still positioned against
+  // the body. A provider whose container is null would leave no popover at
+  // all, so the popover then goes into the body as without a provider.
+  // `UNSTABLE_portalContainer` is deprecated in favor of that provider,
+  // which react-aria-components does not export. When a version drops the
+  // prop, this type stops compiling: then wrap the popover in the provider,
+  // with the body as its container where no provider gives one.
+  const { getContainer } = useUNSAFE_PortalContext();
   const body = mode === 'closed' ? null : documentBody();
-  const inBody: Pick<
+  const inProvider = body !== null && Boolean(getContainer?.());
+  const placement: Pick<
     PopoverProps,
     'boundaryElement' | 'UNSTABLE_portalContainer'
-  > = body ? { boundaryElement: body, UNSTABLE_portalContainer: body } : {};
+  > = !body
+    ? {}
+    : inProvider
+      ? { boundaryElement: body }
+      : { boundaryElement: body, UNSTABLE_portalContainer: body };
 
   return (
     // `aria-expanded` and `aria-controls` follow every open popover, also one
@@ -342,7 +354,7 @@ export function GlossaryTrigger({
           key={pins}
           ref={popoverRef}
           triggerRef={triggerRef}
-          {...inBody}
+          {...placement}
           className="glossary-popover"
           isNonModal
           isOpen={mode !== 'closed'}

@@ -53,6 +53,7 @@
     "@plone/types": "^3.0.0-alpha.15",
     "platejs": "^53.3.14",
     "react": "^19.0.0",
+    "react-aria": "^3.53.1",
     "react-aria-components": "^1.22.1",
     "react-dom": "^19.0.0",
     "react-router": "^8.5.0"

@@ -3,7 +3,9 @@
  * --glossary-term-underline-color (default currentcolor)
  * --glossary-term-underline-style (default dotted)
  * --glossary-popover-max-width (default 24rem)
- * The popover renders in a portal at the end of body.
+ * The popover renders in a portal at the end of body, or at the end of
+ * the container of react-aria's portal provider, such as Plone Aurora's
+ * .app-slot, where it takes that container's font.
  */
 
 /*

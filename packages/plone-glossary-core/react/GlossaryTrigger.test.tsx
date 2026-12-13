@@ -7,6 +7,8 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+// Renamed for JSX, whose lint rule wants PascalCase.
+import { UNSAFE_PortalProvider as PortalProvider } from 'react-aria';
 import { GlossaryTrigger, type GlossaryTriggerProps } from './GlossaryTrigger';
 import { expectNoA11yViolations } from './test-utils';
 
@@ -728,4 +730,121 @@ describe('popover behavior', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     },
   );
+});
+
+// A frontend can render its page inside react-aria's portal provider, so that
+// overlays get the theme of the provider's container: Plone Aurora does it
+// with `.app-slot`, where its theme sets the font and the colors.
+describe('the container of the popover under a portal provider', () => {
+  const setupInProvider = (
+    getContainer: (container: HTMLElement) => (() => HTMLElement | null) | null,
+    props: Partial<GlossaryTriggerProps> = {},
+  ) => {
+    const user = newUser();
+    const container = document.createElement('div');
+    container.className = 'app-slot';
+    document.body.append(container);
+    onTestFinished(() => container.remove());
+    render(
+      <PortalProvider getContainer={getContainer(container)}>
+        <main>
+          <GlossaryTrigger
+            text="Klima"
+            term="Klima"
+            definitions={[DEFINITION]}
+            {...props}
+          />
+        </main>
+      </PortalProvider>,
+    );
+    return {
+      user,
+      container,
+      button: screen.getByRole('button', { name: 'Klima' }),
+    };
+  };
+
+  const shadowBody = () => {
+    // As in the tests above, an own property of the document stands in for
+    // an image named `body` in a definition.
+    const image = document.createElement('img');
+    document.body.append(image);
+    Object.defineProperty(document, 'body', {
+      value: image,
+      configurable: true,
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'body');
+      image.remove();
+    });
+    return image;
+  };
+
+  it("opens its popover in the provider's container", async () => {
+    const { user, button, container } = setupInProvider((c) => () => c);
+    await user.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Klima' });
+    expect(container.contains(dialog)).toBe(true);
+    expect(dialog.closest('main')).toBeNull();
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("keeps the keyboard in a popover in the provider's container", async () => {
+    const { user, button, container } = setupInProvider((c) => () => c, {
+      definitions: ['<p>Siehe <a href="/wetter">Wetter</a></p>'],
+    });
+    act(() => button.focus());
+    await user.keyboard('{Enter}');
+    const dialog = screen.getByRole('dialog', { name: 'Klima' });
+    expect(container.contains(dialog)).toBe(true);
+    expect(document.activeElement).toBe(dialog);
+    const link = within(dialog).getByRole('link', { name: 'Wetter' });
+    await user.tab();
+    expect(document.activeElement).toBe(link);
+    // The pinned popover keeps the focus inside.
+    await user.tab();
+    expect(document.activeElement).toBe(link);
+    await user.keyboard('{Escape}');
+    nextFrame();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('opens its popover in the body when the provider gives no container', async () => {
+    // react-aria renders no overlay at all when the provider's function
+    // returns null; the popover falls back to the body instead.
+    const { user, button, container } = setupInProvider(() => () => null);
+    await user.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Klima' });
+    expect(document.body.contains(dialog)).toBe(true);
+    expect(container.contains(dialog)).toBe(false);
+    expect(dialog.closest('main')).toBeNull();
+  });
+
+  it('opens its popover in the body under a provider that clears the container', async () => {
+    const { user, button, container } = setupInProvider(() => null);
+    await user.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Klima' });
+    expect(document.body.contains(dialog)).toBe(true);
+    expect(container.contains(dialog)).toBe(false);
+  });
+
+  it("opens its popover in the provider's container when an element of a definition shadows document.body", async () => {
+    const { user, button, container } = setupInProvider((c) => () => c);
+    const image = shadowBody();
+    await user.click(button);
+    const dialog = screen.getByRole('dialog');
+    expect(container.contains(dialog)).toBe(true);
+    expect(image.contains(dialog)).toBe(false);
+  });
+
+  it('positions its popover against the body when an element of a definition shadows document.body', async () => {
+    const { user, button } = setupInProvider((c) => () => c);
+    const image = shadowBody();
+    // react-aria measures the element it keeps the popover inside.
+    const measured = vi.spyOn(image, 'getBoundingClientRect');
+    await user.click(button);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(measured).not.toHaveBeenCalled();
+  });
 });

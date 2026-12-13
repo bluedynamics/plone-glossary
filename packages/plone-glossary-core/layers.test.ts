@@ -101,6 +101,9 @@ it.each([
   ['react/x.tsx', "import React from 'react';", 0],
   ['react/x.tsx', "import { renderToString } from 'react-dom/server';", 0],
   ['react/x.tsx', "import { Popover } from 'react-aria-components';", 0],
+  ['react/x.tsx', "import { useUNSAFE_PortalContext } from 'react-aria';", 0],
+  // react-aria's own packages are not the one package that the layer allows.
+  ['react/x.tsx', "import { useOverlay } from '@react-aria/overlays';", 1],
   ['react/x.tsx', "import { createMatcher } from '../core';", 0],
   ['react/x.tsx', "import { createMatcher } from '../core/matcher';", 0],
   ['react/x.tsx', "import { PlainText } from './PlainText';", 0],
@@ -144,7 +147,7 @@ const LAYERS: Record<string, Layer> = {
   core: { layers: ['core'], packages: [] },
   react: {
     layers: ['core', 'react'],
-    packages: ['react', 'react-dom', 'react-aria-components'],
+    packages: ['react', 'react-dom', 'react-aria-components', 'react-aria'],
   },
   // The files at the root of the package, the entry: './core' and './react'.
   root: { layers: ['core', 'react'], packages: [] },
@@ -237,6 +240,7 @@ describe('the independent check', () => {
     ['react/x.tsx', "import type { Matcher } from '../core/matcher';"],
     ['react/x.tsx', "import { renderToString } from 'react-dom/server';"],
     ['react/x.tsx', "import { Popover } from 'react-aria-components';"],
+    ['react/x.tsx', "import { useUNSAFE_PortalContext } from 'react-aria';"],
     ['index.ts', "import { a } from './core';"],
     ['index.ts', "import { a } from './react';"],
     ['other/x.ts', "import { a } from './y';"],

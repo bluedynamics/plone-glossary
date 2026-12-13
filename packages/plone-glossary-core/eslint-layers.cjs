@@ -113,9 +113,14 @@ const coreLayerOverrides = (prefix) => [
     excludedFiles: testFiles.map((f) => `${prefix}react/${f}`),
     rules: {
       'no-restricted-imports': layerRule(
-        'The react layer imports only core, react, react-dom and react-aria-components.',
+        'The react layer imports only core, react, react-dom, react-aria-components and react-aria.',
         [
-          bareSpecifiers(['react', 'react-dom', 'react-aria-components']),
+          bareSpecifiers([
+            'react',
+            'react-dom',
+            'react-aria-components',
+            'react-aria',
+          ]),
           ['/../*', '!/../core'],
           ['**/*/..', '**//'],
         ],
