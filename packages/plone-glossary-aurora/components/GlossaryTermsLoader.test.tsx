@@ -15,7 +15,7 @@ import {
   createActivationRegistry,
 } from '@bluedynamics/plone-glossary-core/react';
 import GlossaryTermsLoader from './GlossaryTermsLoader';
-import { useLoadedTerms } from './termsStore';
+import { useLoadedTerms, type LoadedTerms } from './termsStore';
 import {
   answerFor,
   fixtureContent,
@@ -226,6 +226,89 @@ describe('GlossaryTermsLoader', () => {
     );
     await settle();
     expect(items()).toBe('Climate');
+  });
+
+  describe('drops the late answer of a request made before the marker changed', () => {
+    const OTHER = [{ term: 'Weather', definition: ['<p>The air today.</p>'] }];
+    let stored: (LoadedTerms | null)[];
+
+    function StoreProbe() {
+      stored.push(useLoadedTerms());
+      return null;
+    }
+
+    /** Renders `/en/page` with the marker `session`, its request still open. */
+    async function renderPending(session: string | null) {
+      page.session = session;
+      stored = [];
+      const server = stubFetch();
+      const app = stubApp(
+        page,
+        <>
+          <GlossaryTermsLoader />
+          <ItemsProbe log={log} />
+          <StoreProbe />
+        </>,
+      );
+      render(<app.Stub initialEntries={['/en/page']} />);
+      await screen.findByText('Page content');
+      await waitFor(() => expect(server.requests).toHaveLength(1));
+      return { server, controls: app.controls };
+    }
+
+    it('from another login', async () => {
+      const { server, controls } = await renderPending('admin');
+      // Another login, seen in the root loader data of the next page, while
+      // the request of the first login is still open.
+      page.session = 'member';
+      await act(() => controls.navigate('/en/other'));
+      await waitFor(() => expect(server.requests).toHaveLength(2));
+      expect(server.requests[0]!.signal?.aborted).toBe(true);
+      await act(async () =>
+        server.requests[1]!.answer(answerFor(server.urls()[1]!, 'member')),
+      );
+      await waitFor(() => expect(items()).toBe('Climate'));
+
+      await act(async () =>
+        server.requests[0]!.answer(answerFor(server.urls()[0]!, 'admin')),
+      );
+      await settle();
+      expect(items()).toBe('Climate');
+      expect(stored.at(-1)).toEqual({
+        path: '/en',
+        session: 'member',
+        items: ITEMS,
+      });
+    });
+
+    // Terms requested without a login may be shown in any session, so the
+    // late answer carries other terms, which would show on the page.
+    it('from the time before a login', async () => {
+      const { server, controls } = await renderPending(null);
+      page.session = 'admin';
+      await act(() => controls.navigate('/en/other'));
+      await waitFor(() => expect(server.requests).toHaveLength(2));
+      expect(server.requests[0]!.signal?.aborted).toBe(true);
+      expect(server.urls()[1]).toMatch(/glossary-uncached=/);
+      await act(async () =>
+        server.requests[1]!.answer(answerFor(server.urls()[1]!, 'admin')),
+      );
+      await waitFor(() => expect(items()).toBe('Climate'));
+
+      await act(async () =>
+        server.requests[0]!.answer({
+          ...answerFor(server.urls()[0]!, null),
+          items: OTHER,
+        }),
+      );
+      await settle();
+      expect(items()).toBe('Climate');
+      expect(stored.at(-1)).toEqual({
+        path: '/en',
+        session: 'admin',
+        items: ITEMS,
+      });
+    });
   });
 
   it('keeps the terms through a page that is no tooltip route', async () => {
