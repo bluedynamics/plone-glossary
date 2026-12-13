@@ -86,8 +86,11 @@ module.exports = {
   ignorePatterns: [
     '**/node_modules/',
     'packages/*/coverage/',
-    // The Aurora app and its adapter have their own tooling.
-    'aurora/',
+    // The Aurora app and its adapter have their own tooling. As in a
+    // .gitignore, a pattern with a slash at its start or in its middle is
+    // anchored at this folder: 'aurora/' alone would also match
+    // cypress/aurora/, the Aurora app's specs, which are linted here.
+    '/aurora/',
     'packages/plone-glossary-aurora/',
   ],
   rules: {
