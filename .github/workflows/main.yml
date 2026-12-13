@@ -269,6 +269,176 @@ jobs:
           name: cypress-videos-acceptance-caching-${{ matrix.browser }}
           path: acceptance/cypress/videos
 
+  # The Plone Aurora development app in aurora/: Prettier and the type checks
+  # of the core and the Aurora adapter, then the core's unit tests under
+  # React 19 and the adapter's.
+  aurora-unit:
+    name: "Run Aurora lint and unit tests"
+    runs-on: ubuntu-latest
+    needs:
+      - config
+    defaults:
+      run:
+        working-directory: aurora
+    steps:
+      - name: Main checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js 24.x
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.x"
+
+      - name: Enable corepack
+        shell: bash
+        run: |
+          npm i -g corepack@latest
+          corepack enable
+          corepack prepare --activate
+
+      # The install fetches Cypress's binary, which this job does not run.
+      - name: Install project dependencies
+        id: install
+        env:
+          CYPRESS_INSTALL_BINARY: "0"
+        run: make install
+
+      - name: Lint
+        run: make lint
+
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: make ci-test
+
+  # The Aurora app's specs in cypress/aurora/, against its production build.
+  aurora-acceptance:
+    name: "Run Aurora acceptance tests (${{ matrix.browser }})"
+    runs-on: ubuntu-latest
+    needs:
+      - config
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [electron, firefox]
+    defaults:
+      run:
+        working-directory: aurora
+    steps:
+      - name: Main checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Restored before the install, whose `cypress install` then finds the
+      # binary and skips the download.
+      - name: Cache Cypress binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/Cypress
+          key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('aurora/pnpm-lock.yaml') }}
+
+      - name: Setup codebase
+        uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
+        with:
+          node-version: ${{ needs.config.outputs.node-version }}
+          working-directory: aurora
+
+      - name: Show the browsers that Cypress finds
+        run: pnpm exec cypress info
+
+      - uses: JarvusInnovations/background-action@1f5e5fa2462e48a95f97b54b4842d076d1008e3b # v2.0.0
+        name: Start servers
+        with:
+          run: |
+            make ci-acceptance-backend-start &
+            make acceptance-frontend-prod-start &
+          wait-on: |
+            http-get://localhost:55001/plone
+            http://localhost:3000
+          tail: true
+          log-output-resume: stderr
+          wait-for: 10m
+          log-output: stderr,stdout
+          log-output-if: failure
+          working-directory: aurora
+
+      # Retries stay off: the Makefile passes retries=0 to Cypress.
+      - name: Run acceptance tests
+        run: make ci-acceptance-test ACCEPTANCE_BROWSER=${{ matrix.browser }}
+
+      # cypress.config.js records no videos, so screenshots are all there is.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: cypress-screenshots-aurora-acceptance-${{ matrix.browser }}
+          path: acceptance/cypress/screenshots
+
+  # The Aurora app's session spec against the backend that caches the
+  # glossary terms, as the job acceptance-caching runs the Volto app's.
+  aurora-acceptance-caching:
+    name: "Run Aurora acceptance tests with caching (${{ matrix.browser }})"
+    runs-on: ubuntu-latest
+    needs:
+      - config
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [electron, firefox]
+    defaults:
+      run:
+        working-directory: aurora
+    steps:
+      - name: Main checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Restored before the install, whose `cypress install` then finds the
+      # binary and skips the download.
+      - name: Cache Cypress binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/Cypress
+          key: Cypress-binary-${{ needs.config.outputs.node-version }}-${{ hashFiles('aurora/pnpm-lock.yaml') }}
+
+      - name: Setup codebase
+        uses: plone/meta/.github/actions/setup_frontend@72162573564be8f5b1b81ed24d6d3dd82ab0379b # 2.x
+        with:
+          node-version: ${{ needs.config.outputs.node-version }}
+          working-directory: aurora
+
+      - name: Show the browsers that Cypress finds
+        run: pnpm exec cypress info
+
+      - uses: JarvusInnovations/background-action@1f5e5fa2462e48a95f97b54b4842d076d1008e3b # v2.0.0
+        name: Start servers
+        with:
+          run: |
+            make ci-acceptance-backend-caching-start &
+            make acceptance-frontend-prod-start &
+          wait-on: |
+            http-get://localhost:55001/plone
+            http://localhost:3000
+          tail: true
+          log-output-resume: stderr
+          wait-for: 10m
+          log-output: stderr,stdout
+          log-output-if: failure
+          working-directory: aurora
+
+      # Retries stay off: the Makefile passes retries=0 to Cypress.
+      - name: Run the acceptance tests with caching
+        run: make ci-acceptance-test-caching ACCEPTANCE_BROWSER=${{ matrix.browser }}
+
+      # cypress.config.js records no videos, so screenshots are all there is.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: cypress-screenshots-aurora-acceptance-caching-${{ matrix.browser }}
+          path: acceptance/cypress/screenshots
+
   report:
     name: "Final report"
     if: ${{ always() }}
@@ -281,6 +451,9 @@ jobs:
       - acceptance
       - acceptance-firefox
       - acceptance-caching
+      - aurora-unit
+      - aurora-acceptance
+      - aurora-acceptance-caching
       - i18n
     steps:
       - name: Write report
@@ -296,5 +469,8 @@ jobs:
             echo '| acceptance | ${{ needs.acceptance.result }} |'
             echo '| acceptance-firefox | ${{ needs.acceptance-firefox.result }} |'
             echo '| acceptance-caching | ${{ needs.acceptance-caching.result }} |'
+            echo '| aurora-unit | ${{ needs.aurora-unit.result }} |'
+            echo '| aurora-acceptance | ${{ needs.aurora-acceptance.result }} |'
+            echo '| aurora-acceptance-caching | ${{ needs.aurora-acceptance-caching.result }} |'
             echo '| i18n | ${{ needs.i18n.result }} |'
           } >> "$GITHUB_STEP_SUMMARY"
