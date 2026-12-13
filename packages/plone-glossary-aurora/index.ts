@@ -1,4 +1,5 @@
 import type { ConfigType } from '@plone/registry';
+import GlossaryTermsLoader from './components/GlossaryTermsLoader';
 
 // The entry of the Aurora adapter, the configuration of the add-on. Plone
 // Aurora's registry applies it in the server and in the browser; it collects
@@ -16,6 +17,13 @@ export default function applyConfig(config: ConfigType): ConfigType {
         file: '@bluedynamics/plone-glossary-aurora/routes/tooltipTerms.ts',
       },
     ],
+  });
+  // The loader of the terms, in the slot above the content of the public
+  // pages: the CMS UI does not render it, so it loads no terms there.
+  config.registerSlotComponent({
+    slot: 'aboveContent',
+    name: 'glossary-terms-loader',
+    component: GlossaryTermsLoader,
   });
   return config;
 }

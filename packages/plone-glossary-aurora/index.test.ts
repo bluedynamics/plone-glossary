@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import config from '@plone/registry';
+import GlossaryTermsLoader from './components/GlossaryTermsLoader';
 import applyConfig from './index';
 
 describe('applyConfig', () => {
@@ -25,6 +26,14 @@ describe('applyConfig', () => {
         },
       ],
     });
+  });
+
+  // The slot above the content renders on the public pages only, so the
+  // terms are loaded there and not in the CMS UI.
+  it('registers the loader of the terms in the slot above the content', () => {
+    expect(
+      config.getSlotComponent('aboveContent', 'glossary-terms-loader'),
+    ).toEqual([{ component: GlossaryTermsLoader, predicates: undefined }]);
   });
 
   it("names the route's file by its path in the package", () => {
