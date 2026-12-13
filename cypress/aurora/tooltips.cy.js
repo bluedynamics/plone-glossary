@@ -426,7 +426,10 @@ describe('Console', () => {
 
   it("logs no error to the console but Aurora's hydration error", () => {
     cy.visit('/en/page', { onBeforeLoad: spyOnConsoleError });
+    // The spy watches this window only: a full page load would blind it.
+    cy.markWindow();
     readPages();
+    cy.windowIsMarked();
     cy.get('@consoleError').then((spy) => {
       const others = spy.args
         .map((args) => args.map(String).join(' '))
