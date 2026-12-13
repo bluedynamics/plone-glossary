@@ -375,8 +375,9 @@ jobs:
           name: cypress-screenshots-aurora-acceptance-${{ matrix.browser }}
           path: acceptance/cypress/screenshots
 
-  # The Aurora app's session spec against the backend that caches the
-  # glossary terms, as the job acceptance-caching runs the Volto app's.
+  # The Aurora app's specs of the terms after a write and after a session
+  # change against the backend that caches the glossary terms, as the job
+  # acceptance-caching runs the Volto app's.
   aurora-acceptance-caching:
     name: "Run Aurora acceptance tests with caching (${{ matrix.browser }})"
     runs-on: ubuntu-latest

@@ -32,7 +32,7 @@ ACCEPTANCE_COOKIE_SECRET ?= plone-glossary-acceptance
 .DEFAULT_GOAL:=help
 include $(REPOSITORY_DIR)/acceptance-backend.mk
 
-ACCEPTANCE_CACHING_SPECS=$(REPOSITORY_DIR)/cypress/aurora/session.cy.js
+ACCEPTANCE_CACHING_SPECS=$(REPOSITORY_DIR)/cypress/aurora/{edit-terms,session}.cy.js
 # Cypress browser and specs, for example, in this folder,
 # make ci-acceptance-test ACCEPTANCE_BROWSER=firefox ACCEPTANCE_SPECS=$(realpath ../cypress/aurora/content.cy.js)
 ACCEPTANCE_BROWSER ?= electron
