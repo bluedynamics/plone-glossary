@@ -89,10 +89,11 @@ function useRevalidations(): number {
  * Loads the tooltip terms of the page's navigation root after hydration,
  * once for each navigation root and session marker, again when React Router
  * loads the page's data again without a navigation, as after a fetcher's
- * write, and only on a tooltip route. A failed request is not repeated. Only the answer of the latest request counts. It
- * keeps the terms in the store of the loaded terms, and clears the store when
- * it unmounts, so that a page outside the public layout shows none. It also
- * configures the activation of the occurrences. Renders nothing.
+ * write, and only on a tooltip route. A failed request is not repeated.
+ * Only the answer of the latest request counts. It keeps the terms in the
+ * store of the loaded terms, and clears the store when it unmounts, so that
+ * a page outside the public layout shows none. It also configures the
+ * activation of the occurrences. Renders nothing.
  */
 export default function GlossaryTermsLoader(): null {
   const registry = useContext(ActivationContext);

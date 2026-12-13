@@ -15,7 +15,7 @@ export interface LoadedTerms {
 let loaded: LoadedTerms | null = null;
 const listeners = new Set<() => void>();
 
-/** Keeps `terms` as the loaded terms, `null` for none, and tells the readers. */
+/** Keeps `terms` as the loaded terms, `null` for none; tells the readers. */
 export function publishTerms(terms: LoadedTerms | null): void {
   loaded = terms;
   listeners.forEach((listener) => listener());

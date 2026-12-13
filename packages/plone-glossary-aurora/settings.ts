@@ -8,7 +8,7 @@ import {
 import config from '@plone/registry';
 import { matchPath, type PathPattern } from 'react-router';
 
-/** A route of `tooltipRoutes`: a path pattern of React Router, or its options. */
+/** A route of `tooltipRoutes`: a React Router path pattern, or its options. */
 export type TooltipRoute = string | PathPattern;
 
 /**
