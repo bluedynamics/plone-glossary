@@ -1,0 +1,9 @@
+/*
+ * The glossary's styles in Plone Aurora's Public UI. Aurora's registry
+ * imports the `styles/publicui.css` of every add-on into the Public UI's
+ * stylesheet. The core's stylesheet goes into the cascade layer `custom`,
+ * the last of Aurora's layers, where site customizations go: the package
+ * styles only its own classes, and a rule of the same layer that comes
+ * later, or an unlayered rule, still wins over it.
+ */
+@import '@bluedynamics/plone-glossary-core/styles/glossary.css' layer(custom);

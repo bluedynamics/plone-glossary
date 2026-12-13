@@ -34,17 +34,20 @@ const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 const isTestFile = (file: string) =>
   /\.test\.tsx?$/.test(file) || path.basename(file) === 'test-utils.ts';
 
-/** The non-test source files below `dir`, without node_modules and coverage. */
-function sourceFiles(dir: string): string[] {
+/**
+ * The non-test files below `dir` whose names match `kind`, source files by
+ * default, without node_modules and coverage.
+ */
+function sourceFiles(dir: string, kind = SOURCE_FILE): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(dir, entry.name);
     const relative = path.relative(packageRoot, file);
     if (entry.isDirectory()) {
       return entry.name === 'node_modules' || relative === 'coverage'
         ? []
-        : sourceFiles(file);
+        : sourceFiles(file, kind);
     }
-    return SOURCE_FILE.test(entry.name) &&
+    return kind.test(entry.name) &&
       !isTestFile(file) &&
       !TEST_TOOLING.includes(relative)
       ? [file]
@@ -314,5 +317,133 @@ describe('the check', () => {
       '../../x',
       'lodash',
     ]);
+  });
+});
+
+// The stylesheets. Aurora's registry imports each add-on's
+// `styles/publicui.css`, and the bundler resolves its `@import` rules as it
+// resolves the imports of a script. A stylesheet that the package ships may
+// import the core only as the core's stylesheet, and otherwise only files of
+// the adapter that the package publishes: no other package, and no file
+// outside the package.
+
+const STYLESHEET = /\.css$/;
+const CORE_STYLESHEET = `${CORE_PACKAGE}/styles/glossary.css`;
+
+/** The addresses of the `@import` rules of the stylesheet `css`, without comments. */
+function styleImports(css: string): string[] {
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  return Array.from(
+    code.matchAll(/@import\s+(?:url\(\s*)?(["']?)([^"')\s;]+)\1/g),
+    (match) => match[2],
+  );
+}
+
+/**
+ * The `@import` addresses in `css` of the stylesheet `file` that it may not
+ * import: anything but the core's stylesheet, as written, and a relative
+ * path to a file that the package publishes. An address without `./` is
+ * refused, since a bundler may take it for a file or for a package.
+ */
+function refusedStyleImports(file: string, css: string): string[] {
+  return styleImports(css).filter(
+    (address) =>
+      address !== CORE_STYLESHEET &&
+      !(
+        address.startsWith('.') &&
+        staysInside(file, address) &&
+        isPublished(targetOf(file, address))
+      ),
+  );
+}
+
+describe('the stylesheets of the adapter', () => {
+  const sheets = sourceFiles(packageRoot, STYLESHEET);
+  const relative = sheets.map((file) => path.relative(packageRoot, file));
+
+  it('are found, without the coverage report', () => {
+    expect(relative).toContain('styles/publicui.css');
+    expect(relative.some((file) => file.startsWith('coverage'))).toBe(false);
+  });
+
+  it("are published, and import only the core's stylesheet and published files", () => {
+    const refused = sheets.flatMap((file) =>
+      refusedStyleImports(file, fs.readFileSync(file, 'utf8')).map(
+        (address) => `${path.relative(packageRoot, file)}: ${address}`,
+      ),
+    );
+    expect(refused).toEqual([]);
+    expect(relative.filter((file) => !isPublished(file))).toEqual([]);
+  });
+});
+
+// `@import` rules that a stylesheet of the package may not have.
+const refusedStyles: [string, string][] = [
+  [
+    'styles/publicui.css',
+    "@import '@bluedynamics/plone-glossary-core/styles/other.css';",
+  ],
+  [
+    'styles/publicui.css',
+    "@import '@bluedynamics/plone-glossary-core/react/x.css';",
+  ],
+  [
+    'styles/publicui.css',
+    "@import '@bluedynamics/plone-glossary-core//styles/glossary.css';",
+  ],
+  [
+    'styles/publicui.css',
+    "@import '../../plone-glossary-core/styles/glossary.css';",
+  ],
+  ['styles/publicui.css', "@import '@plone/layout/styles/publicui.css';"],
+  ['styles/publicui.css', "@import 'react-aria-components/x.css';"],
+  ['styles/publicui.css', "@import 'theme.css';"],
+  ['styles/publicui.css', "@import '/abs/styles/x.css';"],
+  ['styles/publicui.css', '@import url(https://example.com/x.css);'],
+  ['styles/publicui.css', "@import '../coverage/base.css';"],
+  ['styles/publicui.css', "@import '../node_modules/x/y.css';"],
+  ['styles/publicui.css', "@import '../helpers/x.css';"],
+  ['styles/x/y.css', "@import '../../../x.css';"],
+];
+
+// `@import` rules that a stylesheet of the package may have.
+const allowedStyles: [string, string][] = [
+  [
+    'styles/publicui.css',
+    "@import '@bluedynamics/plone-glossary-core/styles/glossary.css' layer(custom);",
+  ],
+  [
+    'styles/publicui.css',
+    '@import "@bluedynamics/plone-glossary-core/styles/glossary.css";',
+  ],
+  [
+    'styles/publicui.css',
+    "@import url('@bluedynamics/plone-glossary-core/styles/glossary.css');",
+  ],
+  ['styles/publicui.css', "@import './theme.css';"],
+  ['styles/x/y.css', "@import '../publicui.css' layer(custom);"],
+  ['styles/publicui.css', "/* @import 'theme.css'; */"],
+];
+
+describe('the check of the stylesheets', () => {
+  it.each(refusedStyles)('%s: %s is refused', (file, css) => {
+    expect(refusedStyleImports(path.join(packageRoot, file), css)).toHaveLength(
+      1,
+    );
+  });
+
+  it.each(allowedStyles)('%s: %s is allowed', (file, css) => {
+    expect(refusedStyleImports(path.join(packageRoot, file), css)).toEqual([]);
+  });
+
+  it('finds every form of the rule, and none in a comment', () => {
+    const css = [
+      "@import 'a.css';",
+      '@import "b.css" layer(custom);',
+      '@import url(c.css);',
+      "@import url( 'd.css' ) screen;",
+      "/* @import 'e.css'; */",
+    ].join('\n');
+    expect(styleImports(css)).toEqual(['a.css', 'b.css', 'c.css', 'd.css']);
   });
 });

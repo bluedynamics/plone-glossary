@@ -10,6 +10,7 @@
     "config",
     "routes",
     "server",
+    "styles",
     "!**/*.test.ts",
     "!**/*.test.tsx",
     "!**/test-utils.ts"
@@ -57,6 +58,8 @@
     "react-router": "^8.5.0"
   },
   "devDependencies": {
+    "@platejs/basic-nodes": "^53.0.0",
+    "@platejs/link": "^53.3.5",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.2.0",
     "@types/node": "24.19.4",
