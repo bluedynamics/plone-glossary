@@ -60,6 +60,13 @@ describe('Tooltips', () => {
     });
   });
 
+  it('renders the trigger inline and selectable', () => {
+    cy.findAllByRole('button', { name: 'climate' })
+      .first()
+      .should('have.css', 'display', 'inline')
+      .and('have.css', 'user-select', 'text');
+  });
+
   it('has no accessibility violations with a closed and an open popover', () => {
     cy.injectAxe();
     cy.checkWcagAA('main');
@@ -75,7 +82,12 @@ describe('Tooltips', () => {
 // Aurora renders the title of the content through the same Plate leaves as
 // the text.
 describe('Titles', () => {
-  it('shows a tooltip for a term in the title', () => {
+  const titleTrigger = () =>
+    cy
+      .findByRole('heading', { level: 1, name: 'The climate outlook' })
+      .findByRole('button', { name: 'climate' });
+
+  beforeEach(() => {
     createPublished(
       '/en',
       documentWithBlocks('outlook', 'The climate outlook', [
@@ -84,12 +96,23 @@ describe('Titles', () => {
       ]),
     );
     cy.visit('/en/outlook');
-    cy.findByRole('heading', { level: 1, name: 'The climate outlook' })
-      .findByRole('button', { name: 'climate' })
-      .click();
+    titleTrigger().should('exist');
+  });
+
+  it('shows a tooltip for a term in the title', () => {
+    titleTrigger().click();
     cy.findByRole('dialog', { name: 'Climate' })
       .should('be.visible')
       .and('contain.text', 'The average weather over a long time.');
+  });
+
+  // In Aurora every title can hold triggers, inside the heading element.
+  it('has no accessibility violations with a trigger in the title, closed and open', () => {
+    cy.injectAxe();
+    cy.checkWcagAA('main');
+    titleTrigger().click();
+    cy.findByRole('dialog', { name: 'Climate' }).should('be.visible');
+    cy.checkWcagAA({ include: [['main'], ['.glossary-popover']] });
   });
 });
 
@@ -112,6 +135,159 @@ describe('Links in definitions', () => {
     cy.findByRole('dialog', { name: 'Climate Change' })
       .findByRole('link', { name: 'The glossary' })
       .should('have.attr', 'href', '/en/glossary');
+  });
+});
+
+// The trigger is text with the role of a button, not a native button: a
+// multi-word term wraps and is selected like the text around it.
+/**
+ * The lines the text inside `node` covers, as the tops of its text boxes,
+ * top to bottom. Measured on the text, not on elements: a block has one
+ * box however many lines it holds.
+ */
+function textLines(node) {
+  const doc = node.ownerDocument;
+  const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const tops = new Set();
+  while (walker.nextNode()) {
+    const range = doc.createRange();
+    range.selectNodeContents(walker.currentNode);
+    [...range.getClientRects()]
+      .filter((rect) => rect.width > 0)
+      .forEach((rect) => tops.add(Math.round(rect.top)));
+  }
+  return [...tops].sort((a, b) => a - b);
+}
+
+describe('Trigger as text', () => {
+  const TEXT = 'Words before Climate Change and words after it.';
+  const TERM = 'Climate Change';
+
+  /** The element of the Plate paragraph around `node`, Aurora's <p>. */
+  const paragraphOf = (node) => node.closest('[data-slate-type="p"]');
+
+  /**
+   * The box of the paragraph's lines. Aurora puts the text of a paragraph
+   * into an inner container whose width the block's width fixes, so the
+   * lines follow that container, not the paragraph's element.
+   */
+  const linesOf = (paragraph) =>
+    paragraph.querySelector(':scope > .block-inner-container');
+
+  /** The top of the first character of `node`'s text, on its first line. */
+  function firstCharacterTop(node) {
+    const doc = node.ownerDocument;
+    const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    let first = walker.nextNode();
+    while (first && !first.data.trim()) first = walker.nextNode();
+    const range = doc.createRange();
+    range.setStart(first, 0);
+    range.setEnd(first, 1);
+    return Math.round(range.getBoundingClientRect().top);
+  }
+
+  /**
+   * Narrows the lines of `paragraph` so that the first word of the term at
+   * `termNode` ends the first line and the rest of the term does not fit on
+   * it.
+   */
+  function narrowAtTerm(paragraph, termNode) {
+    const doc = paragraph.ownerDocument;
+    const box = linesOf(paragraph);
+    const word = doc.createRange();
+    word.setStart(termNode.firstChild, 0);
+    word.setEnd(termNode.firstChild, TERM.indexOf(' '));
+    const start = termNode.getBoundingClientRect().left;
+    const left = box.getBoundingClientRect().left;
+    box.style.width = `${start - left + word.getBoundingClientRect().width + 4}px`;
+  }
+
+  /**
+   * The same text with the term as plain text, after `paragraph`, in copies
+   * of the paragraph's element and of the box of its lines.
+   */
+  function plainTextControl(paragraph) {
+    const doc = paragraph.ownerDocument;
+    const control = paragraph.cloneNode(false);
+    const lines = linesOf(paragraph).cloneNode(false);
+    const plain = doc.createElement('span');
+    plain.textContent = TERM;
+    lines.append('Words before ', plain, ' and words after it.');
+    control.append(lines);
+    paragraph.after(control);
+    return { control, plain };
+  }
+
+  beforeEach(() => {
+    createPublished(
+      '/en',
+      documentWithBlocks('wrap', 'Wrap', [
+        ['title', { '@type': 'title' }],
+        ['text', slate(TEXT)],
+      ]),
+    );
+    cy.visit('/en/wrap');
+    cy.findByRole('button', { name: TERM }).should('exist');
+  });
+
+  it('breaks a multi-word term at the line end like plain text', () => {
+    cy.findByRole('button', { name: TERM }).then(($trigger) => {
+      const trigger = $trigger[0];
+      const paragraph = paragraphOf(trigger);
+      expect(textLines(paragraph), 'one line before narrowing').to.have.length(
+        1,
+      );
+      const { control, plain } = plainTextControl(paragraph);
+      narrowAtTerm(paragraph, trigger);
+      narrowAtTerm(control, plain);
+      expect(textLines(plain), 'plain-text control').to.have.length(2);
+      expect(textLines(trigger), 'term').to.have.length(2);
+      // The term starts on the paragraph's first line, like the control.
+      expect(textLines(trigger)[0], 'term on the first line').to.equal(
+        firstCharacterTop(paragraph),
+      );
+      expect(textLines(plain)[0], 'control on the first line').to.equal(
+        firstCharacterTop(control),
+      );
+      control.remove();
+    });
+  });
+
+  it('includes a term in the text of a selected paragraph', () => {
+    cy.findByRole('button', { name: TERM }).then(($trigger) => {
+      const paragraph = paragraphOf($trigger[0]);
+      const doc = paragraph.ownerDocument;
+      const selection = doc.defaultView.getSelection();
+      const { control } = plainTextControl(paragraph);
+
+      // A range over the whole paragraph.
+      const range = doc.createRange();
+      range.selectNodeContents(paragraph);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      expect(selection.toString().trim(), 'range selection').to.equal(TEXT);
+
+      // The browser extends the selection word by word, as with
+      // Ctrl+Shift+Right, until it stops growing or leaves the paragraph.
+      const wordByWord = (node) => {
+        selection.removeAllRanges();
+        selection.collapse(node, 0);
+        let text = '';
+        for (let step = 0; step < 40; step += 1) {
+          selection.modify('extend', 'forward', 'word');
+          const next = selection.toString();
+          if (next === text || !node.contains(selection.focusNode)) break;
+          text = next;
+        }
+        selection.removeAllRanges();
+        return text.trim();
+      };
+      expect(wordByWord(control), 'plain-text control').to.include(TERM);
+      expect(wordByWord(paragraph), 'word by word').to.equal(
+        wordByWord(control),
+      );
+      control.remove();
+    });
   });
 });
 

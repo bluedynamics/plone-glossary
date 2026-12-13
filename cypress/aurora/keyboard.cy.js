@@ -62,6 +62,23 @@ describe('Keyboard', () => {
       .should('have.focus');
   });
 
+  it('keeps Escape in a pinned popover from reaching a surrounding layer', () => {
+    const seen = recordDocumentKeys();
+    cy.findAllByRole('button', { name: 'Climate Change' }).first().click();
+    cy.findByRole('dialog', { name: 'Climate Change' }).should('be.visible');
+
+    cy.press(ESC);
+    cy.findByRole('dialog').should('not.exist');
+    cy.findAllByRole('button', { name: 'Climate Change' })
+      .first()
+      .should('have.focus');
+    cy.then(() => expect(seen).to.not.include('Escape'));
+
+    // Control: without a popover the same listener sees Escape.
+    cy.press(ESC);
+    cy.then(() => expect(seen).to.include('Escape'));
+  });
+
   it('closes a popover opened by hover with Escape', () => {
     const seen = recordDocumentKeys();
     cy.findAllByRole('button', { name: 'Climate Change' })
@@ -85,7 +102,7 @@ describe('Keyboard', () => {
   });
 });
 
-describe('Keyboard order', () => {
+describe('Keyboard order and motion', () => {
   beforeEach(() => {
     cy.visit('/en/page');
     cy.findAllByRole('button', { name: 'Climate Change' }).should(
@@ -134,5 +151,38 @@ describe('Keyboard order', () => {
             ).to.not.equal(0);
           });
       });
+  });
+
+  it('shows and hides the popover without animation', () => {
+    // Without animation, prefers-reduced-motion needs no rule of its own.
+    const still = (element) => {
+      const style = getComputedStyle(element);
+      expect(style.animationName, 'animation').to.equal('none');
+      style.transitionDuration
+        .split(',')
+        .forEach((duration) =>
+          expect(parseFloat(duration), 'transition').to.equal(0),
+        );
+    };
+    cy.findAllByRole('button', { name: 'climate' })
+      .first()
+      .then(($trigger) => still($trigger[0]))
+      .click();
+    cy.get('.glossary-popover').should(($popover) => still($popover[0]));
+  });
+
+  it('fits the popover into 320 CSS pixels, as at 400 percent zoom', () => {
+    cy.viewport(320, 256);
+    cy.findAllByRole('button', { name: 'climate' }).first().as('trigger');
+    cy.document().then((doc) => {
+      const before = doc.documentElement.scrollWidth;
+      cy.get('@trigger').click();
+      cy.findByRole('dialog', { name: 'Climate' }).should('be.visible');
+      cy.get('.glossary-popover').isInsideViewport();
+      // The popover adds no horizontal scrolling to the page.
+      cy.document()
+        .its('documentElement.scrollWidth')
+        .should('be.at.most', before);
+    });
   });
 });
