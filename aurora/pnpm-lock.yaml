@@ -125,6 +125,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.2.0
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@testing-library/user-event':
+        specifier: 14.5.2
+        version: 14.5.2(@testing-library/dom@10.4.2)
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
@@ -137,9 +140,15 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^3.2.4
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.19.4)(jiti@2.7.0)(jsdom@28.1.0)(lightningcss@1.33.0)(yaml@2.9.1))
+      i18next:
+        specifier: 26.7.2
+        version: 26.7.2(typescript@5.9.3)
       jsdom:
         specifier: 28.1.0
         version: 28.1.0
+      react-i18next:
+        specifier: 15.7.4
+        version: 15.7.4(i18next@26.7.2(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
       typescript:
         specifier: ^5.7.3
         version: 5.9.3

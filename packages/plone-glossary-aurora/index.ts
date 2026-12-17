@@ -1,5 +1,6 @@
 import type { ConfigType } from '@plone/registry';
 import GlossaryTermsLoader from './components/GlossaryTermsLoader';
+import GlossaryView from './components/GlossaryView';
 
 // The entry of the Aurora adapter, the configuration of the add-on. Plone
 // Aurora's registry applies it in the server and in the browser; it collects
@@ -38,5 +39,11 @@ export default function applyConfig(config: ConfigType): ConfigType {
     name: 'glossary-terms-loader',
     component: GlossaryTermsLoader,
   });
+  // The view of a glossary, which Aurora renders in place of the content
+  // area. The views of other content types stay.
+  config.views.contentTypesViews = {
+    ...config.views.contentTypesViews,
+    Glossary: GlossaryView,
+  };
   return config;
 }

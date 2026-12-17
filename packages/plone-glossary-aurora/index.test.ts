@@ -3,9 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import config from '@plone/registry';
 import GlossaryTermsLoader from './components/GlossaryTermsLoader';
+import GlossaryView from './components/GlossaryView';
 import applyConfig from './index';
 
 describe('applyConfig', () => {
+  // The view of another content type, registered before the adapter, as
+  // Plone Aurora's own add-ons register theirs.
+  const OtherView = () => null;
+  config.views.contentTypesViews = { 'News Item': OtherView };
   const returned = applyConfig(config);
 
   it('returns the configuration it was given', () => {
@@ -48,6 +53,16 @@ describe('applyConfig', () => {
     expect(
       config.getSlotComponent('aboveContent', 'glossary-terms-loader'),
     ).toEqual([{ component: GlossaryTermsLoader, predicates: undefined }]);
+  });
+
+  // Aurora renders the view of the content's type in place of the whole
+  // content area.
+  it('registers the glossary view as the view of the content type Glossary', () => {
+    expect(config.views.contentTypesViews['Glossary']).toBe(GlossaryView);
+  });
+
+  it('keeps the views of other content types', () => {
+    expect(config.views.contentTypesViews['News Item']).toBe(OtherView);
   });
 
   it("names each route's file by its path in the package", () => {

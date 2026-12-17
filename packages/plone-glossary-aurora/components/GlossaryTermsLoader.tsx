@@ -1,13 +1,13 @@
 // The loader of the tooltip terms in the browser, a component of Aurora's
 // slot above the content, which renders on the public pages only.
-import { useContext, useEffect, useRef, useState } from 'react';
-import { useLocation, useRouteLoaderData } from 'react-router';
+import { useContext, useEffect, useRef } from 'react';
 import { uncachedPath } from '@bluedynamics/plone-glossary-core/core';
 import { ActivationContext } from '@bluedynamics/plone-glossary-core/react';
 import type { TermsAnswer } from '../routes/tooltipTerms';
 import { getGlossarySettings } from '../settings';
 import { useGlossaryPage } from './page';
 import { publishTerms, type LoadedTerms } from './termsStore';
+import { useRevalidations } from './useRevalidations';
 
 /** The path of the adapter's resource route of the terms. */
 const TERMS_ROUTE = '/@glossary-tooltip-terms';
@@ -58,31 +58,6 @@ async function requestTerms(
   } catch {
     return null;
   }
-}
-
-/**
- * How often React Router has loaded the page's data again without a
- * navigation: after a fetcher's submission, such as a write from Aurora's
- * toolbar, and after a call of `revalidate`. A fetcher of the terms would
- * have been loaded again then, and so are the terms. The root loader's data
- * is a new object after each load, and the location keeps its key.
- *
- * A form's submission that navigates gives the location a new key, like any
- * navigation, so it is not counted: React Router renders its states in
- * transitions, which may skip the state of the submission.
- */
-function useRevalidations(): number {
-  const data: unknown = useRouteLoaderData('root');
-  const { key } = useLocation();
-  const [seen, setSeen] = useState({ data, key, count: 0 });
-  if (seen.data !== data || seen.key !== key) {
-    setSeen({
-      data,
-      key,
-      count: seen.key === key ? seen.count + 1 : seen.count,
-    });
-  }
-  return seen.count;
 }
 
 /**
