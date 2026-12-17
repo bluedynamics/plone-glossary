@@ -21,6 +21,7 @@ import {
 } from 'react-router';
 import { withAppURLs } from '../server/appHTML.server';
 import { navrootOf } from '../server/navroot.server';
+import { reasonOf } from '../server/reason.server';
 import { sessionOf } from '../server/session.server';
 
 /** The answer of the route. */
@@ -45,15 +46,6 @@ function hasItems(answer: unknown): boolean {
     answer !== null &&
     Array.isArray((answer as { items?: unknown }).items)
   );
-}
-
-/** What the log says about a failure: never the token. */
-function reasonOf(error: unknown, token: string | undefined): string {
-  const reason =
-    typeof error === 'object' && error !== null && 'status' in error
-      ? `status ${String(error.status)}`
-      : String(error);
-  return token ? reason.split(token).join('[token]') : reason;
 }
 
 export async function loader({

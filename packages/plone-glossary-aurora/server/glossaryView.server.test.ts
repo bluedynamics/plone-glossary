@@ -68,9 +68,22 @@ function answer(
   );
 }
 
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   request.mockReset();
 });
+
+/** The text that the failure logged. */
+const logged = () =>
+  vi
+    .mocked(console.error)
+    .mock.calls.flat()
+    .map((part) => String(part))
+    .join(' ');
 
 describe('loadGlossaryView', () => {
   it('requests both endpoints of the glossary, without a bypass parameter when not logged in', async () => {
@@ -211,6 +224,43 @@ describe('loadGlossaryView', () => {
       path: '/en/glossary',
       session: 'admin',
       status: 'failed',
+    });
+  });
+
+  describe('logs the reason of a failure, without the token', () => {
+    const token = jwt({ sub: 'admin', exp: 1 });
+
+    it.each([
+      ['a rejection with a status', { status: 401, data: {} }, '401'],
+      ['a network error', new TypeError('fetch failed'), 'fetch failed'],
+      [
+        'an error that names the token',
+        new Error(`bad token ${token}`),
+        '[token]',
+      ],
+    ])('after %s', async (_, error, expected) => {
+      request.mockRejectedValue(error);
+      await loadGlossaryView(clientWith(token), '/en/glossary', API_PATH);
+      expect(console.error).toHaveBeenCalledTimes(1);
+      const text = logged();
+      expect(text).toContain('plone-glossary');
+      expect(text).toContain('/en/glossary');
+      expect(text).toContain(expected);
+      expect(text).not.toContain(token);
+      expect(text).not.toContain(token.split('.')[1]);
+    });
+
+    it('after an answer of another shape', async () => {
+      answer({}, tooltipTerms);
+      await loadGlossaryView(clientWith(token), '/en/glossary', API_PATH);
+      expect(console.error).toHaveBeenCalledTimes(1);
+      expect(logged()).toContain('no list of items');
+    });
+
+    it('not after a success', async () => {
+      answer();
+      await loadGlossaryView(clientWith(token), '/en/glossary', API_PATH);
+      expect(console.error).not.toHaveBeenCalled();
     });
   });
 });

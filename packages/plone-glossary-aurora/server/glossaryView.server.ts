@@ -6,6 +6,7 @@ import {
 import { apiRequest } from '@plone/client';
 import type PloneClient from '@plone/client';
 import { withAppURLs } from './appHTML.server';
+import { reasonOf } from './reason.server';
 import { sessionOf } from './session.server';
 
 /**
@@ -47,8 +48,14 @@ export async function loadGlossaryView(
   apiPath: string,
 ): Promise<GlossaryViewData> {
   let session: string | null = null;
+  const token = cli?.config?.token;
+  const fail = (reason: string): GlossaryViewData => {
+    console.error(
+      `plone-glossary: no glossary for ${JSON.stringify(path)}: ${reason}`,
+    );
+    return { path, session, status: 'failed' };
+  };
   try {
-    const { token } = cli.config;
     session = await sessionOf(token);
     const base = path === '/' ? '' : path;
     const get = (endpoint: string) =>
@@ -60,7 +67,7 @@ export async function loadGlossaryView(
       get(`${base}/@tooltip_terms`),
     ]);
     if (!hasItems(terms.data, false) || !hasItems(tooltips.data, true)) {
-      return { path, session, status: 'failed' };
+      return fail('the answers of the backend hold no list of items');
     }
     return {
       path,
@@ -70,7 +77,7 @@ export async function loadGlossaryView(
         items: withAppURLs(tooltipItemsOf(tooltips.data), apiPath),
       }),
     };
-  } catch {
-    return { path, session, status: 'failed' };
+  } catch (error) {
+    return fail(reasonOf(error, token));
   }
 }

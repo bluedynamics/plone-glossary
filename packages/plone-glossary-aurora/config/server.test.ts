@@ -75,7 +75,11 @@ describe('the glossary view', () => {
     cli: { config: { apiPath: 'http://b/plone', token } },
     content: {
       '@type': type,
-      '@id': `http://b/plone${new URL(url).pathname.replace(/\.data$/, '')}`,
+      // Aurora flattens the backend's address into the app's path, and the
+      // backend's `@id` has no trailing slash, whatever the URL has.
+      '@id': new URL(url).pathname
+        .replace(/\.data$/, '')
+        .replace(/(.)\/$/, '$1'),
     },
     request: new Request(url),
     path: new URL(url).pathname.replace(/\.data$/, ''),
@@ -141,6 +145,50 @@ describe('the glossary view', () => {
       session: null,
       status: 'loaded',
     });
+  });
+
+  // Aurora's `path` keeps a trailing slash of the URL, the content's `@id`
+  // does not. The view reads the `@id`, so the data must be keyed by it, and
+  // the backend must not be asked for `//@glossary_terms`.
+  it.each([
+    ['/en/glossary', '/en/glossary'],
+    ['/en/glossary/', '/en/glossary'],
+  ])('is keyed by the content id for the URL %s', async (pathname, id) => {
+    const result = (await method(
+      args('Glossary', `http://localhost:3000${pathname}`),
+    )) as { data: { glossaryView: { path: string } } };
+    expect(result.data.glossaryView.path).toBe(id);
+    expect(request.mock.calls.map(([, path]) => path).sort()).toEqual([
+      `${id}/@glossary_terms`,
+      `${id}/@tooltip_terms`,
+    ]);
+  });
+
+  it('is keyed by the site root for a glossary there', async () => {
+    const odd = args('Glossary', 'http://localhost:3000/');
+    const result = (await method(odd)) as {
+      data: { glossaryView: { path: string } };
+    };
+    expect(result.data.glossaryView.path).toBe('/');
+    expect(request.mock.calls.map(([, path]) => path).sort()).toEqual([
+      '/@glossary_terms',
+      '/@tooltip_terms',
+    ]);
+  });
+
+  it.each([
+    [undefined],
+    [null],
+    [7],
+    [''],
+    ['http://b/plone/en'],
+    ['/en/../x'],
+    ['/@users'],
+  ])('is null, and requests nothing, for the content id %j', async (id) => {
+    const odd = args('Glossary', 'http://localhost:3000/en/glossary');
+    (odd.content as { '@id'?: unknown })['@id'] = id;
+    await expect(method(odd)).resolves.toEqual(none);
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('is null, and does not throw, when loading throws', async () => {

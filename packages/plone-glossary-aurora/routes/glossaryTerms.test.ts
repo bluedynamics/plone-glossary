@@ -117,6 +117,7 @@ describe('the glossary route', () => {
       argsFor(`http://localhost:3000${ROUTE}/en/glossary`),
     );
     expect(status).toBe(502);
+    expect(console.error).toHaveBeenCalledTimes(1);
     expect(answer).toEqual({
       path: '/en/glossary',
       session: null,

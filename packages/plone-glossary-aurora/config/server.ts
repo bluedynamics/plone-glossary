@@ -6,6 +6,7 @@ import {
   loadGlossaryView,
   type GlossaryViewData,
 } from '../server/glossaryView.server';
+import { navrootOf } from '../server/navroot.server';
 import { sessionOf } from '../server/session.server';
 
 declare module '@plone/types' {
@@ -27,9 +28,8 @@ declare module '@plone/types' {
 /** What the utilities read of the arguments of a `rootLoaderData` utility. */
 interface MarkerArgs {
   cli: Pick<PloneClient, 'config'>;
-  content: { '@type'?: string };
+  content: { '@type'?: string; '@id'?: unknown };
   request: Request;
-  path: string;
 }
 
 /**
@@ -59,17 +59,20 @@ async function glossarySession(args: MarkerArgs) {
 async function glossaryView(args: MarkerArgs) {
   try {
     const isGlossary = args.content['@type'] === 'Glossary';
+    // The content's `@id`, which Aurora has turned into the app's path, is
+    // what the view reads. `args.path` keeps a trailing slash of the URL.
+    const id = args.content['@id'];
+    const path =
+      typeof id === 'string' && id.startsWith('/')
+        ? navrootOf(id.slice(1))
+        : null;
     const isDataRequest = new URL(args.request.url).pathname.endsWith('.data');
     return {
       status: 200,
       data: {
         glossaryView:
-          isGlossary && !isDataRequest
-            ? await loadGlossaryView(
-                args.cli,
-                args.path,
-                registry.settings.apiPath,
-              )
+          isGlossary && !isDataRequest && path !== null
+            ? await loadGlossaryView(args.cli, path, registry.settings.apiPath)
             : null,
       },
     };
