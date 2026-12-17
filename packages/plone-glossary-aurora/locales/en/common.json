@@ -1,0 +1,10 @@
+{
+  "plone-glossary": {
+    "alphabetNavigation": "Glossary index",
+    "noTerms": "This glossary has no terms yet.",
+    "termsLoaded": "The glossary terms have been loaded.",
+    "termsLoading": "Loading the glossary terms…",
+    "termsNotLoaded": "The glossary terms could not be loaded.",
+    "tryAgain": "Try again"
+  }
+}

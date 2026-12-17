@@ -1,0 +1,10 @@
+{
+  "plone-glossary": {
+    "alphabetNavigation": "Glossar-Register",
+    "noTerms": "Dieses Glossar enthält noch keine Begriffe.",
+    "termsLoaded": "Die Begriffe des Glossars wurden geladen.",
+    "termsLoading": "Die Begriffe des Glossars werden geladen …",
+    "termsNotLoaded": "Die Begriffe des Glossars konnten nicht geladen werden.",
+    "tryAgain": "Erneut versuchen"
+  }
+}

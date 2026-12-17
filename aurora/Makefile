@@ -78,9 +78,14 @@ build: ## Build the app for production
 format: ## Format the codebase
 	pnpm prettier:fix
 
+.PHONY: i18n
+i18n: ## Generate the adapter's translations from the Volto adapter's po files
+	node $(REPOSITORY_DIR)/scripts/aurora-locales.mjs
+
 .PHONY: lint
-lint: ## Check the formatting and the types
+lint: ## Check the formatting, the generated translations, and the types
 	pnpm prettier
+	node $(REPOSITORY_DIR)/scripts/aurora-locales.mjs --check
 	pnpm typecheck
 
 .PHONY: test
