@@ -1,9 +1,5 @@
 import { GERMAN_PAGE_TEXT } from '../support/fixture';
-import { termsRoute } from '../support/aurora';
-
-// Aurora renders a paragraph of the Plate document as an element with
-// data-slate-type="p", not as a <p>.
-const PARAGRAPH = 'main [data-slate-type="p"]';
+import { PARAGRAPH, termsRoute } from '../support/aurora';
 
 describe('Navigation root', () => {
   it('switches the terms with the navigation root', () => {

@@ -7,11 +7,7 @@ import {
   SITE_ADMIN,
   slate,
 } from '../support/fixture';
-import { HYDRATION_ERROR, termsRoute } from '../support/aurora';
-
-// Aurora renders a paragraph of the Plate document as an element with
-// data-slate-type="p", not as a <p>.
-const PARAGRAPH = 'main [data-slate-type="p"]';
+import { HYDRATION_ERROR, PARAGRAPH, termsRoute } from '../support/aurora';
 
 // Occurrences become buttons once the terms of the navigation root are loaded.
 function waitForTooltips() {

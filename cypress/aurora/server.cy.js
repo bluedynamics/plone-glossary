@@ -1,10 +1,7 @@
 import { apiRequest, PAGE_TEXT, richText } from '../support/fixture';
-import '../support/aurora';
+import { parse } from '../support/aurora';
 
 // What the Aurora server sends, without JavaScript in the browser.
-
-/** The document of an HTML answer. */
-const parse = (html) => new DOMParser().parseFromString(html, 'text/html');
 
 /** The texts of the package's wrappers inside `element`. */
 const wrapped = (element) =>

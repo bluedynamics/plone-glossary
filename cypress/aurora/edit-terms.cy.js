@@ -7,7 +7,7 @@ import {
   SITE_ADMIN,
   slate,
 } from '../support/fixture';
-import { termsRoute } from '../support/aurora';
+import { PARAGRAPH, termsRoute } from '../support/aurora';
 
 // After an editor writes content, the tooltips show the change without a
 // reload of the page. Every step navigates inside the app; the window mark
@@ -25,10 +25,6 @@ const OUTLOOK_TEXT =
 
 const DEFINITION = 'A lasting change of the climate.';
 const CHANGED_DEFINITION = 'A lasting change of the climate. It lasts decades.';
-
-// Aurora renders a paragraph of the Plate document as an element with
-// data-slate-type="p", not as a <p>.
-const PARAGRAPH = 'main [data-slate-type="p"]';
 
 /** The bypass parameter of the requests of a logged-in reader. */
 const BYPASS = /[?&]glossary-uncached=([^&]+)/;

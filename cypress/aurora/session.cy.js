@@ -6,7 +6,7 @@ import {
   SITE_ADMIN,
   slate,
 } from '../support/fixture';
-import { termsRoute } from '../support/aurora';
+import { PARAGRAPH, termsRoute } from '../support/aurora';
 
 // Terms belong to the session they were requested in. An unpublished
 // term is visible to the editor only; after the logout its trigger is gone,
@@ -14,10 +14,6 @@ import { termsRoute } from '../support/aurora';
 
 const TEXT = 'The climate forecast says rain.';
 const MEMBER_PASSWORD = 'member-secret-1';
-
-// Aurora renders a paragraph of the Plate document as an element with
-// data-slate-type="p", not as a <p>.
-const PARAGRAPH = 'main [data-slate-type="p"]';
 
 /** The link of the page's header that leads to Aurora's login form. */
 const loginLink = () =>

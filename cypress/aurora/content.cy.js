@@ -1,11 +1,9 @@
 import { PAGE_TEXT } from '../support/fixture';
+import { parse } from '../support/aurora';
 
 // Plone Aurora renders the content that the fixture stores as Volto blocks:
 // it converts the blocks into a Plate document on the server, when it
 // fetches the page.
-
-/** The document of an HTML answer. */
-const parse = (html) => new DOMParser().parseFromString(html, 'text/html');
 
 const texts = (doc, selector) =>
   [...doc.querySelectorAll(selector)].map((element) =>

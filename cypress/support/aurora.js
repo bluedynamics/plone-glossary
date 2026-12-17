@@ -1,6 +1,14 @@
 // What the acceptance specs of the Plone Aurora app (cypress/aurora/) share:
-// Aurora's own login, and the address of the adapter's route of the terms.
-// The specs import this file; the specs of the Volto app do not.
+// Aurora's own login, Aurora's markup, and the addresses of the adapter's
+// routes. The specs import this file; the specs of the Volto app do not.
+
+// Aurora renders a paragraph of the Plate document as an element with
+// data-slate-type="p", not as a <p>.
+export const PARAGRAPH = 'main [data-slate-type="p"]';
+
+/** The document of an HTML answer. */
+export const parse = (html) =>
+  new DOMParser().parseFromString(html, 'text/html');
 
 /**
  * React's hydration error #418, as the production build reports it
@@ -35,6 +43,21 @@ export function termsRoute(navroot) {
   let path = '(/[^?]*)?';
   if (navroot !== undefined) path = navroot && `/${navroot}`;
   return new RegExp(`/@glossary-tooltip-terms${path}(\\.data)?(\\?|$)`);
+}
+
+/**
+ * Matches the address of a request to the adapter's route of the glossary
+ * view for the glossary at `path`, such as `/en/glossary`, and of any
+ * glossary without `path`. The view requests the route itself, never its
+ * `.data`; the address may have a query string: the requests of a logged-in
+ * reader carry one, so that no cache answers them.
+ */
+export function glossaryRoute(path) {
+  const glossary =
+    path === undefined
+      ? '(/[^?]*)?'
+      : path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`/@glossary-terms${glossary}(\\?|$)`);
 }
 
 /**
