@@ -34,20 +34,22 @@ function letterLink(letter) {
 }
 
 /**
- * Visits the glossary and waits for the request of the page load, made after
- * hydration: the loader's request for the tooltip terms. The list itself
- * comes from the server, with no request from the browser. `terms` is the
- * number of entries the list shows.
+ * Visits the glossary at `url` and waits for the request of the page load,
+ * made after hydration: the loader's request for the tooltip terms of the
+ * navigation root, the first segment of `url`. The list itself comes from
+ * the server, with no request from the browser. `terms` is the number of
+ * entries the list shows, `options` are those of `cy.visit`.
  *
- * Where version 1 clicks a link of a definition right after the visit, the
- * Aurora specs wait for hydration first: Aurora's own hydration error (see
- * the support's HYDRATION_ERROR) makes React render the page anew, and a
- * click that Cypress sends meanwhile can reach the server's element after
- * React has replaced it, which follows no link.
+ * Where version 1 clicks or checks right after the visit, the Aurora specs
+ * wait for hydration first: Aurora's own hydration error (see the support's
+ * HYDRATION_ERROR) makes React render the page anew, and a click that
+ * Cypress sends meanwhile can reach the server's element after React has
+ * replaced it, which follows no link.
  */
-function visitHydrated(url, terms = 3) {
-  cy.intercept('GET', termsRoute('en')).as('tooltipTerms');
-  cy.visit(url);
+function visitHydrated(url, terms = 3, options = {}) {
+  const [, navroot] = url.split(/[/#?]/);
+  cy.intercept('GET', termsRoute(navroot)).as('tooltipTerms');
+  cy.visit(url, options);
   cy.wait('@tooltipTerms');
   cy.get('main .term').should('have.length', terms);
 }
@@ -115,6 +117,9 @@ describe('Glossary view', () => {
         'match',
         /<a href="\/en\/glossary\/climate-change"[^>]*>Climate Change<\/a>/,
       )
+      // The alphabet navigation is in the HTML: its links are fragment links
+      // of the page, which jump to a letter without JavaScript.
+      .and('include', '<a class="matched" href="#glossary-letter-C">C</a>')
       // The server turns the backend's addresses into the app's.
       .and('not.include', '55001');
     // Aurora renders the view's strings in the interface language that it
@@ -130,7 +135,12 @@ describe('Glossary view', () => {
 
   it('jumps to a letter from the alphabet navigation', () => {
     cy.viewport(...LOW_VIEWPORT);
-    cy.visit('/en/glossary');
+    // Hydrated first, see visitHydrated: a click while React renders the
+    // page anew after Aurora's hydration error followed no link in a run in
+    // Firefox. The letter links are fragment links of the page and work
+    // without JavaScript too; the server HTML case checks that they are in
+    // the page's HTML.
+    visitHydrated('/en/glossary');
     cy.window().then((win) => {
       cy.get('h2#glossary-letter-C').should(($heading) => {
         expect(
@@ -442,15 +452,17 @@ describe('Glossary view', () => {
 
   it('has no accessibility violations', () => {
     createOverview();
-    cy.visit('/en/glossary');
-    cy.get('main .term').should('have.length', 3);
+    // Hydrated first, see visitHydrated, so that axe checks the page that
+    // the client rendered, not the server's HTML before React replaced it.
+    visitHydrated('/en/glossary');
     cy.injectAxe();
     cy.checkWcagAA('main');
 
     // In German, which the visit asks for as a browser set to German does.
-    cy.visit('/de/glossar', { headers: { 'Accept-Language': 'de' } });
+    visitHydrated('/de/glossar', 1, {
+      headers: { 'Accept-Language': 'de' },
+    });
     cy.findByRole('navigation', { name: 'Glossar-Register' }).should('exist');
-    cy.get('main .term').should('have.length', 1);
     cy.injectAxe();
     cy.checkWcagAA('main');
 
