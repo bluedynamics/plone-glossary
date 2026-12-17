@@ -84,6 +84,13 @@ const CONTENT: Record<string, object> = {
     title: 'Glossar',
     description: '',
   },
+  // A glossary whose id holds a space, which its `@id` holds
+  // percent-encoded; the server's utility gives no data for it.
+  '/en/my%20glossary': {
+    '@id': '/en/my%20glossary',
+    '@type': 'Glossary',
+    title: 'My glossary',
+  },
   // A glossary at the site root, whose `@id` Aurora turns into `/`.
   '/': { '@id': '/', '@type': 'Glossary', title: 'Site glossary' },
   // A glossary whose `@id` Aurora did not turn into a path of the app, as
@@ -1034,4 +1041,38 @@ describe('GlossaryView when the request fails', () => {
       expect(server.urls()).toHaveLength(1);
     },
   );
+});
+
+describe('GlossaryView of a glossary whose id is percent-encoded', () => {
+  // A recorded limit, which the tooltip route shares. Plone allows a space,
+  // `(`, `)`, `$`, `,`, and `@` inside an id, and the content's `@id` then
+  // holds them percent-encoded, such as `/en/my%20glossary`. The server's
+  // utility loads no data for such an `@id`, so the view requests the route,
+  // and the route answers with the path that React Router decoded,
+  // `/en/my glossary`, which the view does not take for its glossary's. The
+  // reader gets the failed state, and "Try again" fails the same way. One
+  // normal form of a content path for both routes is later work.
+  it('shows the failed state, also after "Try again" (a recorded limit)', async () => {
+    const server = stubFetch();
+    await renderAt('/en/my%20glossary');
+    expect(server.urls()).toEqual(['/@glossary-terms/en/my%20glossary']);
+    await answer(server.requests[0], loaded('/en/my glossary', ENGLISH));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent(
+        'The glossary terms could not be loaded.',
+      ),
+    );
+    expect(terms()).toEqual([]);
+
+    await pressTryAgain();
+    expect(server.urls()).toHaveLength(2);
+    await answer(server.requests[1], loaded('/en/my glossary', ENGLISH));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent(
+        'The glossary terms could not be loaded.',
+      ),
+    );
+    expect(terms()).toEqual([]);
+    expect(tryAgain()).toBeInTheDocument();
+  });
 });
