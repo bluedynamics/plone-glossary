@@ -485,6 +485,33 @@ describe('GlossaryView in the browser', () => {
     expect(terms()).toHaveLength(3);
   });
 
+  // The backend answers `items: {}` for a glossary without terms, the state
+  // of every new glossary, and the server gives it as loaded without groups.
+  it('says that a glossary without terms has none, from the root loader data', async () => {
+    site.view = englishOnServer(loaded('/en/glossary', {}));
+    const server = stubFetch();
+    await renderAt('/en/glossary');
+    expect(status()).toHaveTextContent('This glossary has no terms yet.');
+    expect(terms()).toEqual([]);
+    expect(screen.queryByRole('button')).toBeNull();
+    await settle();
+    expect(server.fetch).not.toHaveBeenCalled();
+  });
+
+  it('says that a glossary without terms has none, from the answer of the route', async () => {
+    const server = stubFetch();
+    await renderAt('/en/page');
+    await navigate('/en/glossary');
+    await answer(server.requests[0], loaded('/en/glossary', {}));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent('This glossary has no terms yet.'),
+    );
+    expect(terms()).toEqual([]);
+    expect(screen.queryByRole('button')).toBeNull();
+    await settle();
+    expect(server.urls()).toHaveLength(1);
+  });
+
   it('requests data of the root loader for another glossary itself', async () => {
     site.view = () => loaded('/de/glossar', GERMAN);
     const server = stubFetch();
@@ -766,6 +793,49 @@ describe('GlossaryView after a revalidation', () => {
 
     await answer(server.requests[0], loaded('/en/glossary', { R: ENGLISH.R }));
     await waitFor(() => expect(terms()).toEqual(['REST']));
+    await settle();
+    expect(server.urls()).toHaveLength(1);
+  });
+
+  // A recorded limit, open until the core's list view gets a design for it
+  // in both adapters. A reload that starts from the failed state keeps the
+  // failure and "Try again" on screen until its answer arrives: the button
+  // is marked `aria-disabled` but looks enabled, because the core has no
+  // style for `aria-disabled`, and a press on it does nothing. When the
+  // reload succeeds, the button disappears without an announcement, and a
+  // keyboard focus on it falls back to the body, so the reader has to find
+  // the list again. Version 1 loses the same focus, already when the reload
+  // starts.
+  it('keeps a disabled "Try again" during a reload from the failed state, then drops it with its focus (a recorded limit)', async () => {
+    site.view = englishOnServer(failed('/en/glossary'));
+    const server = stubFetch();
+    await renderAt('/en/glossary');
+    const button = tryAgain();
+    act(() => button.focus());
+
+    await revalidate();
+    expect(server.urls()).toEqual(['/@glossary-terms/en/glossary']);
+    expect(status()).toHaveTextContent(
+      'The glossary terms could not be loaded.',
+    );
+    expect(tryAgain()).toBe(button);
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(document.activeElement).toBe(button);
+
+    // A press during the reload starts nothing and announces nothing.
+    await userEvent.keyboard('{Enter}');
+    await settle();
+    expect(server.urls()).toHaveLength(1);
+    expect(status()).toHaveTextContent(
+      'The glossary terms could not be loaded.',
+    );
+    expect(status()).not.toHaveTextContent('Loading the glossary terms…');
+
+    await answer(server.requests[0], loaded('/en/glossary', ENGLISH));
+    await waitFor(() => expect(terms()).toHaveLength(3));
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect(status()).toBeEmptyDOMElement();
     await settle();
     expect(server.urls()).toHaveLength(1);
   });

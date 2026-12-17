@@ -176,6 +176,28 @@ describe('loadGlossaryView', () => {
     ]);
   });
 
+  // What the backend answers for a glossary without terms, the state of
+  // every new glossary: `@glossary_terms` builds its groups in a
+  // `defaultdict`, which gives an empty object.
+  it('gives a loaded glossary without groups for a glossary without terms', async () => {
+    answer(
+      { items: {}, items_total: 0, settings: {} },
+      { items: [], items_total: 0 },
+    );
+    const result = await loadGlossaryView(
+      clientWith(),
+      '/en/glossary',
+      API_PATH,
+    );
+    expect(result).toEqual({
+      path: '/en/glossary',
+      session: null,
+      status: 'loaded',
+      groups: {},
+    });
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   describe.each(['@glossary_terms', '@tooltip_terms'])(
     'with %s',
     (endpoint) => {
