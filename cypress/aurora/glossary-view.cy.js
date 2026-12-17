@@ -15,7 +15,10 @@ import { glossaryRoute, termsRoute } from '../support/aurora';
 // app, after a session change, and for "Try again". Aurora asks the backend
 // on its server, so Cypress sees no request to the backend: where version 1
 // counts the requests to the backend, these specs count the requests for the
-// page's data (`.data`) and to the adapter's routes.
+// page's data (`.data`) and to the adapter's routes. The term view is a
+// non-goal of the study, so the parts of version 1's spec that need it, the
+// axe check of `/en/glossary/climate` and "links back from a term", are left
+// out.
 
 // A PNG image of one pixel.
 const PIXEL_PNG =
@@ -120,7 +123,12 @@ describe('Glossary view', () => {
       // The alphabet navigation is in the HTML: its links are fragment links
       // of the page, which jump to a letter without JavaScript.
       .and('include', '<a class="matched" href="#glossary-letter-C">C</a>')
-      // The server turns the backend's addresses into the app's.
+      // No backend address anywhere in the page, the serialized data of the
+      // loaders included. With this fixture only Aurora's own data of the
+      // page can break it: no definition holds an internal link, and
+      // `@glossary_terms` names the terms by paths below the site. The
+      // conversion of the addresses in definitions is checked by "shows
+      // internal links and images resolved in the list and the popover".
       .and('not.include', '55001');
     // Aurora renders the view's strings in the interface language that it
     // detects for the request, from the search parameter `lng`, the cookie
@@ -130,6 +138,9 @@ describe('Glossary view', () => {
     cy.request({ url: '/de/glossar', headers: { 'Accept-Language': 'de' } })
       .its('body')
       .should('include', 'Klima')
+      // Aurora serializes the titles of a folder's children in the data of
+      // the page, so "Klima" alone does not show the rendered list.
+      .and('match', /<h2 id="glossary-letter-K"/)
       .and('include', 'aria-label="Glossar-Register"');
   });
 
