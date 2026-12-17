@@ -130,6 +130,13 @@ function rootData(pathname: string) {
     content: contentAt(pathname),
     glossarySession: site.session,
     glossaryView: site.view(pathname),
+    // The stub takes the locale from the path, which models Volto, whose
+    // interface follows the content's language. In Aurora, `locale` is the
+    // interface language, which remix-i18next detects from the request (the
+    // search parameter `lng`, the cookie `aurora_language`, or
+    // Accept-Language), whatever the content's language. So each test here
+    // stands for a reader whose interface language matches the glossary's,
+    // as the German acceptance specs ask with Accept-Language.
     locale: pathname.startsWith('/de') ? 'de' : 'en',
   };
 }
