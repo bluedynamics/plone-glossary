@@ -39,6 +39,8 @@ ACCEPTANCE_BROWSER ?= electron
 ACCEPTANCE_SPECS ?= $(REPOSITORY_DIR)/cypress/aurora/**/*.cy.{js,jsx,ts,tsx}
 # Set by ci-acceptance-test-caching: the backend caches the glossary terms.
 ACCEPTANCE_CACHING ?=
+# Arguments of the consumer check, for example, make consumer-check CONSUMER_CHECK_ARGS=--keep
+CONSUMER_CHECK_ARGS ?=
 
 .PHONY: help
 help: ## Show this help
@@ -95,6 +97,10 @@ test: ## Run unit tests
 .PHONY: ci-test
 ci-test: ## Run unit tests in CI: the core's under React 19, then the adapter's
 	CI=1 pnpm run test:ci
+
+.PHONY: consumer-check
+consumer-check: ## Build a project that installs the adapter and the core from tarballs (by hand, takes minutes, needs the network)
+	node $(REPOSITORY_DIR)/scripts/aurora-consumer-check.mjs $(CONSUMER_CHECK_ARGS)
 
 ## Acceptance
 .PHONY: acceptance-frontend-dev-start
