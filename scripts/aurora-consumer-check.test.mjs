@@ -5,45 +5,87 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
   auroraManifest,
+  copiesOf,
   countMarkerInFolder,
   missingAddons,
   missingRoutes,
   oneCopyFailures,
-  versionsOf,
 } from './aurora-consumer-check.mjs';
 
-const lock = (...keys) =>
-  `lockfileVersion: '9.0'\n\npackages:\n\n${keys
-    .map((key) => `  ${key}:\n    resolution: {integrity: x}\n`)
-    .join(
-      '\n',
-    )}\nsnapshots:\n\n  react-aria@3.99.0(react@19):\n    dependencies: {}\n`;
+/** A key of the lockfile, quoted when it starts with `@`, as pnpm writes it. */
+const quoted = (key) => (key.startsWith('@') ? `'${key}'` : key);
 
-describe('versionsOf', () => {
-  it('finds one version of a package', () => {
-    assert.deepEqual(versionsOf(lock('react-aria@3.54.0'), 'react-aria'), [
-      '3.54.0',
-    ]);
+/**
+ * A pnpm lockfile with the snapshots `keys`, such as
+ * `react-aria@3.54.0(react@19.2.0)`, and each of their versions once in
+ * `packages:`, as pnpm writes them.
+ */
+const lock = (...keys) => {
+  const versions = [...new Set(keys.map((key) => key.replace(/\(.*$/, '')))];
+  return [
+    "lockfileVersion: '9.0'",
+    '',
+    'packages:',
+    '',
+    ...versions.flatMap((version) => [
+      `  ${quoted(version)}:`,
+      '    resolution: {integrity: x}',
+      '',
+    ]),
+    'snapshots:',
+    '',
+    ...keys.flatMap((key) => [
+      `  ${quoted(key)}:`,
+      '    dependencies:',
+      '      react-aria: 3.54.0(react@19.2.0)',
+      '',
+    ]),
+  ].join('\n');
+};
+
+describe('copiesOf', () => {
+  it('finds the one copy of a package', () => {
+    assert.deepEqual(
+      copiesOf(lock('react-aria@3.54.0(react@19.2.0)'), 'react-aria'),
+      ['react-aria@3.54.0(react@19.2.0)'],
+    );
   });
 
-  it('finds the versions of a scoped package, and reads only the packages section', () => {
+  it('finds each copy of a scoped package with its peers, and no other package', () => {
     const text = lock(
-      "'@plone/registry@4.0.0-alpha.12'",
-      "'@plone/registry@4.0.0-alpha.11'",
-      'react-aria-components@1.22.1',
+      '@plone/registry@4.0.0-alpha.12(vite@8.4.2)',
+      '@plone/registry@4.0.0-alpha.11',
+      'react-aria-components@1.22.1(react@19.2.0)',
     );
-    assert.deepEqual(versionsOf(text, '@plone/registry'), [
-      '4.0.0-alpha.11',
-      '4.0.0-alpha.12',
+    assert.deepEqual(copiesOf(text, '@plone/registry'), [
+      '@plone/registry@4.0.0-alpha.11',
+      '@plone/registry@4.0.0-alpha.12(vite@8.4.2)',
     ]);
-    assert.deepEqual(versionsOf(text, 'react-aria'), []);
+    // Neither react-aria-components nor the dependencies of a snapshot.
+    assert.deepEqual(copiesOf(text, 'react-aria'), []);
+  });
+
+  it('reads the snapshots, not the packages section', () => {
+    const text = lock('react-aria@3.54.0(react@19.2.0)').replace(
+      'packages:\n',
+      'packages:\n\n  react-aria@3.53.1:\n    resolution: {integrity: x}\n',
+    );
+    assert.deepEqual(copiesOf(text, 'react-aria'), [
+      'react-aria@3.54.0(react@19.2.0)',
+    ]);
   });
 });
 
 describe('oneCopyFailures', () => {
-  it('passes when each package has one version', () => {
+  it('passes when each package has one snapshot', () => {
     assert.deepEqual(
-      oneCopyFailures(lock('react-aria@3.54.0'), ['react-aria']),
+      oneCopyFailures(
+        lock(
+          'react-aria@3.54.0(react@19.2.0)',
+          '@plone/registry@4.0.0-alpha.12(vite@8.4.2)',
+        ),
+        ['react-aria', '@plone/registry'],
+      ),
       [],
     );
   });
@@ -64,6 +106,39 @@ describe('oneCopyFailures', () => {
       'react-i18next',
     ]);
     assert.match(failures[0], /react-i18next/);
+  });
+
+  // pnpm installs one folder per snapshot: one version with two sets of
+  // peers is two copies, each with a module state of its own.
+  it('names both copies of one version that has two sets of peers', () => {
+    const text = [
+      "lockfileVersion: '9.0'",
+      '',
+      'packages:',
+      '',
+      "  '@plone/registry@4.0.0-alpha.12':",
+      '    resolution: {integrity: x}',
+      '',
+      'snapshots:',
+      '',
+      "  '@plone/registry@4.0.0-alpha.12(vite@7.3.8)':",
+      '    dependencies:',
+      '      vite: 7.3.8',
+      '',
+      "  '@plone/registry@4.0.0-alpha.12(vite@8.4.2)': {}",
+      '',
+    ].join('\n');
+    const failures = oneCopyFailures(text, ['@plone/registry']);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /2 copies of @plone\/registry/);
+    assert.ok(
+      failures[0].includes('@plone/registry@4.0.0-alpha.12(vite@7.3.8)'),
+      failures[0],
+    );
+    assert.ok(
+      failures[0].includes('@plone/registry@4.0.0-alpha.12(vite@8.4.2)'),
+      failures[0],
+    );
   });
 });
 

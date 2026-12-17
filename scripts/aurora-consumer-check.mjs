@@ -47,33 +47,38 @@ export const ONE_COPY = [
 ];
 
 /**
- * The versions of `name` in the `packages:` section of a pnpm lockfile, sorted.
- * The `snapshots:` section repeats each package once per set of peers, so it
- * would count one version several times.
+ * The copies of `name` in a pnpm lockfile, sorted: the keys of its entries in
+ * the `snapshots:` section, each the version with the peers it was resolved
+ * with, such as `@plone/registry@4.0.0-alpha.12(vite@7.3.8)`. pnpm installs
+ * one folder per snapshot, so one version that resolves its peers in two ways
+ * is two copies; the `packages:` section lists that version once. In a
+ * lockfile of version 9, `snapshots:` is the last section.
  */
-export function versionsOf(lockfile, name) {
-  const start = lockfile.indexOf('\npackages:\n');
+export function copiesOf(lockfile, name) {
+  const start = lockfile.indexOf('\nsnapshots:\n');
   if (start === -1) return [];
-  const end = lockfile.indexOf('\nsnapshots:\n', start);
-  const section = lockfile.slice(start, end === -1 ? undefined : end);
-  const versions = new Set();
-  for (const line of section.split('\n')) {
-    const match = /^ {2}'?(.+?)@([^@'(\s]+)'?:$/.exec(line);
-    if (match && match[1] === name) versions.add(match[2]);
+  const copies = [];
+  for (const line of lockfile.slice(start).split('\n')) {
+    // A key reads `name@version(peers)`, quoted when it starts with `@`,
+    // and ends with `:`, or with `: {}` for a snapshot without dependencies.
+    const match = /^ {2}'?([^\s'][^']*?)'?:( \{\})?$/.exec(line);
+    if (!match) continue;
+    const key = match[1];
+    if (key.slice(0, key.indexOf('@', 1)) === name) copies.push(key);
   }
-  return [...versions].sort();
+  return copies.sort();
 }
 
 /** One message for each package that the lockfile does not hold exactly once. */
 export function oneCopyFailures(lockfile, names = ONE_COPY) {
   const failures = [];
   for (const name of names) {
-    const versions = versionsOf(lockfile, name);
-    if (versions.length === 0) {
+    const copies = copiesOf(lockfile, name);
+    if (copies.length === 0) {
       failures.push(`The lockfile does not hold ${name}`);
-    } else if (versions.length > 1) {
+    } else if (copies.length > 1) {
       failures.push(
-        `The lockfile holds ${versions.length} versions of ${name}, not one: ${versions.join(', ')}`,
+        `The lockfile holds ${copies.length} copies of ${name}, not one: ${copies.join(', ')}`,
       );
     }
   }
