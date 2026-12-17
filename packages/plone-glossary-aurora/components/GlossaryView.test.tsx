@@ -687,6 +687,60 @@ describe('GlossaryView between two glossaries', () => {
     );
     expect(server.urls()).toEqual(['/@glossary-terms/de/glossar']);
   });
+
+  // Aurora keeps the view mounted from one glossary to the next, as Volto
+  // does not: the retry of the glossary that the reader left is not the
+  // other glossary's.
+  it('does not carry a running retry over to the other glossary', async () => {
+    site.view = englishOnServer(failed('/en/glossary'));
+    const server = stubFetch();
+    await renderAt('/en/glossary');
+    await pressTryAgain();
+    expect(status()).toHaveTextContent('Loading the glossary terms…');
+
+    await navigate('/de/glossar');
+    await screen.findByRole('heading', { level: 1, name: 'Glossar' });
+    expect(server.urls()).toEqual([
+      '/@glossary-terms/en/glossary',
+      '/@glossary-terms/de/glossar',
+    ]);
+    expect(server.requests[0]?.signal?.aborted).toBe(true);
+    // The other glossary never failed: no loading of a retry, no button.
+    expect(status()).toBeEmptyDOMElement();
+    expect(screen.queryByRole('button')).toBeNull();
+
+    await answer(server.requests[1], loaded('/de/glossar', GERMAN));
+    await waitFor(() => expect(terms()).toEqual(['Klima']));
+    await settle();
+    // Nothing the reader did on this glossary moves the focus or speaks.
+    expect(document.activeElement).not.toBe(
+      document.getElementById('glossary-letter-K'),
+    );
+    expect(document.activeElement).toBe(document.body);
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it('does not announce the other glossary after a successful retry', async () => {
+    site.view = englishOnServer(failed('/en/glossary'));
+    const server = stubFetch();
+    await renderAt('/en/glossary');
+    await pressTryAgain();
+    await answer(server.requests[0], loaded('/en/glossary', ENGLISH));
+    await waitFor(() =>
+      expect(status()).toHaveTextContent(
+        'The glossary terms have been loaded.',
+      ),
+    );
+
+    await navigate('/de/glossar');
+    await screen.findByRole('heading', { level: 1, name: 'Glossar' });
+    expect(status()).toBeEmptyDOMElement();
+
+    await answer(server.requests[1], loaded('/de/glossar', GERMAN));
+    await waitFor(() => expect(terms()).toEqual(['Klima']));
+    await settle();
+    expect(status()).toBeEmptyDOMElement();
+  });
 });
 
 describe('GlossaryView after a revalidation', () => {

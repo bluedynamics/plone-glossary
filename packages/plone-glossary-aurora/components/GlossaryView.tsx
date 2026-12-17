@@ -61,7 +61,14 @@ export default function GlossaryView(): ReactNode {
           <p className="documentDescription">{content?.description}</p>
         )}
       </header>
+      {/* Aurora keeps the view mounted from one glossary to the next. The
+          key gives each glossary a list view of its own, as Volto gives each
+          content its view, so that a retry on the glossary the reader left
+          neither shows as loading nor moves the focus or speaks on the next
+          one. The state of the request, above the key, follows the glossary
+          itself. */}
       <GlossaryListView
+        key={content?.['@id']}
         {...view}
         showAlphabetNavigation={showAlphabetNavigation}
         strings={strings}
