@@ -4,3 +4,5 @@ packages:
   # ../packages/*, so that the package for another frontend stays out.
   - '../packages/plone-glossary-core'
   - '../packages/plone-glossary-aurora'
+  # The app's own default add-on, with the app's settings.
+  - 'policy'

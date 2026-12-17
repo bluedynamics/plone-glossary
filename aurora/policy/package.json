@@ -1,0 +1,7 @@
+{
+  "name": "@bluedynamics/plone-glossary-aurora-app-policy",
+  "private": true,
+  "description": "The default add-on of the Plone Aurora development app: the app's own settings.",
+  "type": "module",
+  "main": "index.ts"
+}

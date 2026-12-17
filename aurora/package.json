@@ -9,12 +9,13 @@
     "typegen": "react-router typegen",
     "test": "pnpm --parallel --filter @bluedynamics/plone-glossary-core --filter @bluedynamics/plone-glossary-aurora exec vitest --passWithNoTests",
     "test:ci": "pnpm --filter @bluedynamics/plone-glossary-core exec vitest run --coverage && pnpm --filter @bluedynamics/plone-glossary-aurora exec vitest run --coverage",
-    "prettier": "prettier --check '../packages/plone-glossary-aurora/**/*.{js,jsx,ts,tsx,mjs,css}' '../packages/plone-glossary-core/**/*.{js,jsx,ts,tsx,css}' '!../packages/**/coverage/**' 'app/**/*.{ts,tsx}' '*.ts' '../cypress/aurora/**/*.{js,ts}'",
-    "prettier:fix": "prettier --write '../packages/plone-glossary-aurora/**/*.{js,jsx,ts,tsx,mjs,css}' '../packages/plone-glossary-core/**/*.{js,jsx,ts,tsx,css}' '!../packages/**/coverage/**' 'app/**/*.{ts,tsx}' '*.ts' '../cypress/aurora/**/*.{js,ts}'",
+    "prettier": "prettier --check '../packages/plone-glossary-aurora/**/*.{js,jsx,ts,tsx,mjs,css}' '../packages/plone-glossary-core/**/*.{js,jsx,ts,tsx,css}' '!../packages/**/coverage/**' 'app/**/*.{ts,tsx}' '*.ts' 'policy/**/*.ts' '../cypress/aurora/**/*.{js,ts}'",
+    "prettier:fix": "prettier --write '../packages/plone-glossary-aurora/**/*.{js,jsx,ts,tsx,mjs,css}' '../packages/plone-glossary-core/**/*.{js,jsx,ts,tsx,css}' '!../packages/**/coverage/**' 'app/**/*.{ts,tsx}' '*.ts' 'policy/**/*.ts' '../cypress/aurora/**/*.{js,ts}'",
     "typecheck": "pnpm --filter @bluedynamics/plone-glossary-core typecheck && pnpm --filter @bluedynamics/plone-glossary-aurora typecheck"
   },
   "dependencies": {
     "@bluedynamics/plone-glossary-aurora": "workspace:*",
+    "@bluedynamics/plone-glossary-aurora-app-policy": "workspace:*",
     "@plone/aurora": "1.0.0-alpha.36",
     "@plone/client": "2.0.0-alpha.16",
     "@plone/react-router": "2.0.0-alpha.11",
