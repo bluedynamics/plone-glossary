@@ -18,6 +18,19 @@ export default function applyConfig(config: ConfigType): ConfigType {
       },
     ],
   });
+  // The data of a glossary's list view, which the view requests after a
+  // navigation and for "Try again".
+  config.registerRoute({
+    type: 'prefix',
+    path: '@glossary-terms',
+    children: [
+      {
+        type: 'route',
+        path: '*',
+        file: '@bluedynamics/plone-glossary-aurora/routes/glossaryTerms.ts',
+      },
+    ],
+  });
   // The loader of the terms, in the slot above the content of the public
   // pages: the CMS UI does not render it, so it loads no terms there.
   config.registerSlotComponent({

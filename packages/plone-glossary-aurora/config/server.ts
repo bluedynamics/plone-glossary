@@ -1,7 +1,11 @@
 // The server's configuration of the Aurora adapter. Plone Aurora's registry
 // applies it on the server only, after the add-ons' `index.ts`.
 import type PloneClient from '@plone/client';
-import type { ConfigType } from '@plone/registry';
+import registry, { type ConfigType } from '@plone/registry';
+import {
+  loadGlossaryView,
+  type GlossaryViewData,
+} from '../server/glossaryView.server';
 import { sessionOf } from '../server/session.server';
 
 declare module '@plone/types' {
@@ -11,12 +15,21 @@ declare module '@plone/types' {
      * may show: the user id of the login, `null` without one.
      */
     glossarySession: string | null;
+    /**
+     * The data of the glossary's list view, for a document request of a
+     * glossary. `null` on any other page and on React Router's data requests,
+     * where the view requests the route `@glossary-terms` itself.
+     */
+    glossaryView: GlossaryViewData | null;
   }
 }
 
-/** What the marker reads of the arguments of a `rootLoaderData` utility. */
+/** What the utilities read of the arguments of a `rootLoaderData` utility. */
 interface MarkerArgs {
   cli: Pick<PloneClient, 'config'>;
+  content: { '@type'?: string };
+  request: Request;
+  path: string;
 }
 
 /**
@@ -36,11 +49,45 @@ async function glossarySession(args: MarkerArgs) {
   }
 }
 
+/**
+ * The data of a glossary's list view in the data of Aurora's root loader,
+ * for a document request of a glossary only: React Router's data request of
+ * a client-side navigation or a revalidation ends in `.data`, and the view
+ * then requests the route `@glossary-terms` from the browser. A failure
+ * gives `null`, because a utility that throws breaks the page.
+ */
+async function glossaryView(args: MarkerArgs) {
+  try {
+    const isGlossary = args.content['@type'] === 'Glossary';
+    const isDataRequest = new URL(args.request.url).pathname.endsWith('.data');
+    return {
+      status: 200,
+      data: {
+        glossaryView:
+          isGlossary && !isDataRequest
+            ? await loadGlossaryView(
+                args.cli,
+                args.path,
+                registry.settings.apiPath,
+              )
+            : null,
+      },
+    };
+  } catch {
+    return { status: 200, data: { glossaryView: null } };
+  }
+}
+
 export default function applyServerConfig(config: ConfigType): ConfigType {
   config.registerUtility({
     name: 'glossarySession',
     type: 'rootLoaderData',
     method: glossarySession,
+  });
+  config.registerUtility({
+    name: 'glossaryView',
+    type: 'rootLoaderData',
+    method: glossaryView,
   });
   return config;
 }

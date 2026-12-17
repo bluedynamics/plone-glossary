@@ -1,8 +1,12 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
+import { apiRequest } from '@plone/client';
 import config from '@plone/registry';
+import * as glossaryView from '../server/glossaryView.server';
 import { jwt } from '../test-utils';
 import applyServerConfig from './server';
+
+vi.mock('@plone/client', () => ({ apiRequest: vi.fn() }));
 
 // The session marker of the page: Aurora's root loader merges the data of
 // every `rootLoaderData` utility into its own, and a utility that throws
@@ -52,6 +56,105 @@ describe('the session marker', () => {
         status: 200,
         data: { glossarySession: null },
       });
+    }
+  });
+});
+
+// The glossary's data in the root loader: only a document request for a
+// glossary loads it, a data request of a navigation leaves it to the
+// browser, and a failure gives `null`, because a throwing utility breaks
+// every page.
+describe('the glossary view', () => {
+  const request = vi.mocked(apiRequest);
+  applyServerConfig(config);
+  const { method } = config.getUtility({
+    name: 'glossaryView',
+    type: 'rootLoaderData',
+  });
+  const args = (type: string, url: string, token?: string) => ({
+    cli: { config: { apiPath: 'http://b/plone', token } },
+    content: {
+      '@type': type,
+      '@id': `http://b/plone${new URL(url).pathname.replace(/\.data$/, '')}`,
+    },
+    request: new Request(url),
+    path: new URL(url).pathname.replace(/\.data$/, ''),
+    params: {},
+    locale: 'en',
+  });
+  const none = { status: 200, data: { glossaryView: null } };
+
+  beforeEach(() => {
+    request.mockImplementation(async (_method, path) => {
+      const data = String(path).includes('@glossary_terms')
+        ? {
+            items: {
+              C: [
+                {
+                  id: 'cms',
+                  title: 'CMS',
+                  terms: ['CMS'],
+                  '@id': '/en/glossary/cms',
+                  description: '',
+                },
+              ],
+            },
+          }
+        : { items: [] };
+      return { status: 200, statusText: 'OK', headers: {}, data } as never;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    request.mockReset();
+  });
+
+  it('is registered', () => {
+    expect(method).toEqual(expect.any(Function));
+  });
+
+  it.each([['Document'], ['Glossary']])(
+    'is null for a %s on a data request, without a request',
+    async (type) => {
+      await expect(
+        method(args(type, 'http://localhost:3000/en/glossary.data')),
+      ).resolves.toEqual(none);
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is null for a document, without a request', async () => {
+    await expect(
+      method(args('Document', 'http://localhost:3000/en/page')),
+    ).resolves.toEqual(none);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('is loaded for a glossary on a document request', async () => {
+    const result = (await method(
+      args('Glossary', 'http://localhost:3000/en/glossary'),
+    )) as { status: number; data: { glossaryView: unknown } };
+    expect(result.status).toBe(200);
+    expect(result.data.glossaryView).toMatchObject({
+      path: '/en/glossary',
+      session: null,
+      status: 'loaded',
+    });
+  });
+
+  it('is null, and does not throw, when loading throws', async () => {
+    vi.spyOn(glossaryView, 'loadGlossaryView').mockRejectedValue(
+      new Error('boom'),
+    );
+    await expect(
+      method(args('Glossary', 'http://localhost:3000/en/glossary')),
+    ).resolves.toEqual(none);
+  });
+
+  it('is null, and does not throw, without a client or content', async () => {
+    for (const odd of [{}, undefined, { content: null }]) {
+      await expect(method(odd)).resolves.toEqual(none);
     }
   });
 });

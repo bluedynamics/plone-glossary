@@ -1,3 +1,5 @@
+import type { GlossaryTerm } from '@bluedynamics/plone-glossary-core/core';
+
 const escapeRegExp = (value: string): string =>
   value.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 
@@ -23,4 +25,27 @@ export function toAppHTML(html: string, apiPath: string): string {
   } catch {
     return html;
   }
+}
+
+/**
+ * The items with every definition's addresses of the backend turned into
+ * the app's. Items and definitions of another shape are passed on as they
+ * are, for the matcher, which leaves them out.
+ */
+export function withAppURLs(
+  items: GlossaryTerm[],
+  apiPath: string,
+): GlossaryTerm[] {
+  return items.map((item) =>
+    item && Array.isArray(item.definition)
+      ? {
+          ...item,
+          definition: item.definition.map((definition) =>
+            typeof definition === 'string'
+              ? toAppHTML(definition, apiPath)
+              : definition,
+          ),
+        }
+      : item,
+  );
 }

@@ -19,7 +19,7 @@ import {
   type LoaderFunctionArgs,
   type RouterContextProvider,
 } from 'react-router';
-import { toAppHTML } from '../server/appHTML.server';
+import { withAppURLs } from '../server/appHTML.server';
 import { navrootOf } from '../server/navroot.server';
 import { sessionOf } from '../server/session.server';
 
@@ -44,26 +44,6 @@ function hasItems(answer: unknown): boolean {
     typeof answer === 'object' &&
     answer !== null &&
     Array.isArray((answer as { items?: unknown }).items)
-  );
-}
-
-/**
- * The items with every definition's addresses of the backend turned into
- * the app's. Items and definitions of another shape are passed on as they
- * are, for the matcher, which leaves them out.
- */
-function withAppURLs(items: GlossaryTerm[], apiPath: string): GlossaryTerm[] {
-  return items.map((item) =>
-    item && Array.isArray(item.definition)
-      ? {
-          ...item,
-          definition: item.definition.map((definition) =>
-            typeof definition === 'string'
-              ? toAppHTML(definition, apiPath)
-              : definition,
-          ),
-        }
-      : item,
   );
 }
 
