@@ -49,3 +49,9 @@ ci-acceptance-backend-caching-start: ## Start backend acceptance server with plo
 .PHONY: acceptance-backend-stop
 acceptance-backend-stop: ## Stop and remove the backend acceptance container
 	docker rm -f $(ACCEPTANCE_CONTAINER) >/dev/null 2>&1 || true
+
+# For trying an app by hand. scripts/sample-content.mjs says what it adds,
+# and why the acceptance specs need a fresh backend afterward.
+.PHONY: acceptance-sample-content
+acceptance-sample-content: ## Add sample pages and matching glossaries to the running acceptance backend
+	API_PATH=$(API_PATH) node $(REPOSITORY_DIR)/scripts/sample-content.mjs
